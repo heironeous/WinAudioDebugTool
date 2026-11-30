@@ -18,6 +18,7 @@ public enum SidePanel
     Processes,
     Recordings,
     Driver,
+    Settings,
 }
 
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
@@ -31,10 +32,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IAudioSessionService _sessionService;
     private readonly IDeviceInventoryService _inventoryService;
     private readonly IBluetoothConnectionService _bluetoothService;
+    private readonly IEndpointSettingsService _settingsService;
+    private readonly ICommunicationsDuckingService _duckingService;
+    private readonly IDeviceTopologyService _topologyService;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
     private readonly DispatcherTimer _logFlush;
+    private readonly DispatcherTimer _settingsReread;
 
     // Merge windows are at most 1 s; an entry whose last merge is older than this can't change any more.
     private static readonly TimeSpan LogSettleTime = TimeSpan.FromSeconds(3);
@@ -49,6 +54,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IAudioSessionService sessionService,
         IDeviceInventoryService inventoryService,
         IBluetoothConnectionService bluetoothService,
+        IEndpointSettingsService settingsService,
+        ICommunicationsDuckingService duckingService,
+        IDeviceTopologyService topologyService,
         EventLogFile? logFile = null)
     {
         _enumerationService = enumerationService;
@@ -60,6 +68,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _sessionService = sessionService;
         _inventoryService = inventoryService;
         _bluetoothService = bluetoothService;
+        _settingsService = settingsService;
+        _duckingService = duckingService;
+        _topologyService = topologyService;
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -82,6 +93,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
         _logFlush.Tick += (_, _) => _logFile?.Append(EventLog.TakeUnsaved(DateTimeOffset.Now - LogSettleTime));
         if (_logFile is not null) _logFlush.Start();
+
+        _settingsReread = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(400),
+        };
+        _settingsReread.Tick += (_, _) =>
+        {
+            _settingsReread.Stop();
+            LoadSelectedEndpointSettings(SelectedDevice);
+        };
 
         _enumerationService.DevicesChanged += OnDevicesChanged;
         _enumerationService.EndpointNotified += OnEndpointNotified;
@@ -380,6 +401,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(IsProcessesPanelOpen));
             OnPropertyChanged(nameof(IsRecordingsPanelOpen));
             OnPropertyChanged(nameof(IsDriverPanelOpen));
+            OnPropertyChanged(nameof(IsSettingsPanelOpen));
             if (value == SidePanel.Properties)
             {
                 LoadSelectedDeviceProperties(SelectedDevice);
@@ -400,6 +422,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 SelectedDeviceInventory = null;
             }
+            if (value == SidePanel.Settings)
+            {
+                LoadSelectedEndpointSettings(SelectedDevice);
+                ReadDuckingPreference();
+            }
+            else if (previous == SidePanel.Settings)
+            {
+                SelectedEndpointSettings = null;
+            }
         }
     }
 
@@ -409,6 +440,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsProcessesPanelOpen { get => _openSidePanel == SidePanel.Processes; set => SetSidePanel(SidePanel.Processes, value); }
     public bool IsRecordingsPanelOpen { get => _openSidePanel == SidePanel.Recordings; set => SetSidePanel(SidePanel.Recordings, value); }
     public bool IsDriverPanelOpen { get => _openSidePanel == SidePanel.Driver; set => SetSidePanel(SidePanel.Driver, value); }
+    public bool IsSettingsPanelOpen { get => _openSidePanel == SidePanel.Settings; set => SetSidePanel(SidePanel.Settings, value); }
 
     /// <summary>Raw recording only applies to microphones: its tab is greyed out while an output is selected (and
     /// selecting an output closes the panel).</summary>
@@ -1077,6 +1109,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         LoadSelectedDeviceProperties(row);
         LoadSelectedDeviceInventory(row);
+        LoadSelectedEndpointSettings(row);
     }
 
     /// <summary>Reads the Driver tab's inventory for <paramref name="row"/> in the background — only while that tab is
@@ -1099,6 +1132,296 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 }
             });
         });
+    }
+
+    // ---- Settings tab (N6): format, exclusive mode, enhancements -------------------------------------------------------
+
+    private EndpointSettingsViewModel? _selectedEndpointSettings;
+
+    /// <summary>The selected device's endpoint settings (the Settings tab); null while the tab is closed, still
+    /// loading, or the device isn't active.</summary>
+    public EndpointSettingsViewModel? SelectedEndpointSettings
+    {
+        get => _selectedEndpointSettings;
+        private set
+        {
+            var old = _selectedEndpointSettings;
+            if (!SetField(ref _selectedEndpointSettings, value)) return;
+            if (old is not null)
+            {
+                old.EditedByUser -= OnEndpointSettingEdited;
+                old.HardwareControlEdited -= OnHardwareControlEdited;
+            }
+            if (value is not null)
+            {
+                value.EditedByUser += OnEndpointSettingEdited;
+                value.HardwareControlEdited += OnHardwareControlEdited;
+            }
+        }
+    }
+
+    private string _settingsPlaceholder = "Select a device.";
+
+    /// <summary>What the Settings tab says while it has no endpoint settings to show.</summary>
+    public string SettingsPlaceholder
+    {
+        get => _settingsPlaceholder;
+        private set => SetField(ref _settingsPlaceholder, value);
+    }
+
+    /// <summary>Reads the Settings tab's values for <paramref name="row"/> in the background — only while that tab is
+    /// open. A re-read of the device already shown updates it in place (no flicker after each list refresh).</summary>
+    private void LoadSelectedEndpointSettings(DeviceRowViewModel? row)
+    {
+        if (row is null || !IsSettingsPanelOpen || !row.IsActive)
+        {
+            SelectedEndpointSettings = null;
+            SettingsPlaceholder = row is null ? "Select a device."
+                : "Endpoint settings can be read and changed while the device is active (connected and enabled).";
+            return;
+        }
+
+        string id = row.Device.Id;
+        if (SelectedEndpointSettings?.DeviceId != id)
+        {
+            SelectedEndpointSettings = null;
+            SettingsPlaceholder = "Reading the device's settings...";
+        }
+        _ = ReadEndpointSettingsAsync(id, row.IsOutput);
+    }
+
+    private async Task ReadEndpointSettingsAsync(string id, bool isOutput)
+    {
+        var topology = _topologyService.ReadAsync(id, isOutput);
+        EndpointSettingsViewModel shown;
+        try
+        {
+            var settings = await _settingsService.ReadAsync(id);
+            if (!IsSettingsPanelOpen || SelectedDevice?.Device.Id != id) return;
+            if (SelectedEndpointSettings is { } current && current.DeviceId == id)
+            {
+                if (!current.IsBusy) current.Update(settings);
+                shown = current;
+            }
+            else
+            {
+                shown = new EndpointSettingsViewModel(settings, isOutput);
+                SelectedEndpointSettings = shown;
+            }
+        }
+        catch (Exception ex)
+        {
+            _ = topology.ContinueWith(t => t.Exception, TaskScheduler.Default); // observed; the settings error says enough
+            if (!IsSettingsPanelOpen || SelectedDevice?.Device.Id != id) return;
+            SelectedEndpointSettings = null;
+            SettingsPlaceholder = $"Couldn't read the device's settings: {ex.Message}";
+            return;
+        }
+
+        IReadOnlyList<HardwareControl>? controls = null;
+        string? error = null;
+        try
+        {
+            controls = TopologyFormat.Controls(await topology);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        if (SelectedEndpointSettings == shown) shown.SetHardwareControls(controls, error);
+    }
+
+    /// <summary>Re-reads the Settings tab soon if it shows <paramref name="deviceId"/> (e.g. its volume changed, which
+    /// moves a hardware volume node).</summary>
+    private void ScheduleSettingsReread(string deviceId)
+    {
+        if (_openSidePanel != SidePanel.Settings || SelectedDevice?.Device.Id != deviceId) return;
+        _settingsReread.Stop();
+        _settingsReread.Start();
+    }
+
+    /// <summary>Applies a hardware control change. A slider drag produces many edits: while one is being applied,
+    /// further edits only mark the control, and its latest value is applied next.</summary>
+    private async void OnHardwareControlEdited(object? sender, HardwareControlViewModel control)
+    {
+        if (sender is not EndpointSettingsViewModel settings) return;
+        if (control.IsApplying)
+        {
+            control.HasPendingEdit = true;
+            return;
+        }
+
+        string id = settings.DeviceId;
+        string name = DescribeDevice(id).Name ?? id;
+        control.IsApplying = true;
+        try
+        {
+            HardwareControl applied;
+            do
+            {
+                control.HasPendingEdit = false;
+                applied = control.Current;
+                await _topologyService.ApplyAsync(id, settings.IsOutput, applied);
+            }
+            while (control.HasPendingEdit);
+
+            string what = applied.Kind == TopologyControlKind.Volume
+                ? $"{applied.Name} set to {TopologyFormat.Db(applied.LevelDb)}"
+                : $"{control.SwitchLabel}: {(applied.Enabled ? "on" : "off")}";
+            SetStatus($"{what} on \"{name}\".");
+            // One line per control while it keeps changing (a slider drag), showing the latest value.
+            var entry = NewDeviceEvent(id, AudioEventKind.SettingRequested, AudioEventSource.ThisApp, what, DateTimeOffset.Now);
+            EventLog.AddOrMerge(entry, $"hardware|{id}|{applied.GlobalId}", TimeSpan.FromSeconds(1),
+                (existing, incoming) => existing with { Detail = incoming.Detail });
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't change {control.Name} on \"{name}\": {ex.Message}");
+            LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't change {control.Name}: {ex.Message}");
+        }
+        finally
+        {
+            control.IsApplying = false;
+        }
+        ScheduleSettingsReread(id);
+    }
+
+    private async void OnEndpointSettingEdited(object? sender, EndpointSetting setting)
+    {
+        if (sender is not EndpointSettingsViewModel settings) return;
+        string id = settings.DeviceId;
+        bool on;
+        string what, attempt;
+        Func<Task> change;
+        switch (setting)
+        {
+            case EndpointSetting.Format when settings.SelectedFormat is { } format:
+                (what, attempt) = ($"Format set to {format.Label}", $"set the format to {format.Label}");
+                change = () => _settingsService.SetFormatAsync(id, format);
+                break;
+            case EndpointSetting.ExclusiveAllowed:
+                on = settings.ExclusiveAllowed;
+                (what, attempt) = on ? ("Exclusive mode allowed", "allow exclusive mode") : ("Exclusive mode not allowed", "disallow exclusive mode");
+                change = () => _settingsService.SetExclusiveAllowedAsync(id, on);
+                break;
+            case EndpointSetting.ExclusivePriority:
+                on = settings.ExclusivePriority;
+                (what, attempt) = on
+                    ? ("Exclusive-mode apps get priority", "give exclusive-mode apps priority")
+                    : ("Exclusive-mode apps don't get priority", "take priority away from exclusive-mode apps");
+                change = () => _settingsService.SetExclusivePriorityAsync(id, on);
+                break;
+            case EndpointSetting.Enhancements:
+                on = settings.EnhancementsEnabled;
+                (what, attempt) = on ? ("Audio enhancements on", "switch audio enhancements on") : ("Audio enhancements off", "switch audio enhancements off");
+                change = () => _settingsService.SetEnhancementsEnabledAsync(id, on);
+                break;
+            default:
+                return;
+        }
+        await ApplyEndpointSettingAsync(settings, setting, what, attempt, change);
+    }
+
+    /// <summary>Applies one change, reports it (status line, event log), then re-reads what Windows now has — which
+    /// also puts a control back if the change failed.</summary>
+    private async Task ApplyEndpointSettingAsync(EndpointSettingsViewModel settings, EndpointSetting setting, string what,
+        string attempt, Func<Task> change)
+    {
+        string id = settings.DeviceId;
+        string name = DescribeDevice(id).Name ?? id;
+        settings.IsBusy = true;
+        try
+        {
+            await change();
+            SetStatus($"{what} for \"{name}\".");
+            LogForDevice(id, AudioEventKind.SettingRequested, AudioEventSource.ThisApp, what);
+        }
+        catch (Exception ex)
+        {
+            string reason = setting == EndpointSetting.Format && ex.HResult == AudclntEUnsupportedFormat
+                ? "the driver (or its effects) doesn't accept that format in shared mode, though it does in exclusive mode"
+                : ex.Message;
+            SetStatus($"Couldn't {attempt} on \"{name}\": {reason}.");
+            LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't {attempt}: {reason}");
+        }
+        finally
+        {
+            settings.IsBusy = false;
+        }
+
+        if (SelectedDevice?.Device.Id != id) return;
+        if (setting is EndpointSetting.Format or EndpointSetting.Enhancements)
+        {
+            // The engine restarted the device's streams: reopen the selected mic's meter stream, and re-read the
+            // formats in the header (this also re-reads the settings).
+            _levelMeterService.SetCaptureStreamDevice(null);
+            UpdateCaptureStream();
+            LoadSelectedDeviceDetails(SelectedDevice);
+        }
+        else
+        {
+            _ = ReadEndpointSettingsAsync(id, settings.IsOutput);
+        }
+    }
+
+    /// <summary>Sets the selected device back to its driver's default format ("Restore Defaults" in the Windows Sound
+    /// control panel). The default isn't always in the list, so it is set directly.</summary>
+    public void RestoreDefaultFormat()
+    {
+        if (SelectedEndpointSettings is not { DriverDefaultFormat: { } format } settings || !settings.CanRestoreDefault) return;
+        _ = ApplyEndpointSettingAsync(settings, EndpointSetting.Format, $"Format set to the driver default, {format.Label}",
+            $"restore the default format ({format.Label})", () => _settingsService.SetFormatAsync(settings.DeviceId, format));
+    }
+
+    private const int AudclntEUnsupportedFormat = unchecked((int)0x88890008);
+
+    // ---- Settings tab: communications ducking (all devices) ------------------------------------------------------------
+
+    private DuckingPreference _duckingPreference = DuckingPreference.ReduceBy80;
+
+    /// <summary>What Windows does to other sounds during a call (a per-user setting, not per device).</summary>
+    public DuckingPreference DuckingPreference
+    {
+        get => _duckingPreference;
+        private set
+        {
+            if (SetField(ref _duckingPreference, value)) OnPropertyChanged(nameof(DuckingText));
+        }
+    }
+
+    public string DuckingText => CommunicationsDuckingService.Label(_duckingPreference);
+
+    /// <summary>Re-read whenever the Settings tab opens (the Sound control panel may have changed it meanwhile).</summary>
+    private void ReadDuckingPreference()
+    {
+        try
+        {
+            DuckingPreference = _duckingService.Get();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't read the communications ducking setting: {ex.Message}");
+        }
+    }
+
+    /// <summary>Sets what Windows does to other sounds when it detects communications activity.</summary>
+    public void SetDuckingPreference(DuckingPreference preference)
+    {
+        if (preference == _duckingPreference) return;
+        string label = CommunicationsDuckingService.Label(preference);
+        try
+        {
+            _duckingService.Set(preference);
+            DuckingPreference = _duckingService.Get();
+            SetStatus($"During calls, Windows will: {label.ToLowerInvariant()}.");
+            LogForDevice(null, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
+                $"Communications activity: {label.ToLowerInvariant()}");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't change the communications ducking setting: {ex.Message}");
+            LogForDevice(null, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't change communications ducking: {ex.Message}");
+        }
     }
 
     /// <summary>Fetches the property dump for <paramref name="row"/> in the background — only if the properties
@@ -1135,6 +1458,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             _volumeService.SetVolume(row.Device.Id, (float)(row.VolumePercent / 100.0));
+            ScheduleSettingsReread(row.Device.Id);
             RecordVolume(row.Device.Id, ToPercent(row.VolumePercent / 100.0), row.IsMuted, AudioEventSource.ThisApp, DateTimeOffset.Now);
         }
         catch (Exception ex)
@@ -1150,6 +1474,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             _volumeService.SetMute(row.Device.Id, row.IsMuted);
+            ScheduleSettingsReread(row.Device.Id);
             SetStatus($"{(row.IsMuted ? "Muted" : "Unmuted")} \"{row.Device.FriendlyName}\".");
             RecordVolume(row.Device.Id, ToPercent(row.VolumePercent / 100.0), row.IsMuted, AudioEventSource.ThisApp, DateTimeOffset.Now);
         }
@@ -1168,6 +1493,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             Devices.FirstOrDefault(d => d.Device.Id == e.DeviceId)?.ApplyVolumeState(e.State);
             RecordVolume(e.DeviceId, ToPercent(e.State.Volume), e.State.Muted, AudioEventSource.Windows, timestamp);
+            ScheduleSettingsReread(e.DeviceId);
         });
     }
 
@@ -1494,6 +1820,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnEndpointNotified(object? sender, EndpointNotification notification)
     {
+        // A setting of the device the Settings tab shows may have changed elsewhere (e.g. the Windows Sound control
+        // panel): re-read it once the burst of notifications is over.
+        if (notification.Kind == EndpointNotificationKind.PropertyChanged && _openSidePanel == SidePanel.Settings)
+        {
+            _dispatcher.BeginInvoke(() =>
+            {
+                if (SelectedDevice?.Device.Id != notification.DeviceId) return;
+                _settingsReread.Stop();
+                _settingsReread.Start();
+            });
+        }
+
         // Property changes are only recorded while their filter is on — checked here, on the notification thread,
         // so the constant stream of them isn't even marshalled to the UI otherwise.
         if (notification.Kind == EndpointNotificationKind.PropertyChanged && !EventLog.RecordPropertyChanges) return;

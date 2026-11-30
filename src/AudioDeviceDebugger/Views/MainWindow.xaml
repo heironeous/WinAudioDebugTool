@@ -687,6 +687,23 @@
                                 <TextBlock VerticalAlignment="Center"><Run Text="Driver"/></TextBlock>
                             </StackPanel>
                         </ToggleButton>
+                        <ToggleButton IsChecked="{Binding IsSettingsPanelOpen}" AutomationProperties.Name="Settings">
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource PanelTab}">
+                                    <Setter Property="ToolTip" Value="Show the selected device's settings (format, exclusive mode, audio enhancements, hardware controls) and what Windows does to other sounds during calls"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSettingsPanelOpen}" Value="True">
+                                            <Setter Property="ToolTip" Value="Hide the settings panel"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ToggleButton.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconNormal}"
+                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock VerticalAlignment="Center"><Run Text="Settings"/></TextBlock>
+                            </StackPanel>
+                        </ToggleButton>
                     </StackPanel>
                     <Grid>
                         <!-- PROPERTIES: the selected device's property store, in the same table style as the event log. -->
@@ -1282,6 +1299,127 @@
                                     </ItemsControl>
                                 </ScrollViewer>
                             </DockPanel>
+                        </Border>
+
+                        <!-- SETTINGS (N6): the selected endpoint's shared-mode format, exclusive mode and audio enhancements, the
+                             settings of the Windows Sound control panel's Advanced and Enhancements tabs. -->
+                        <Border x:Name="SettingsPanel" Background="{DynamicResource SurfacePanel}"
+                                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
+                            <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,0,10,8">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SettingsPlaceholder}" Margin="0,8,0,0" FontSize="{StaticResource FontCaption}"
+                                               Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedEndpointSettings}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <StackPanel DataContext="{Binding SelectedEndpointSettings}">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+
+                                        <TextBlock Text="Shared-mode format" Style="{StaticResource SettingsHeading}"/>
+                                        <DockPanel LastChildFill="False">
+                                            <Button x:Name="FormatButton" Click="FormatButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                                    MinWidth="170" HorizontalContentAlignment="Stretch" IsEnabled="{Binding CanChangeFormat}"
+                                                    ToolTipService.ShowOnDisabled="True" ToolTip="The sample rate and bit depth Windows runs this device at in shared mode (Default Format in the Sound control panel)"
+                                                    AutomationProperties.Name="{Binding SelectedFormat.Label, StringFormat='Format: {0}', FallbackValue='Format'}">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <TextBlock Text="{Binding SelectedFormat.Label, FallbackValue='Unknown', TargetNullValue='Unknown'}"
+                                                               FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                            </Button>
+                                            <Button Content="Restore default" Click="RestoreDefaultFormatButton_Click" Style="{StaticResource FlatButton}"
+                                                    Padding="10,3" Margin="8,0,0,0" IsEnabled="{Binding CanRestoreDefault}" ToolTipService.ShowOnDisabled="True"
+                                                    ToolTip="{Binding DriverDefaultText}"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding DriverDefaultText}" Style="{StaticResource SettingsNote}"/>
+                                        <TextBlock Text="{Binding FormatNote}" Style="{StaticResource SettingsNote}"/>
+
+                                        <TextBlock Text="Exclusive mode" Style="{StaticResource SettingsHeading}"/>
+                                        <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding ExclusiveAllowed}" IsEnabled="{Binding IsIdle}"
+                                                  Margin="0,2" ToolTip="Lets an app (e.g. a music player or a DAW) use the device on its own, bypassing the Windows mixer">
+                                            <TextBlock Text="Allow apps to take exclusive control of this device" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                        </CheckBox>
+                                        <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding ExclusivePriority}" IsEnabled="{Binding CanChangeExclusivePriority}"
+                                                  Margin="0,4,0,2" ToolTip="An exclusive-mode app may take the device even while other apps are playing or recording on it">
+                                            <TextBlock Text="Give exclusive-mode apps priority" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                        </CheckBox>
+
+                                        <TextBlock Text="Audio enhancements" Style="{StaticResource SettingsHeading}"/>
+                                        <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding EnhancementsEnabled}" IsEnabled="{Binding CanChangeEnhancements}"
+                                                  Margin="0,2" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EnhancementsNote}">
+                                            <TextBlock Text="Audio enhancements (the driver's effects)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                        </CheckBox>
+                                        <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
+
+                                        <!-- The driver's volume / boost nodes and AGC / mute / loudness switches (device topology). -->
+                                        <TextBlock Text="Hardware controls" Style="{StaticResource SettingsHeading}"/>
+                                        <ItemsControl x:Name="HardwareControlsList" ItemsSource="{Binding HardwareControls}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,2,0,4">
+                                                        <Grid Visibility="{Binding IsLevel, Converter={StaticResource BoolToVisibility}}"
+                                                              ToolTip="{Binding RangeText, StringFormat='Range {0}; sets every channel to the same level'}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="150"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="70"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                            <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" VerticalAlignment="Center"
+                                                                    Minimum="{Binding MinDb}" Maximum="{Binding MaxDb}" SmallChange="{Binding StepDb}" LargeChange="3"
+                                                                    Value="{Binding LevelDb, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    AutomationProperties.Name="{Binding Name}"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding LevelText}" FontSize="{StaticResource FontLabel}"
+                                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                        <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding IsOn}"
+                                                                  Visibility="{Binding IsSwitch, Converter={StaticResource BoolToVisibility}}"
+                                                                  IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                  AutomationProperties.Name="{Binding SwitchLabel}">
+                                                            <TextBlock Text="{Binding SwitchLabel}" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                                        </CheckBox>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding HardwareNote}" Style="{StaticResource SettingsNote}"/>
+                                    </StackPanel>
+
+                                    <!-- Not per device: the Communications tab's "When Windows detects communications activity". -->
+                                    <TextBlock Text="Communications activity (all devices)" Style="{StaticResource SettingsHeading}"/>
+                                    <TextBlock Text="When a call app uses the default communications device, Windows:" FontSize="{StaticResource FontLabel}"
+                                               Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <Button x:Name="DuckingButton" Click="DuckingButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                            HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                                            ToolTip="What Windows does to other apps' sound during a call (the Sound control panel's Communications tab). A per-user setting for every device."
+                                            AutomationProperties.Name="{Binding DuckingText, StringFormat='During calls: {0}'}">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            <TextBlock Text="{Binding DuckingText}" FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </Button>
+                                </StackPanel>
+                            </ScrollViewer>
                         </Border>
                     </Grid>
                 </DockPanel>

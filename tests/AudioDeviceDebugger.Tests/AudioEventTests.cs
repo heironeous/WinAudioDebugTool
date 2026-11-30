@@ -16,6 +16,7 @@ public class AudioEventTests
     [InlineData(AudioEventKind.TestFinished, AudioEventCategory.Tests)]
     [InlineData(AudioEventKind.SessionStarted, AudioEventCategory.Apps)]
     [InlineData(AudioEventKind.PropertyChanged, AudioEventCategory.Properties)]
+    [InlineData(AudioEventKind.SettingRequested, AudioEventCategory.Properties)]
     [InlineData(AudioEventKind.Started, AudioEventCategory.Other)]
     [InlineData(AudioEventKind.Error, AudioEventCategory.Other)]
     public void Kinds_belong_to_their_filter_category(AudioEventKind kind, AudioEventCategory category) =>

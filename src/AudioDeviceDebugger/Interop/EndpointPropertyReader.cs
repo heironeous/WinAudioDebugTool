@@ -19,6 +19,7 @@ internal sealed class EndpointPropertyReader : IDisposable
     private const ushort VtUi4 = 19;
     private const ushort VtBool = 11;
     private const ushort VtClsid = 72;
+    private const ushort VtBlob = 65;
 
     // Created by CLSID rather than via a [ComImport] class: NAudio already declares a class for this CLSID, and
     // the runtime hands back an RCW of *that* type, which can't be cast to a second ComImport class.
@@ -37,6 +38,16 @@ internal sealed class EndpointPropertyReader : IDisposable
     public Guid? TryGetGuid(string deviceId, PropertyKey key) =>
         Read<Guid?>(deviceId, key, value =>
             value.vt == VtClsid && value.pointerValue != IntPtr.Zero ? Marshal.PtrToStructure<Guid>(value.pointerValue) : null);
+
+    /// <summary>VT_BLOB: a ULONG size, then (8-byte aligned) the pointer to the bytes.</summary>
+    public byte[]? TryGetBlob(string deviceId, PropertyKey key) =>
+        Read(deviceId, key, value =>
+        {
+            if (value.vt != VtBlob || value.padding == IntPtr.Zero) return null;
+            var bytes = new byte[(int)(value.pointerValue.ToInt64() & 0xFFFFFFFF)];
+            Marshal.Copy(value.padding, bytes, 0, bytes.Length);
+            return bytes;
+        });
 
     /// <summary>VT_BOOL: a VARIANT_BOOL (0 or -1) in the low 16 bits of the value.</summary>
     public bool? TryGetBool(string deviceId, PropertyKey key) =>
@@ -83,7 +94,7 @@ internal sealed class EndpointPropertyReader : IDisposable
     [DllImport("ole32.dll")]
     private static extern int PropVariantClear(ref RawPropVariant pvar);
 
-    /// <summary>PROPVARIANT layout (24 bytes on x64); only the pointer member is read.</summary>
+    /// <summary>PROPVARIANT layout (24 bytes on x64): the first union member, and the second (a BLOB's pointer).</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct RawPropVariant
     {

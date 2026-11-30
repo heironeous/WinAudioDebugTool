@@ -657,6 +657,102 @@ The Processes tab's VOLUME column sets an app's own volume and mute on the selec
   original values were restored through the app. Unit tests cover the row (scan vs user edit, the hold, rounding, which sessions
   are adjustable).
 
+## Endpoint settings: the Settings tab (N6, 2026-11-30)
+
+The Settings tab gathers what the old Sound control panel keeps on a device's Advanced and Enhancements tabs.
+`Services/EndpointSettingsService.cs` (reads and writes, on pool threads), `Models/EndpointFormat.cs` (pure,
+unit-tested), `ViewModels/EndpointSettingsViewModel.cs`.
+
+- **Mechanism.** Everything goes through the undocumented `IPolicyConfig` (`PolicyConfigClient`), whose methods were
+  already declared: the audio service writes the MMDevices registry keys, which only it may write, so no admin
+  rights are needed. `GetPropertyValue` / `SetPropertyValue` take a `bFxStore` flag: false for the endpoint's
+  `Properties`, true for its `FxProperties`.
+  - **Format:** `GetDeviceFormat(id, false)` returns the stored WAVEFORMATEXTENSIBLE (CoTaskMem, freed by us).
+    `SetDeviceFormat(id, endpointFormat, mixFormat)` needs both: the mix format is 32-bit float at the same rate,
+    channels and channel mask. Two surprises on the laptop (Windows 11 26300): `GetDeviceFormat(id, true)` returned
+    the *stored* format too, not the driver default, and `ResetDeviceFormat` did *not* go back to the default (it
+    stayed at 24 bit). So **Restore default** sets `PKEY_AudioEngine_OEMFormat` (`{e4870e26…},3`, a VT_BLOB read with
+    `EndpointPropertyReader.TryGetBlob`) as the format instead.
+  - **Format list:** each rate in 8–384 kHz × (16/16, 24/24, 32/24, 32/32 bits) at the current channel count and mask
+    is offered to `IAudioClient::IsFormatSupported(EXCLUSIVE)` (bytes built by `EndpointFormat.ToBytes`, so a mic array
+    keeps its mask 0 — NAudio's `WaveFormatExtensible` would invent one and every check failed). The details service
+    already makes the same call on every selection, so this opens nothing new on a headset. The check over-promises:
+    the laptop's Realtek speakers accept 8–192 kHz in exclusive mode but `SetDeviceFormat` refuses anything but
+    48 kHz with `AUDCLNT_E_UNSUPPORTED_FORMAT` (also with enhancements off, so it isn't the APO). The app reports that
+    in plain words and re-reads the stored format. The Intel array and the Jabra A2DP headphones offer only their
+    current format.
+  - **Exclusive mode:** undocumented keys `{b3f8fa53-0004-438e-9003-51a46e139bfc},3` (allow) and `,4` (priority),
+    VT_UI4 0 / 1 (REG_DWORD in the registry); not set means on. Confirmed: with ,3 = 0 an exclusive-mode
+    `IAudioClient::Initialize` fails with `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED` (0x8889000E), with 1 it works.
+  - **Enhancements:** `PKEY_AudioEndpoint_Disable_SysFx` (`{1da5d803…},5`) in the FX store, VT_UI4 1 = off. Offered
+    only when `InventoryFormat.HasEffects` finds an APO in the endpoint's `FxProperties` (a PKEY_FX slot other than the
+    UI page, or a driver package's `{APO},100`), since writing the key alone creates an `FxProperties` key.
+- **After a change** the status line and a "Setting" event (Properties filter) say what changed. A format or
+  enhancements change restarts the device's streams, so the selected mic's meter stream is reopened and the header's
+  formats are re-read. Windows' own property-change notifications for the shown device trigger a re-read (debounced
+  400 ms), so a change made in the Sound control panel shows up; a re-read of the same device updates the controls in
+  place rather than rebuilding the panel.
+- **UI.** The format picker is a flat button with a menu (like the Processes tab's device menu; the theme has no
+  ComboBox style), the flags are `FlatCheckBox`es. The tab is read only while it is open, and only for active devices.
+- **Spatial sound** isn't there: no registry property of the endpoints holds the choice, and `ISpatialAudioClient`
+  reported 128 dynamic objects on both laptop outputs, so it can't tell on from off.
+- **Verification.** Scratch harness (compiling the app's interop files) on the laptop's Realtek speakers (not a default,
+  muted, not in use): each write read back through `IPolicyConfig` and the registry, exclusive open refused / allowed,
+  formats set and restored. Then via UI Automation in the app: exclusive mode off / on, priority off / on,
+  enhancements off / on (registry `0` / `1` each time), 24-bit picked and **Restore default**, 44.1 kHz refused with
+  the message and the button back on 16 bit 48 kHz. A change made by the harness while the tab was open showed up
+  without reselecting. Left as found except that the three flags are now stored explicitly (1, 1, 0 — the defaults).
+
+## Communications ducking (N6, 2026-11-30)
+
+"When Windows detects communications activity" (Sound control panel → Communications) is one per-user value:
+`HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference`, a DWORD 0 = mute all other sounds, 1 = reduce
+by 80 % (also what a missing value means), 2 = reduce by 50 %, 3 = do nothing. `Services/CommunicationsDuckingService.cs`
+reads and writes it (no admin rights); unknown values read as the default. It sits at the bottom of the Settings tab,
+outside the per-device part, so it shows even when no active device is selected; the menu follows the control panel's
+order and wording. Ducking itself happens when an app opens a stream on the default communications device, so
+checking the effect needs a real call on the maintainer's headset (lesson 5) and wasn't done; whether a running call
+picks up a change is unknown. Verified: each menu pick wrote the expected value (UI Automation, laptop), and the value
+was removed afterwards to leave the setting as it was.
+
+## Hardware controls and the topology view (N6, 2026-11-30)
+
+`Interop/DeviceTopology.cs` (`DeviceTopologyReader`), `Services/DeviceTopologyService.cs` (pool thread),
+`Services/TopologyFormat.cs` (pure, unit-tested), `ViewModels/HardwareControlViewModel.cs`.
+
+- **The walk.** Endpoint `IMMDevice` → `Activate(IDeviceTopology)` → connector 0 → `GetConnectedTo`. That lands on the
+  *jack* (the far end of the signal path), not on the stream pin: the first version walked with the data flow
+  (`EnumPartsOutgoing` for an output) and found only the jack. So the walk goes against the data flow for an output
+  (`EnumPartsIncoming`: jack ← mute ← volume ← … ← stream pin) and with it for an input (`EnumPartsOutgoing`: mic
+  jack → volume → ADC → pin), breadth first, each part once (by `IPart::GetGlobalId`, at most 200). A connector that
+  is connected elsewhere (`IConnector::GetConnectedTo`) leads into the next filter — HD Audio has a topology filter
+  and a wave filter, joined by "Software_Fixed" connectors — unless the other side is the endpoint itself (its
+  topology's device ID is the endpoint ID). Every COM object is released after the walk; nothing is kept between
+  calls, and writes walk again to find the part by its global ID.
+- **What the laptop has.** Realtek speakers: jack → Master Mute → "Speakers" volume (−65.25…0 dB in 1/32 dB steps) →
+  link → wave filter: DAC, and a `KSNODETYPE_AUDIO_ENGINE` node with its own volume, mute and peak meter, then the
+  stream pins. Setting the "Speakers" node also moved the engine node: the driver links them, and both follow the
+  endpoint volume (the list's slider). Intel array: "Mic Volume" (−96…+10 dB), "Mic Mute", a peak meter, ADC. Jabra
+  A2DP and Hands-Free: volume and mute nodes. No boost and no AGC node anywhere; control interface names
+  (`IControlInterface::GetName`) were all empty, so the part name or node type is shown.
+- **Controls.** `TopologyFormat.Controls` offers every volume node with a range (slider from min to max, snapped to the
+  driver's step, `SetLevelUniform` — all channels alike, like the Levels tab's main slider; the shown level is the
+  loudest channel) and every mute, AGC and loudness node with a value (switch). Unnamed nodes are named by type and
+  filter ("Audio engine (rearlineoutwavesst_a2d1)"). A slider drag sends many edits: while one is being applied the
+  control only notes that another is pending, and the latest value is applied next; a re-read within 1.5 s of a user
+  change is ignored for that control, and a re-read of the same set of controls updates them in place. Changes are
+  logged as one "Setting" event per control and burst. The tab is re-read (debounced) when the device's volume or mute
+  changes, since those move a node.
+- **Topology view.** The Driver tab's last section, built by `TopologyFormat.Rows`: a muted "Filter" row where the walk
+  enters a filter (its name is the last part of its device ID), then one row per part — jacks with their type and
+  internal / external, nodes by type with name and values, stream pins and filter links — and the part's ID, node
+  type symbol, control interfaces and filter in the tooltip. Only active endpoints have a topology.
+- **Verification.** A scratch harness compiling the interop file read the topology of all four active endpoints on the
+  laptop. In the app via UI Automation, on the Realtek speakers (by then the default output, after the maintainer's
+  headset went off; muted throughout): "Speakers" set to −40 dB — status line and harness agreed, the engine node
+  followed — and back to −65.25 dB. The mute switches weren't touched (unmuting is audible), and no boost / AGC node
+  was available to try.
+
 ## Administrator rights (2026-11-27)
 
 The app stays a single exe that runs unelevated (`asInvoker` in `app.manifest`); features that need administrator

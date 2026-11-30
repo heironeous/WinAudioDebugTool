@@ -67,7 +67,30 @@ public sealed class DeviceInventoryService : IDeviceInventoryService
         {
             sections.Add(new InventorySection("Audio effects (APOs)", new[] { new InventoryRow("Error", ex.Message) }));
         }
+
+        sections.Add(TopologySection(endpointId));
         return new DeviceInventory(endpointName, sections);
+    }
+
+    // ---- device topology -------------------------------------------------------------------------------------------
+
+    /// <summary>The jack, nodes and pins between the endpoint and the audio engine (read-only; the Settings tab can
+    /// change the volume, mute, AGC and loudness nodes). Only an active endpoint has a topology to walk.</summary>
+    private static InventorySection TopologySection(string endpointId)
+    {
+        const string title = "Device topology";
+        bool isOutput = endpointId.StartsWith("{0.0.0.", StringComparison.Ordinal);
+        try
+        {
+            var rows = TopologyFormat.Rows(DeviceTopologyReader.Read(endpointId, isOutput));
+            return new InventorySection(title, rows.Count > 0 ? rows
+                : [new InventoryRow("Parts", "The driver reports no topology for this endpoint") { IsMuted = true }]);
+        }
+        catch (Exception ex)
+        {
+            return new InventorySection(title,
+                [new InventoryRow("Parts", "Only shown while the device is active", ex.Message) { IsMuted = true }]);
+        }
     }
 
     // ---- device and driver -------------------------------------------------------------------------------------

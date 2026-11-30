@@ -350,3 +350,39 @@ From the 2026-11-23 brainstorm; built on
       button were driven by UI Automation (then restored), and on Brave
       playing on the Jabra Evolve 75 with the maintainer's go-ahead
       (Windows read 0.50, then muted, then 1.00 / unmuted again)
+- [x] **Endpoint settings in one place** (2026-11-30). A **Settings** tab
+      for the selected active device: the shared-mode format (the formats
+      the driver accepts in exclusive mode, at the current channel count;
+      **Restore default** goes back to the driver's `OEMFormat`), "allow
+      exclusive mode" and "exclusive-mode apps get priority", and audio
+      enhancements on / off (only where effects are registered). All
+      through `IPolicyConfig` (no admin rights), logged as "Setting" events,
+      re-read when Windows reports a property change (e.g. a change in the
+      Sound control panel). Tested on the laptop's Realtek speakers via UI
+      Automation (each setting switched and restored, checked in the
+      registry; exclusive mode off made an exclusive open fail with
+      `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`). The spatial sound mode is
+      still open (see TODO.md)
+- [x] **Communications ducking** (2026-11-30). The Settings tab's
+      "Communications activity (all devices)" menu: mute other sounds,
+      reduce them by 80 % (Windows' default) or 50 %, or do nothing — the
+      Sound control panel's Communications tab, i.e. the per-user DWORD
+      `UserDuckingPreference` in `HKCU\Software\Microsoft\Multimedia\Audio`
+      (no value = 80 %). Read each time the tab opens, logged as a "Setting"
+      event. Tested via UI Automation on the laptop (the registry read 2, 3,
+      1 after each pick; the value was then removed again, as before). Not
+      checked: whether a call that is already running picks up a change
+- [x] **Hardware controls through device topology** (2026-11-30). The
+      Settings tab's "Hardware controls": a dB slider for each volume node
+      (`IAudioVolumeLevel`, all channels set alike) and a switch for each
+      mute, AGC (`IAudioAutoGainControl`) and loudness node, found by
+      walking the endpoint's `IDeviceTopology` from its jack across the
+      driver's filters, like the Levels tab. The Driver tab gained a
+      read-only "Device topology" section: jack, nodes, pins and the links
+      between filters, with values and the control interfaces in the
+      tooltip. Tested on the laptop: the topology of the Realtek speakers,
+      Intel array and Jabra Evolve3 75 (A2DP headphones and Hands-Free mic) read by a
+      harness; in the app, the muted Realtek speakers' "Speakers" volume
+      node set to −40 dB and back to −65.25 dB via UI Automation (read back
+      by the harness). No device here has a boost or AGC node, so those
+      switches are untested (see TODO.md)
