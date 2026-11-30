@@ -88,7 +88,9 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   **Restore default**), whether apps may take **exclusive control** of it (and get priority), and **audio
   enhancements** on or off (the driver's effects). Changes apply at once and are logged in the Events tab; apps'
   streams on the device restart when the format or the enhancements change. No admin rights needed. A driver can
-  still refuse a format it accepts in exclusive mode (the app says so and keeps the old one).
+  still refuse a format it accepts in exclusive mode (the app says so and keeps the old one). Below them, for all
+  devices: what Windows does to other sounds **during calls** (mute them, reduce them by 80 % or 50 %, or nothing),
+  the setting on the Sound control panel's Communications tab.
 
 All levels are shown in dBFS (−60…0 dB).
 

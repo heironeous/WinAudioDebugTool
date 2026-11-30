@@ -363,3 +363,12 @@ From the 2026-11-23 brainstorm; built on
       registry; exclusive mode off made an exclusive open fail with
       `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`). The spatial sound mode is
       still open (see TODO.md)
+- [x] **Communications ducking** (2026-11-30). The Settings tab's
+      "Communications activity (all devices)" menu: mute other sounds,
+      reduce them by 80 % (Windows' default) or 50 %, or do nothing — the
+      Sound control panel's Communications tab, i.e. the per-user DWORD
+      `UserDuckingPreference` in `HKCU\Software\Microsoft\Multimedia\Audio`
+      (no value = 80 %). Read each time the tab opens, logged as a "Setting"
+      event. Tested via UI Automation on the laptop (the registry read 2, 3,
+      1 after each pick; the value was then removed again, as before). Not
+      checked: whether a call that is already running picks up a change

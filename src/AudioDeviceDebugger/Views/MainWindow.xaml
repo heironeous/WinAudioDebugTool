@@ -690,7 +690,7 @@
                         <ToggleButton IsChecked="{Binding IsSettingsPanelOpen}" AutomationProperties.Name="Settings">
                             <ToggleButton.Style>
                                 <Style TargetType="ToggleButton" BasedOn="{StaticResource PanelTab}">
-                                    <Setter Property="ToolTip" Value="Show the selected device's settings: format, exclusive mode and audio enhancements"/>
+                                    <Setter Property="ToolTip" Value="Show the selected device's settings (format, exclusive mode, audio enhancements) and what Windows does to other sounds during calls"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSettingsPanelOpen}" Value="True">
                                             <Setter Property="ToolTip" Value="Hide the settings panel"/>
@@ -1369,6 +1369,21 @@
                                         </CheckBox>
                                         <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
                                     </StackPanel>
+
+                                    <!-- Not per device: the Communications tab's "When Windows detects communications activity". -->
+                                    <TextBlock Text="Communications activity (all devices)" Style="{StaticResource SettingsHeading}"/>
+                                    <TextBlock Text="When a call app uses the default communications device, Windows:" FontSize="{StaticResource FontLabel}"
+                                               Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                    <Button x:Name="DuckingButton" Click="DuckingButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                            HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                                            ToolTip="What Windows does to other apps' sound during a call (the Sound control panel's Communications tab). A per-user setting for every device."
+                                            AutomationProperties.Name="{Binding DuckingText, StringFormat='During calls: {0}'}">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                            <TextBlock Text="{Binding DuckingText}" FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </Button>
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>

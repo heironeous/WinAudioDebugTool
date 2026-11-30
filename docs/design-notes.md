@@ -703,6 +703,18 @@ unit-tested), `ViewModels/EndpointSettingsViewModel.cs`.
   the message and the button back on 16 bit 48 kHz. A change made by the harness while the tab was open showed up
   without reselecting. Left as found except that the three flags are now stored explicitly (1, 1, 0 — the defaults).
 
+## Communications ducking (N6, 2026-11-30)
+
+"When Windows detects communications activity" (Sound control panel → Communications) is one per-user value:
+`HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference`, a DWORD 0 = mute all other sounds, 1 = reduce
+by 80 % (also what a missing value means), 2 = reduce by 50 %, 3 = do nothing. `Services/CommunicationsDuckingService.cs`
+reads and writes it (no admin rights); unknown values read as the default. It sits at the bottom of the Settings tab,
+outside the per-device part, so it shows even when no active device is selected; the menu follows the control panel's
+order and wording. Ducking itself happens when an app opens a stream on the default communications device, so
+checking the effect needs a real call on the maintainer's headset (lesson 5) and wasn't done; whether a running call
+picks up a change is unknown. Verified: each menu pick wrote the expected value (UI Automation, laptop), and the value
+was removed afterwards to leave the setting as it was.
+
 ## Administrator rights (2026-11-27)
 
 The app stays a single exe that runs unelevated (`asInvoker` in `app.manifest`); features that need administrator

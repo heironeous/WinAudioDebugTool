@@ -72,7 +72,8 @@ call-processed mic recording (A/B), and a full property-store dump with human-re
   maintainer moving an app between two Bluetooth headphones (Jabra Evolve3 75 and Evolve 75, desktop); Windows 10 untried.
 - **Endpoint settings** (N6, 2026-11-30, branch `feature/n6-control-centre`): the Settings tab (format, exclusive
   mode, enhancements) via `IPolicyConfig`; see docs/design-notes.md. Verified on the laptop's Realtek speakers.
-  Spatial sound is still open (no known storage).
+  Spatial sound is still open (no known storage). The tab's bottom also sets communications ducking
+  (`CommunicationsDuckingService`, HKCU `UserDuckingPreference`); its effect during a call wasn't checked.
 - **Next focus** (2026-11-27 brainstorm; features 1–4 in `TODO.md`): N6 audio control centre, N7 reliability
   monitoring, N8 loopback and signal analysis, N9 pre-call check (with N3 and the latency numbers as its
   prerequisites). CLI/automation and wider hardware coverage are "not the focus". `TODO.md` was reorganised on

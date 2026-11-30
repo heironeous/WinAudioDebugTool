@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         var logFile = new EventLogFile(message => Dispatcher.BeginInvoke(() => _viewModel?.ShowStatus(message)));
 
         _viewModel = new MainViewModel(_enumerationService, _defaultDeviceService, _detailsService, _testService, _levelMeterService, _volumeService, _sessionService,
-            new DeviceInventoryService(), new BluetoothConnectionService(), new EndpointSettingsService(), logFile);
+            new DeviceInventoryService(), new BluetoothConnectionService(), new EndpointSettingsService(), new CommunicationsDuckingService(), logFile);
         _viewModel.SelectedDeviceLevelChanged += (_, sample) => DetailGraph.AddSample(sample.MasterPeak);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -353,6 +353,22 @@ public partial class MainWindow : Window
     }
 
     private void RestoreDefaultFormatButton_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreDefaultFormat();
+
+    // Settings tab: the four choices of the Sound control panel's Communications tab.
+    private void DuckingButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var preference in CommunicationsDuckingService.All)
+        {
+            bool current = preference == _viewModel.DuckingPreference;
+            var item = new MenuItem { Header = CommunicationsDuckingService.Label(preference), IsChecked = current };
+            if (!current) item.Click += (_, _) => _viewModel.SetDuckingPreference(preference);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
 
     // The elevated copy is already starting when this one closes (closing first would lose the app if the user
     // said no to the UAC prompt). Closing runs OnClosed, which stops tests and streams and saves the event log.

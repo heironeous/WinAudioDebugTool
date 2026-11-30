@@ -33,6 +33,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IDeviceInventoryService _inventoryService;
     private readonly IBluetoothConnectionService _bluetoothService;
     private readonly IEndpointSettingsService _settingsService;
+    private readonly ICommunicationsDuckingService _duckingService;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -53,6 +54,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IDeviceInventoryService inventoryService,
         IBluetoothConnectionService bluetoothService,
         IEndpointSettingsService settingsService,
+        ICommunicationsDuckingService duckingService,
         EventLogFile? logFile = null)
     {
         _enumerationService = enumerationService;
@@ -65,6 +67,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _inventoryService = inventoryService;
         _bluetoothService = bluetoothService;
         _settingsService = settingsService;
+        _duckingService = duckingService;
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -419,6 +422,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (value == SidePanel.Settings)
             {
                 LoadSelectedEndpointSettings(SelectedDevice);
+                ReadDuckingPreference();
             }
             else if (previous == SidePanel.Settings)
             {
@@ -1286,6 +1290,55 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private const int AudclntEUnsupportedFormat = unchecked((int)0x88890008);
+
+    // ---- Settings tab: communications ducking (all devices) ------------------------------------------------------------
+
+    private DuckingPreference _duckingPreference = DuckingPreference.ReduceBy80;
+
+    /// <summary>What Windows does to other sounds during a call (a per-user setting, not per device).</summary>
+    public DuckingPreference DuckingPreference
+    {
+        get => _duckingPreference;
+        private set
+        {
+            if (SetField(ref _duckingPreference, value)) OnPropertyChanged(nameof(DuckingText));
+        }
+    }
+
+    public string DuckingText => CommunicationsDuckingService.Label(_duckingPreference);
+
+    /// <summary>Re-read whenever the Settings tab opens (the Sound control panel may have changed it meanwhile).</summary>
+    private void ReadDuckingPreference()
+    {
+        try
+        {
+            DuckingPreference = _duckingService.Get();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't read the communications ducking setting: {ex.Message}");
+        }
+    }
+
+    /// <summary>Sets what Windows does to other sounds when it detects communications activity.</summary>
+    public void SetDuckingPreference(DuckingPreference preference)
+    {
+        if (preference == _duckingPreference) return;
+        string label = CommunicationsDuckingService.Label(preference);
+        try
+        {
+            _duckingService.Set(preference);
+            DuckingPreference = _duckingService.Get();
+            SetStatus($"During calls, Windows will: {label.ToLowerInvariant()}.");
+            LogForDevice(null, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
+                $"Communications activity: {label.ToLowerInvariant()}");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't change the communications ducking setting: {ex.Message}");
+            LogForDevice(null, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't change communications ducking: {ex.Message}");
+        }
+    }
 
     /// <summary>Fetches the property dump for <paramref name="row"/> in the background — only if the properties
     /// panel is open. Results that arrive after the selection changed or the panel closed are discarded.</summary>
