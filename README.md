@@ -10,11 +10,13 @@ Built for the "why isn't my mic/speaker working", "which of these five USB heads
 does my headset sound terrible in calls" situations, where Windows' own Sound settings only give you a name and a
 default toggle.
 
-![Audio Device Debugger: the device list with OUTPUTS and INPUTS sections, device icons, Default and Comms badges, live levels and volume; below it the selected output while a test clip plays, with its header card, level graph and channel meters, and the Events tab open](docs/images/screenshot.png)
+![Audio Device Debugger v0.11.0: the device list with OUTPUTS and INPUTS sections, device icons, Default and Comms badges, unplugged devices tinted yellow and muted ones outlined in red; below it the selected speakers with their header card, level graph and channel meters, and the Settings tab open with the shared-mode format, exclusive mode, audio enhancements and the driver's hardware controls](docs/images/screenshot-v0.11.0.png)
 
-*The device list (device icons, Default and Comms badges, live levels, volume and mute, Test buttons) and, below it,
-the selected output while a test clip plays: its format, rolling dB level graph with peak hold, channel meters, and the
-Events tab with the timeline.*
+*Version 0.11.0. The device list (device icons, Default and Comms badges, live levels, volume and mute, Test buttons;
+unplugged devices tinted yellow, muted ones outlined in red) and, below it, the selected speakers: their format, level
+graph, channel meters and the Settings tab — shared-mode format, exclusive mode, audio enhancements and the driver's
+hardware controls. Screenshots are named after the version they show; older ones stay in
+[docs/images](docs/images).*
 
 ## Features
 
@@ -179,9 +181,12 @@ dotnet test
 
 ## Testing status
 
-Every finished item in [planning/DONE-TODO.md](planning/DONE-TODO.md) was tested by hand on a Windows 11 laptop with Realtek speakers, an Intel
-Smart Sound Technology 4-channel mic array and a Jabra Link 390 USB headset dongle. Other hardware — surround setups,
-pro audio interfaces, directly paired Bluetooth headsets — hasn't been tried; reports are welcome.
+Every finished item in [planning/DONE-TODO.md](planning/DONE-TODO.md) was tested by hand on Windows 11: a laptop with
+Realtek speakers, an Intel Smart Sound Technology 4-channel mic array, a Jabra Link 390 USB headset dongle and a Jabra
+Evolve3 75 paired directly over Bluetooth Classic, and a desktop with Realtek USB audio, NVIDIA HDMI audio, a Logitech
+C922 webcam mic and the same headset over Bluetooth LE Audio. Each item in that file says where it was tested and what
+wasn't. Other hardware — surround setups, pro audio interfaces, mic boost or hardware AGC controls — hasn't been tried;
+reports are welcome.
 
 A GitHub Actions workflow builds every push to `main` on Windows (except documentation-only pushes), runs the unit
 tests, tags it with the next version and publishes it as a release (see "Versioning" below). Pull requests into
@@ -189,8 +194,9 @@ tests, tags it with the next version and publishes it as a release (see "Version
 
 The unit tests (`tests/AudioDeviceDebugger.Tests`, xUnit) cover the parts that need no audio hardware: the event
 log (merging bursts, filters, what gets written to disk), the exporters and the daily log files, the dB scale,
-channel names, the property-value decoders, the channel conversion for test playback and the device rows' "in use"
-text. Most of the rest is a thin layer over live Windows Core Audio calls, which can't be meaningfully unit-tested
+channel names, the property-value decoders, the channel conversion for test playback, the device rows' "in use"
+text, grouping by device, the theme palettes' contrast, per-app routing and volume, the endpoint formats and settings,
+the communications ducking values and the device-topology view and hardware controls. Most of the rest is a thin layer over live Windows Core Audio calls, which can't be meaningfully unit-tested
 without real devices; that part is checked by hand. A quick manual check after building:
 
 1. The device list matches what Windows Sound settings shows; plugging/unplugging a USB headset updates it.
@@ -200,6 +206,8 @@ without real devices; that part is checked by hand. A quick manual check after b
 4. Meters move for several devices at once; the channel strip plays one speaker at a time.
 5. Events logs your volume changes and device switches; Processes shows a call app or browser that has the mic open.
 6. Raw recording → **Record A/B**: the Raw and Call takes sound different and list different effects.
+7. Settings: a format, exclusive-mode or enhancements change shows up in the old Sound control panel (`mmsys.cpl`),
+   and a change made there shows up in the tab.
 
 ## Versioning
 
@@ -233,8 +241,10 @@ exported as Markdown (Export… → `.md`). Note that endpoint IDs in the log ca
 - **C# / .NET 10 (LTS), WPF** — a native Windows UI with direct access to the Core Audio COM APIs (`IMMDeviceEnumerator`,
   `IAudioEndpointVolume`, `IAudioMeterInformation`, `IAudioSessionManager2`, …).
 - **[NAudio](https://github.com/naudio/NAudio) 2.2.1** for WASAPI playback/capture and most Core Audio wrappers.
-- **Own COM interop** where NAudio has no API or is too slow: `IPolicyConfig` (setting defaults), `IAudioClient2`
-  (raw and communications capture), `IAudioEffectsManager` (effects per stream), and direct property-store reads
+- **Own COM interop** where NAudio has no API or is too slow: `IPolicyConfig` (defaults, enable / disable, the
+  shared-mode format and the endpoint settings), the `AudioPolicyConfig` factory (per-app devices), `IAudioClient2`
+  (raw and communications capture), `IAudioEffectsManager` (effects per stream), `IDeviceTopology` (the driver's
+  volume, mute and AGC nodes), `IKsControl` (Bluetooth connect / disconnect), and direct property-store reads
   (NAudio's `FriendlyName` scans the whole store and takes ~0.5 s per device).
 
 ## Repository layout
@@ -246,13 +256,15 @@ exported as Markdown (Export… → `.md`). Note that endpoint IDs in the log ca
 ├── planning/DONE-TODO.md        Finished features (checked items moved out of TODO.md)
 ├── CLAUDE.md                    Notes for AI coding agents (architecture, pitfalls, conventions)
 ├── docs/design-notes.md         Implementation and verification notes for the larger features
-├── docs/images/                 Screenshots used in this README
+├── docs/images/                 Screenshots, named after the version they show (the newest is in this README)
 ├── AudioDeviceDebugger.sln
 ├── src/AudioDeviceDebugger/     The WPF app (net10.0-windows)
-│   ├── Interop/                 Raw COM interop (IPolicyConfig, IAudioClient2, property reads, property-key names)
+│   ├── Interop/                 Raw COM interop (IPolicyConfig, AudioPolicyConfig, IAudioClient2, device topology,
+│   │                            Bluetooth, property reads, property-key names)
 │   ├── Models/                  Plain data (devices, formats, events, sessions, recordings)
 │   ├── Services/                Core Audio work, no UI: enumeration, defaults, details, volume, level meters,
-│   │                            tests and recordings, app sessions, event-log export
+│   │                            tests and recordings, app sessions, endpoint settings, device topology,
+│   │                            driver inventory, event-log export
 │   ├── ViewModels/              MVVM glue between services and views
 │   ├── Views/                   MainWindow, LevelGraph, Theme.xaml (control styles), Themes/ (dark and light
 │   │                            palettes), ThemeManager (follows the Windows app mode and high contrast)
