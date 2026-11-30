@@ -37,6 +37,31 @@ controls (device topology) are done (see planning/DONE-TODO.md).
       never seen: the laptop's devices have only volume and mute nodes
       (2026-11-30). Check a Realtek line-in / front-panel mic (desktop) and
       a USB headset with AGC.
+- [ ] **Play on several outputs at once** (idea, 2026-11-30). Hear the
+      same sound on more than one device, e.g. the laptop speakers *and*
+      the Jabra.
+      - **Everything:** all apps (Webex, the browser, …) on both devices.
+      - **Bonus, one app only:** only that app plays on both, and the others
+        stay on their own device. For example, Brave plays on the speakers
+        and the Jabra, and Webex only on the Jabra.
+
+      Windows can't do this itself, so the app would have to copy the
+      sound while it runs:
+      - **Everything:** record what the default output plays (WASAPI
+        loopback) and play it again on the extra device.
+      - **One app:** record just that app (process loopback), together
+        with per-app routing (done).
+
+      Both use N8's capture (feature 3). Open questions for a spec:
+      - **Sync:** Bluetooth plays ~150–250 ms late and the devices' clocks
+        drift. A delay setting and resampling are needed.
+      - **Echo:** a call's far end heard on the speakers reaches the
+        headset mic, so the other side hears an echo. Warn when the app is
+        a call app.
+      - **Running all day:** the copy only runs while the app does, so it
+        needs tray mode (feature 2).
+      - **Where it goes in the UI:** probably the Processes tab's device
+        menu ("also play on …").
 
 ## 2. Reliability monitoring (N7)
 "Why did my audio break?"
