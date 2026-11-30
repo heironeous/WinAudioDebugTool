@@ -26,18 +26,17 @@ controls with `AdminOnly.IsRequired` (see docs/design-notes.md,
 ## 1. Audio control centre (N6)
 Manage what Windows hides several menus deep. Per-app routing, per-app
 volume and mute, the endpoint settings (format, exclusive mode,
-enhancements: the Settings tab) and communications ducking are done (see
-planning/DONE-TODO.md).
+enhancements: the Settings tab), communications ducking and the hardware
+controls (device topology) are done (see planning/DONE-TODO.md).
 - [ ] **Spatial sound mode** (Off / Windows Sonic / Dolby Atmos …) in the
       Settings tab. Where Windows stores the choice is unknown: it isn't in
       the endpoint's registry properties, and `ISpatialAudioClient` reported
       128 dynamic objects on both laptop outputs (2026-11-30), so it can't
       tell "off" from "on" either. Needs research before it can be shown.
-- [ ] **Hardware controls through device topology.** Mic boost and hardware
-      AGC (`IDeviceTopology` parts: `IAudioVolumeLevel`,
-      `IAudioAutoGainControl`), plus a read-only topology view (connectors,
-      volume / mute / AGC nodes). The Bluetooth code already walks the
-      topology.
+- [ ] **Hardware controls on more hardware.** A mic boost or AGC node was
+      never seen: the laptop's devices have only volume and mute nodes
+      (2026-11-30). Check a Realtek line-in / front-panel mic (desktop) and
+      a USB headset with AGC.
 
 ## 2. Reliability monitoring (N7)
 "Why did my audio break?"

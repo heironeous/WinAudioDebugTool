@@ -372,3 +372,17 @@ From the 2026-11-23 brainstorm; built on
       event. Tested via UI Automation on the laptop (the registry read 2, 3,
       1 after each pick; the value was then removed again, as before). Not
       checked: whether a call that is already running picks up a change
+- [x] **Hardware controls through device topology** (2026-11-30). The
+      Settings tab's "Hardware controls": a dB slider for each volume node
+      (`IAudioVolumeLevel`, all channels set alike) and a switch for each
+      mute, AGC (`IAudioAutoGainControl`) and loudness node, found by
+      walking the endpoint's `IDeviceTopology` from its jack across the
+      driver's filters, like the Levels tab. The Driver tab gained a
+      read-only "Device topology" section: jack, nodes, pins and the links
+      between filters, with values and the control interfaces in the
+      tooltip. Tested on the laptop: the topology of the Realtek speakers,
+      Intel array and Jabra Evolve3 75 (A2DP headphones and Hands-Free mic) read by a
+      harness; in the app, the muted Realtek speakers' "Speakers" volume
+      node set to −40 dB and back to −65.25 dB via UI Automation (read back
+      by the harness). No device here has a boost or AGC node, so those
+      switches are untested (see TODO.md)

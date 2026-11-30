@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using AudioDeviceDebugger.Models;
@@ -125,6 +126,59 @@ public sealed class EndpointSettingsViewModel : INotifyPropertyChanged
     public string EnhancementsNote => HasEffects
         ? "The driver's effects (APOs; see the Driver tab). Off is the same as Windows' \"Audio enhancements: Off\"; apps' streams on this device restart."
         : "No effects are registered for this device, so there is nothing to switch off.";
+
+    // ---- Hardware controls (device topology) ----------------------------------------------------------------------
+
+    /// <summary>The driver's volume / boost levels and AGC / mute / loudness switches; empty until read.</summary>
+    public ObservableCollection<HardwareControlViewModel> HardwareControls { get; } = new();
+
+    /// <summary>Raised when the user changes one of <see cref="HardwareControls"/>.</summary>
+    public event EventHandler<HardwareControlViewModel>? HardwareControlEdited;
+
+    private string _hardwareNote = "Reading the device topology...";
+
+    public string HardwareNote
+    {
+        get => _hardwareNote;
+        private set
+        {
+            if (_hardwareNote == value) return;
+            _hardwareNote = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Shows the controls read from the device topology (null with <paramref name="error"/> if that failed).
+    /// The same controls as before are updated in place, so a slider being dragged isn't replaced.</summary>
+    public void SetHardwareControls(IReadOnlyList<HardwareControl>? controls, string? error = null)
+    {
+        controls ??= [];
+        HardwareNote = error is not null ? $"Couldn't read the device topology: {error}"
+            : controls.Count == 0 ? "The driver exposes no volume, boost, mute, AGC or loudness controls for this device."
+            : IsOutput
+                ? "The driver's own controls, as on the Levels tab of the Sound control panel. The volume slider and mute in the list drive one of them."
+                : "The driver's own controls, as on the Levels tab of the Sound control panel. Boost and AGC change what every app records; the volume slider and mute in the list drive one of them.";
+
+        if (controls.Select(c => (c.GlobalId, c.Kind)).SequenceEqual(HardwareControls.Select(c => (c.GlobalId, c.Kind))))
+        {
+            for (int i = 0; i < controls.Count; i++) HardwareControls[i].Update(controls[i]);
+            return;
+        }
+
+        foreach (var old in HardwareControls) old.EditedByUser -= OnHardwareControlEdited;
+        HardwareControls.Clear();
+        foreach (var control in controls)
+        {
+            var row = new HardwareControlViewModel(control);
+            row.EditedByUser += OnHardwareControlEdited;
+            HardwareControls.Add(row);
+        }
+    }
+
+    private void OnHardwareControlEdited(object? sender, EventArgs e)
+    {
+        if (sender is HardwareControlViewModel control) HardwareControlEdited?.Invoke(this, control);
+    }
 
     private bool _isBusy;
 

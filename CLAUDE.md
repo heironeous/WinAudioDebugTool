@@ -73,7 +73,9 @@ call-processed mic recording (A/B), and a full property-store dump with human-re
 - **Endpoint settings** (N6, 2026-11-30, branch `feature/n6-control-centre`): the Settings tab (format, exclusive
   mode, enhancements) via `IPolicyConfig`; see docs/design-notes.md. Verified on the laptop's Realtek speakers.
   Spatial sound is still open (no known storage). The tab's bottom also sets communications ducking
-  (`CommunicationsDuckingService`, HKCU `UserDuckingPreference`); its effect during a call wasn't checked.
+  (`CommunicationsDuckingService`, HKCU `UserDuckingPreference`); its effect during a call wasn't checked. Its
+  "Hardware controls" set the driver's volume / mute / AGC / loudness nodes found by walking the device topology
+  (`Interop/DeviceTopology.cs`), which the Driver tab now also lists; no boost or AGC node on the laptop to try.
 - **Next focus** (2026-11-27 brainstorm; features 1–4 in `TODO.md`): N6 audio control centre, N7 reliability
   monitoring, N8 loopback and signal analysis, N9 pre-call check (with N3 and the latency numbers as its
   prerequisites). CLI/automation and wider hardware coverage are "not the focus". `TODO.md` was reorganised on
@@ -141,6 +143,7 @@ The running app locks its exe: stop it before rebuilding (`Get-Process AudioDevi
   stream in a chosen processing mode — Standard / Call (communications category) / Raw — via our own
   `Interop/AudioClient2.cs` IAudioClient2 interop, plus the stream's effects from IAudioEffectsManager),
   `EndpointSettingsService` (Settings tab: format, exclusive mode, enhancements through `IPolicyConfig`),
+  `DeviceTopologyService` (topology walk and node writes via `Interop/DeviceTopology.cs`; formatting in `TopologyFormat`),
   `DeviceInventoryService` (Driver tab: device tree via `Interop/DeviceNode.cs` (cfgmgr32), USB speed via
   `Interop/UsbHub.cs`, APOs from the endpoint's `FxProperties` registry key; pure helpers in `InventoryFormat`),
   `BluetoothConnectionService` (Connect / Disconnect via `Interop/BluetoothAudioControl.cs`: device topology →
@@ -253,6 +256,9 @@ The running app locks its exe: stop it before rebuilding (`Get-Process AudioDevi
     `IsFormatSupported` list over-promises (Realtek speakers: 8–192 kHz accepted, only 48 kHz settable). Build format
     bytes yourself (`EndpointFormat.ToBytes`): NAudio's `WaveFormatExtensible` invents a channel mask, and a mic array
     (mask 0) then fails every check. Test format changes only on a device nobody is using — they restart its streams.
+26. **Device topology direction**: an endpoint's connector is wired to the *jack*, so walk `EnumPartsIncoming` for an
+    output and `EnumPartsOutgoing` for an input, and cross filters through connected connectors (but not back into
+    the endpoint). Volume / mute nodes usually *are* the endpoint volume and mute: changing them is audible.
 
 ## Verifying changes (techniques that worked)
 

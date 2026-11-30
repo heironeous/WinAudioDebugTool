@@ -715,6 +715,44 @@ checking the effect needs a real call on the maintainer's headset (lesson 5) and
 picks up a change is unknown. Verified: each menu pick wrote the expected value (UI Automation, laptop), and the value
 was removed afterwards to leave the setting as it was.
 
+## Hardware controls and the topology view (N6, 2026-11-30)
+
+`Interop/DeviceTopology.cs` (`DeviceTopologyReader`), `Services/DeviceTopologyService.cs` (pool thread),
+`Services/TopologyFormat.cs` (pure, unit-tested), `ViewModels/HardwareControlViewModel.cs`.
+
+- **The walk.** Endpoint `IMMDevice` → `Activate(IDeviceTopology)` → connector 0 → `GetConnectedTo`. That lands on the
+  *jack* (the far end of the signal path), not on the stream pin: the first version walked with the data flow
+  (`EnumPartsOutgoing` for an output) and found only the jack. So the walk goes against the data flow for an output
+  (`EnumPartsIncoming`: jack ← mute ← volume ← … ← stream pin) and with it for an input (`EnumPartsOutgoing`: mic
+  jack → volume → ADC → pin), breadth first, each part once (by `IPart::GetGlobalId`, at most 200). A connector that
+  is connected elsewhere (`IConnector::GetConnectedTo`) leads into the next filter — HD Audio has a topology filter
+  and a wave filter, joined by "Software_Fixed" connectors — unless the other side is the endpoint itself (its
+  topology's device ID is the endpoint ID). Every COM object is released after the walk; nothing is kept between
+  calls, and writes walk again to find the part by its global ID.
+- **What the laptop has.** Realtek speakers: jack → Master Mute → "Speakers" volume (−65.25…0 dB in 1/32 dB steps) →
+  link → wave filter: DAC, and a `KSNODETYPE_AUDIO_ENGINE` node with its own volume, mute and peak meter, then the
+  stream pins. Setting the "Speakers" node also moved the engine node: the driver links them, and both follow the
+  endpoint volume (the list's slider). Intel array: "Mic Volume" (−96…+10 dB), "Mic Mute", a peak meter, ADC. Jabra
+  A2DP and Hands-Free: volume and mute nodes. No boost and no AGC node anywhere; control interface names
+  (`IControlInterface::GetName`) were all empty, so the part name or node type is shown.
+- **Controls.** `TopologyFormat.Controls` offers every volume node with a range (slider from min to max, snapped to the
+  driver's step, `SetLevelUniform` — all channels alike, like the Levels tab's main slider; the shown level is the
+  loudest channel) and every mute, AGC and loudness node with a value (switch). Unnamed nodes are named by type and
+  filter ("Audio engine (rearlineoutwavesst_a2d1)"). A slider drag sends many edits: while one is being applied the
+  control only notes that another is pending, and the latest value is applied next; a re-read within 1.5 s of a user
+  change is ignored for that control, and a re-read of the same set of controls updates them in place. Changes are
+  logged as one "Setting" event per control and burst. The tab is re-read (debounced) when the device's volume or mute
+  changes, since those move a node.
+- **Topology view.** The Driver tab's last section, built by `TopologyFormat.Rows`: a muted "Filter" row where the walk
+  enters a filter (its name is the last part of its device ID), then one row per part — jacks with their type and
+  internal / external, nodes by type with name and values, stream pins and filter links — and the part's ID, node
+  type symbol, control interfaces and filter in the tooltip. Only active endpoints have a topology.
+- **Verification.** A scratch harness compiling the interop file read the topology of all four active endpoints on the
+  laptop. In the app via UI Automation, on the Realtek speakers (by then the default output, after the maintainer's
+  headset went off; muted throughout): "Speakers" set to −40 dB — status line and harness agreed, the engine node
+  followed — and back to −65.25 dB. The mute switches weren't touched (unmuting is audible), and no boost / AGC node
+  was available to try.
+
 ## Administrator rights (2026-11-27)
 
 The app stays a single exe that runs unelevated (`asInvoker` in `app.manifest`); features that need administrator

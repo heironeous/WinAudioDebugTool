@@ -690,7 +690,7 @@
                         <ToggleButton IsChecked="{Binding IsSettingsPanelOpen}" AutomationProperties.Name="Settings">
                             <ToggleButton.Style>
                                 <Style TargetType="ToggleButton" BasedOn="{StaticResource PanelTab}">
-                                    <Setter Property="ToolTip" Value="Show the selected device's settings (format, exclusive mode, audio enhancements) and what Windows does to other sounds during calls"/>
+                                    <Setter Property="ToolTip" Value="Show the selected device's settings (format, exclusive mode, audio enhancements, hardware controls) and what Windows does to other sounds during calls"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSettingsPanelOpen}" Value="True">
                                             <Setter Property="ToolTip" Value="Hide the settings panel"/>
@@ -1368,6 +1368,40 @@
                                             <TextBlock Text="Audio enhancements (the driver's effects)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
                                         </CheckBox>
                                         <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
+
+                                        <!-- The driver's volume / boost nodes and AGC / mute / loudness switches (device topology). -->
+                                        <TextBlock Text="Hardware controls" Style="{StaticResource SettingsHeading}"/>
+                                        <ItemsControl x:Name="HardwareControlsList" ItemsSource="{Binding HardwareControls}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,2,0,4">
+                                                        <Grid Visibility="{Binding IsLevel, Converter={StaticResource BoolToVisibility}}"
+                                                              ToolTip="{Binding RangeText, StringFormat='Range {0}; sets every channel to the same level'}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="150"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="70"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                            <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" VerticalAlignment="Center"
+                                                                    Minimum="{Binding MinDb}" Maximum="{Binding MaxDb}" SmallChange="{Binding StepDb}" LargeChange="3"
+                                                                    Value="{Binding LevelDb, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    AutomationProperties.Name="{Binding Name}"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding LevelText}" FontSize="{StaticResource FontLabel}"
+                                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                        <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding IsOn}"
+                                                                  Visibility="{Binding IsSwitch, Converter={StaticResource BoolToVisibility}}"
+                                                                  IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                  AutomationProperties.Name="{Binding SwitchLabel}">
+                                                            <TextBlock Text="{Binding SwitchLabel}" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                                        </CheckBox>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding HardwareNote}" Style="{StaticResource SettingsNote}"/>
                                     </StackPanel>
 
                                     <!-- Not per device: the Communications tab's "When Windows detects communications activity". -->

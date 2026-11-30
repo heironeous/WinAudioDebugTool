@@ -34,6 +34,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IBluetoothConnectionService _bluetoothService;
     private readonly IEndpointSettingsService _settingsService;
     private readonly ICommunicationsDuckingService _duckingService;
+    private readonly IDeviceTopologyService _topologyService;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -55,6 +56,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IBluetoothConnectionService bluetoothService,
         IEndpointSettingsService settingsService,
         ICommunicationsDuckingService duckingService,
+        IDeviceTopologyService topologyService,
         EventLogFile? logFile = null)
     {
         _enumerationService = enumerationService;
@@ -68,6 +70,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _bluetoothService = bluetoothService;
         _settingsService = settingsService;
         _duckingService = duckingService;
+        _topologyService = topologyService;
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -1144,8 +1147,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             var old = _selectedEndpointSettings;
             if (!SetField(ref _selectedEndpointSettings, value)) return;
-            if (old is not null) old.EditedByUser -= OnEndpointSettingEdited;
-            if (value is not null) value.EditedByUser += OnEndpointSettingEdited;
+            if (old is not null)
+            {
+                old.EditedByUser -= OnEndpointSettingEdited;
+                old.HardwareControlEdited -= OnHardwareControlEdited;
+            }
+            if (value is not null)
+            {
+                value.EditedByUser += OnEndpointSettingEdited;
+                value.HardwareControlEdited += OnHardwareControlEdited;
+            }
         }
     }
 
@@ -1181,25 +1192,98 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task ReadEndpointSettingsAsync(string id, bool isOutput)
     {
+        var topology = _topologyService.ReadAsync(id, isOutput);
+        EndpointSettingsViewModel shown;
         try
         {
             var settings = await _settingsService.ReadAsync(id);
             if (!IsSettingsPanelOpen || SelectedDevice?.Device.Id != id) return;
-            if (SelectedEndpointSettings is { } shown && shown.DeviceId == id)
+            if (SelectedEndpointSettings is { } current && current.DeviceId == id)
             {
-                if (!shown.IsBusy) shown.Update(settings);
+                if (!current.IsBusy) current.Update(settings);
+                shown = current;
             }
             else
             {
-                SelectedEndpointSettings = new EndpointSettingsViewModel(settings, isOutput);
+                shown = new EndpointSettingsViewModel(settings, isOutput);
+                SelectedEndpointSettings = shown;
             }
         }
         catch (Exception ex)
         {
+            _ = topology.ContinueWith(t => t.Exception, TaskScheduler.Default); // observed; the settings error says enough
             if (!IsSettingsPanelOpen || SelectedDevice?.Device.Id != id) return;
             SelectedEndpointSettings = null;
             SettingsPlaceholder = $"Couldn't read the device's settings: {ex.Message}";
+            return;
         }
+
+        IReadOnlyList<HardwareControl>? controls = null;
+        string? error = null;
+        try
+        {
+            controls = TopologyFormat.Controls(await topology);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        if (SelectedEndpointSettings == shown) shown.SetHardwareControls(controls, error);
+    }
+
+    /// <summary>Re-reads the Settings tab soon if it shows <paramref name="deviceId"/> (e.g. its volume changed, which
+    /// moves a hardware volume node).</summary>
+    private void ScheduleSettingsReread(string deviceId)
+    {
+        if (_openSidePanel != SidePanel.Settings || SelectedDevice?.Device.Id != deviceId) return;
+        _settingsReread.Stop();
+        _settingsReread.Start();
+    }
+
+    /// <summary>Applies a hardware control change. A slider drag produces many edits: while one is being applied,
+    /// further edits only mark the control, and its latest value is applied next.</summary>
+    private async void OnHardwareControlEdited(object? sender, HardwareControlViewModel control)
+    {
+        if (sender is not EndpointSettingsViewModel settings) return;
+        if (control.IsApplying)
+        {
+            control.HasPendingEdit = true;
+            return;
+        }
+
+        string id = settings.DeviceId;
+        string name = DescribeDevice(id).Name ?? id;
+        control.IsApplying = true;
+        try
+        {
+            HardwareControl applied;
+            do
+            {
+                control.HasPendingEdit = false;
+                applied = control.Current;
+                await _topologyService.ApplyAsync(id, settings.IsOutput, applied);
+            }
+            while (control.HasPendingEdit);
+
+            string what = applied.Kind == TopologyControlKind.Volume
+                ? $"{applied.Name} set to {TopologyFormat.Db(applied.LevelDb)}"
+                : $"{control.SwitchLabel}: {(applied.Enabled ? "on" : "off")}";
+            SetStatus($"{what} on \"{name}\".");
+            // One line per control while it keeps changing (a slider drag), showing the latest value.
+            var entry = NewDeviceEvent(id, AudioEventKind.SettingRequested, AudioEventSource.ThisApp, what, DateTimeOffset.Now);
+            EventLog.AddOrMerge(entry, $"hardware|{id}|{applied.GlobalId}", TimeSpan.FromSeconds(1),
+                (existing, incoming) => existing with { Detail = incoming.Detail });
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't change {control.Name} on \"{name}\": {ex.Message}");
+            LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't change {control.Name}: {ex.Message}");
+        }
+        finally
+        {
+            control.IsApplying = false;
+        }
+        ScheduleSettingsReread(id);
     }
 
     private async void OnEndpointSettingEdited(object? sender, EndpointSetting setting)
@@ -1374,6 +1458,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             _volumeService.SetVolume(row.Device.Id, (float)(row.VolumePercent / 100.0));
+            ScheduleSettingsReread(row.Device.Id);
             RecordVolume(row.Device.Id, ToPercent(row.VolumePercent / 100.0), row.IsMuted, AudioEventSource.ThisApp, DateTimeOffset.Now);
         }
         catch (Exception ex)
@@ -1389,6 +1474,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             _volumeService.SetMute(row.Device.Id, row.IsMuted);
+            ScheduleSettingsReread(row.Device.Id);
             SetStatus($"{(row.IsMuted ? "Muted" : "Unmuted")} \"{row.Device.FriendlyName}\".");
             RecordVolume(row.Device.Id, ToPercent(row.VolumePercent / 100.0), row.IsMuted, AudioEventSource.ThisApp, DateTimeOffset.Now);
         }
@@ -1407,6 +1493,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             Devices.FirstOrDefault(d => d.Device.Id == e.DeviceId)?.ApplyVolumeState(e.State);
             RecordVolume(e.DeviceId, ToPercent(e.State.Volume), e.State.Muted, AudioEventSource.Windows, timestamp);
+            ScheduleSettingsReread(e.DeviceId);
         });
     }
 
