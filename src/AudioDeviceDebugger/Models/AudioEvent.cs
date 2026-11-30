@@ -11,6 +11,7 @@ public enum AudioEventKind
     ConnectionRequested,
     EnableRequested,
     AppDeviceRequested,
+    SettingRequested,
     VolumeChanged,
     MuteChanged,
     TestStarted,
@@ -82,6 +83,7 @@ public sealed record AudioEvent
         AudioEventKind.ConnectionRequested => "Bluetooth",
         AudioEventKind.EnableRequested => "Endpoint",
         AudioEventKind.AppDeviceRequested => "App device",
+        AudioEventKind.SettingRequested => "Setting",
         AudioEventKind.VolumeChanged => "Volume",
         AudioEventKind.MuteChanged => "Mute",
         AudioEventKind.TestStarted => "Test",
@@ -122,7 +124,7 @@ public sealed record AudioEvent
         AudioEventKind.VolumeChanged or AudioEventKind.MuteChanged => AudioEventCategory.Volume,
         AudioEventKind.TestStarted or AudioEventKind.TestFinished => AudioEventCategory.Tests,
         AudioEventKind.SessionStarted or AudioEventKind.SessionStopped => AudioEventCategory.Apps,
-        AudioEventKind.PropertyChanged => AudioEventCategory.Properties,
+        AudioEventKind.PropertyChanged or AudioEventKind.SettingRequested => AudioEventCategory.Properties,
         _ => AudioEventCategory.Other,
     };
 }

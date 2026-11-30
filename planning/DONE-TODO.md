@@ -350,3 +350,16 @@ From the 2026-11-23 brainstorm; built on
       button were driven by UI Automation (then restored), and on Brave
       playing on the Jabra Evolve 75 with the maintainer's go-ahead
       (Windows read 0.50, then muted, then 1.00 / unmuted again)
+- [x] **Endpoint settings in one place** (2026-11-30). A **Settings** tab
+      for the selected active device: the shared-mode format (the formats
+      the driver accepts in exclusive mode, at the current channel count;
+      **Restore default** goes back to the driver's `OEMFormat`), "allow
+      exclusive mode" and "exclusive-mode apps get priority", and audio
+      enhancements on / off (only where effects are registered). All
+      through `IPolicyConfig` (no admin rights), logged as "Setting" events,
+      re-read when Windows reports a property change (e.g. a change in the
+      Sound control panel). Tested on the laptop's Realtek speakers via UI
+      Automation (each setting switched and restored, checked in the
+      registry; exclusive mode off made an exclusive open fail with
+      `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`). The spatial sound mode is
+      still open (see TODO.md)

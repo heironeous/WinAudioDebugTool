@@ -83,6 +83,12 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   connected at (with a warning when a faster device runs slower because of a USB 2 port or cable), and the audio
   effects (APOs) Windows runs on the endpoint, named, with the driver package that installed them. **Copy** puts it on
   the clipboard as text for a bug report (it contains device instance IDs).
+- **Settings** — the settings Windows keeps several menus deep in the old Sound control panel, for an active device:
+  its **shared-mode format** (the sample rate and bit depth Windows mixes at, from the formats its driver accepts, with
+  **Restore default**), whether apps may take **exclusive control** of it (and get priority), and **audio
+  enhancements** on or off (the driver's effects). Changes apply at once and are logged in the Events tab; apps'
+  streams on the device restart when the format or the enhancements change. No admin rights needed. A driver can
+  still refuse a format it accepts in exclusive mode (the app says so and keeps the old one).
 
 All levels are shown in dBFS (−60…0 dB).
 

@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         var logFile = new EventLogFile(message => Dispatcher.BeginInvoke(() => _viewModel?.ShowStatus(message)));
 
         _viewModel = new MainViewModel(_enumerationService, _defaultDeviceService, _detailsService, _testService, _levelMeterService, _volumeService, _sessionService,
-            new DeviceInventoryService(), new BluetoothConnectionService(), logFile);
+            new DeviceInventoryService(), new BluetoothConnectionService(), new EndpointSettingsService(), logFile);
         _viewModel.SelectedDeviceLevelChanged += (_, sample) => DetailGraph.AddSample(sample.MasterPeak);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -136,7 +136,7 @@ public partial class MainWindow : Window
     private GridLength _sidePanelWidth = new(3, GridUnitType.Star);
     private const double SidePanelMinWidth = 520; // the row of tabs
 
-    /// <summary>Shows the open panel (properties, events, processes, raw recording or driver) in the right-hand column. With
+    /// <summary>Shows the open panel (properties, events, processes, raw recording, driver or settings) in the right-hand column. With
     /// none open the column shrinks to the row of tabs, beside the header card, and the graph below takes the full
     /// width. Done here rather than in XAML because the GridSplitter writes local Width values that would override
     /// style triggers.</summary>
@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         ProcessesPanel.Visibility = panel == SidePanel.Processes ? Visibility.Visible : Visibility.Collapsed;
         RecordingsPanel.Visibility = panel == SidePanel.Recordings ? Visibility.Visible : Visibility.Collapsed;
         DriverPanel.Visibility = panel == SidePanel.Driver ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = panel == SidePanel.Settings ? Visibility.Visible : Visibility.Collapsed;
 
         bool open = panel != SidePanel.None;
         if (!open && !SidePanelColumn.Width.IsAuto)
@@ -334,6 +335,24 @@ public partial class MainWindow : Window
         }
         menu.IsOpen = true;
     }
+
+    // Settings tab: the formats the driver accepts, the current one checked.
+    private void FormatButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || _viewModel.SelectedEndpointSettings is not { } settings) return;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var format in settings.Formats)
+        {
+            bool current = format.SameChoiceAs(settings.CurrentFormat);
+            var item = new MenuItem { Header = format.Label, IsChecked = current };
+            if (!current) item.Click += (_, _) => settings.SelectedFormat = format;
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void RestoreDefaultFormatButton_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreDefaultFormat();
 
     // The elevated copy is already starting when this one closes (closing first would lose the app if the user
     // said no to the UAC prompt). Closing runs OnClosed, which stops tests and streams and saves the event log.

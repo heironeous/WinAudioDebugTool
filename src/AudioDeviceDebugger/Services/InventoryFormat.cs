@@ -142,6 +142,22 @@ public static class InventoryFormat
 
     /// <summary>Label of a PKEY_FX_* / PKEY_CompositeFX_* slot (fmtid d04e05a6…): which kind of effect runs there.
     /// Null for the keys that aren't effect slots.</summary>
+    /// <summary>Whether an endpoint's FxProperties registry values (by name, "{fmtid},pid") register any audio effect:
+    /// an APO in one of the PKEY_FX_* slots, or a driver package's APO ("{APO CLSID},100"). Only then do Windows'
+    /// "Audio enhancements" have something to switch off.</summary>
+    public static bool HasEffects(IEnumerable<string> fxValueNames)
+    {
+        var fxFormatId = new Guid("d04e05a6-594b-4fb6-a80d-01af5eed7d1d");
+        foreach (var name in fxValueNames)
+        {
+            int comma = name.LastIndexOf(',');
+            if (comma <= 0 || !Guid.TryParse(name[..comma], out var formatId) || !uint.TryParse(name[(comma + 1)..], out var pid)) continue;
+            if (pid == 100) return true;
+            if (formatId == fxFormatId && pid != 3 && FxSlotLabel(pid) is not null) return true;
+        }
+        return false;
+    }
+
     public static string? FxSlotLabel(uint propertyId) => propertyId switch
     {
         1 => "Pre-mix effect (LFX)",

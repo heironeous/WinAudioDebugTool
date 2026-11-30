@@ -24,11 +24,14 @@ controls with `AdminOnly.IsRequired` (see docs/design-notes.md,
 "Administrator rights").
 
 ## 1. Audio control centre (N6)
-Manage what Windows hides several menus deep. Per-app routing and per-app
-volume and mute are done (see planning/DONE-TODO.md).
-- [ ] **Endpoint settings in one place.** The shared-mode format (sample
-      rate / bit depth, via `IPolicyConfig`), the "allow exclusive mode"
-      flags, audio enhancements on/off and the spatial sound mode.
+Manage what Windows hides several menus deep. Per-app routing, per-app
+volume and mute, and the endpoint settings (format, exclusive mode,
+enhancements: the Settings tab) are done (see planning/DONE-TODO.md).
+- [ ] **Spatial sound mode** (Off / Windows Sonic / Dolby Atmos …) in the
+      Settings tab. Where Windows stores the choice is unknown: it isn't in
+      the endpoint's registry properties, and `ISpatialAudioClient` reported
+      128 dynamic objects on both laptop outputs (2026-11-30), so it can't
+      tell "off" from "on" either. Needs research before it can be shown.
 - [ ] **Communications ducking.** A toggle for Windows' "when Windows
       detects communications activity" setting.
 - [ ] **Hardware controls through device topology.** Mic boost and hardware
