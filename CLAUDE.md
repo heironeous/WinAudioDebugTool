@@ -17,10 +17,11 @@ default / communications / both roles, per-device volume + mute, live dB level m
 and mic record-and-playback tests, per-channel tests, an event timeline, the apps using each device, raw vs
 call-processed mic recording (A/B), and a full property-store dump with human-readable key names.
 
-## Current state (as of v0.7.0 + admin restart, 2026-11-27)
+## Current state (as of v0.11.0, 2026-11-30)
 
 - Public on GitHub: <https://github.com/heironeous/WinAudioDebugTool>, branch `main` (work is committed straight to
-  `main`, or on a feature branch merged by pull request when the maintainer asks for one, as for the visual refresh).
+  `main`, or on a feature branch merged by pull request when the maintainer asks for one, as for the visual refresh
+  and N6). Merged feature branches are deleted afterwards, locally and on GitHub.
   The maintainer usually pushes; agents push only when asked to (e.g. "commit and push to main").
 - Builds cleanly (0 warnings) and runs on Windows 11; every feature in `planning/DONE-TODO.md` was exercised on
   real hardware during development (the maintainer tests manually; see "Verifying changes"). No license file yet —
@@ -39,9 +40,12 @@ call-processed mic recording (A/B), and a full property-store dump with human-re
 - Docs: `README.md` is for users (features, requirements, build, caveats) — update it when a user-visible feature
   changes; `TODO.md` holds the open work as one feature list, highest priority first (N3, N5 specified), and
   `planning/DONE-TODO.md` the finished items (move an item there once it's done); `docs/design-notes.md` holds implementation and verification notes for
-  N1, N2, N4, the side-panel tabs and the visual refresh.
+  N1, N2, N4, N6, the side-panel tabs, the visual refresh and the later toolbar features. The README screenshot is
+  named after the version it shows (`docs/images/screenshot-vX.Y.Z.png`, v0.11.0 now); a new one gets a new file and
+  the old ones stay.
 - **Visual refresh** (2026-11-25): merged into `main` from `feature/visual-refresh` (PR #1, released as v0.3.0); its
-  items are in `planning/DONE-TODO.md`. CI only runs on `main`, so feature branches get no CI build.
+  items are in `planning/DONE-TODO.md`. CI runs on `main` and on pull requests into it; a feature branch without a
+  pull request gets no CI build.
 - **Tests, Driver tab, grouping, themes** (2026-11-26): merged into `main` from
   `feature/tests-inventory-grouping-theme` (PR #2, released as v0.4.0): unit tests + CI test step (which also runs on
   pull requests into `main`, without tag or release), the Driver tab (device inventory), grouping by device, and the
@@ -57,20 +61,21 @@ call-processed mic recording (A/B), and a full property-store dump with human-re
   outline + tint (disabled) and a yellow tint (unplugged); not present keeps only the inactive-row dimming. Tints are
   in `ListCell`, the outline in `ListRow`'s template (a copy of DataGridRow's default plus an overlay border). Seen on
   the desktop in dark; muted, light and high contrast not yet seen.
-- **Administrator rights** (2026-11-27): the app stays one unelevated exe — **no elevated helper** (the maintainer's
+- **Administrator rights** (2026-11-27, released as v0.8.0): the app stays one unelevated exe — **no elevated helper** (the maintainer's
   decision). `AppElevation.IsElevated` at startup; controls that need admin rights get
   `local:AdminOnly.IsRequired="True"` (greyed out + tooltip hint without them; none marked yet); the toolbar's
   **Restart as admin** relaunches the same exe via UAC `runas` and quits once the new copy has started. The toolbar
   drops button labels when the window is narrow (`FitToolbar`). Verified by the maintainer on the desktop, both with
   UAC elevating admins silently (`ConsentPromptBehaviorAdmin = 0`) and with the prompt on (Yes →
   elevated window, No → app keeps running unchanged). See docs/design-notes.md.
-- **Per-app volume and mute** (N6, 2026-11-27): the Processes tab's VOLUME column (mute button + slider per app),
+- **Per-app volume and mute** (N6, 2026-11-27, released as v0.10.0): the Processes tab's VOLUME column (mute button + slider per app),
   applied on `AudioSessionService`'s thread (`SetSessionVolumeAsync`). Verified end to end with a silent scratch process
   and, with the maintainer's go-ahead, on Brave (set, muted and restored).
-- **Per-app routing** (N6, 2026-11-27): the Processes tab's OUTPUT / INPUT column, via the undocumented
+- **Per-app routing** (N6, 2026-11-27, released as v0.9.0): the Processes tab's OUTPUT / INPUT column, via the undocumented
   `Interop/AudioPolicyConfig.cs` (see docs/design-notes.md). Verified end to end with a silent scratch process, and by the
   maintainer moving an app between two Bluetooth headphones (Jabra Evolve3 75 and Evolve 75, desktop); Windows 10 untried.
-- **Endpoint settings** (N6, 2026-11-30, branch `feature/n6-control-centre`): the Settings tab (format, exclusive
+- **Endpoint settings** (N6, 2026-11-30, merged from `feature/n6-control-centre` in PR #3, released as v0.11.0): the
+  Settings tab (format, exclusive
   mode, enhancements) via `IPolicyConfig`; see docs/design-notes.md. Verified on the laptop's Realtek speakers.
   Spatial sound is still open (no known storage). The tab's bottom also sets communications ducking
   (`CommunicationsDuckingService`, HKCU `UserDuckingPreference`); its effect during a call wasn't checked. Its
