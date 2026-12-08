@@ -1404,6 +1404,19 @@
                                         <TextBlock Text="{Binding HardwareNote}" Style="{StaticResource SettingsNote}"/>
                                     </StackPanel>
 
+                                    <!-- Bluetooth mics only: open and close the mic once right after it connects (MainViewModel.PrimeMicAfterConnectAsync).
+                                         Shown whether or not the mic is connected, so it can be set up before the headset is switched on. -->
+                                    <StackPanel Visibility="{Binding CanPrimeSelectedMic, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="When this Bluetooth mic connects" Style="{StaticResource SettingsHeading}"/>
+                                        <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding PrimeSelectedMicOnConnect}" Margin="0,2"
+                                                  AutomationProperties.Name="Prime mic on connect"
+                                                  ToolTip="Each time this mic connects, this app opens it for 2 s and closes it again, so the next app to use it gets a fresh stream">
+                                            <TextBlock Text="Prime mic on connect" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                        </CheckBox>
+                                        <TextBlock Style="{StaticResource SettingsNote}"
+                                                   Text="For headsets whose first mic stream after connecting sounds robotic: this app opens the mic for 2 s and closes it, so the next app gets a fresh stream. Only while this app is running; an app that grabs the mic first keeps its stream. The headset may switch to its call mode for a moment."/>
+                                    </StackPanel>
+
                                     <!-- Not per device: the Communications tab's "When Windows detects communications activity". -->
                                     <TextBlock Text="Communications activity (all devices)" Style="{StaticResource SettingsHeading}"/>
                                     <TextBlock Text="When a call app uses the default communications device, Windows:" FontSize="{StaticResource FontLabel}"

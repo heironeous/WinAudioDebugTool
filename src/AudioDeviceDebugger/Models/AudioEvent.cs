@@ -16,6 +16,12 @@ public enum AudioEventKind
     MuteChanged,
     TestStarted,
     TestFinished,
+
+    /// <summary>A step inside a running test (recording started, playback started), at the time it happened.</summary>
+    TestProgress,
+
+    /// <summary>"Prime mic on connect": this app opened a just-connected mic briefly and closed it again.</summary>
+    MicPrimed,
     SessionStarted,
     SessionStopped,
     PropertyChanged,
@@ -88,6 +94,8 @@ public sealed record AudioEvent
         AudioEventKind.MuteChanged => "Mute",
         AudioEventKind.TestStarted => "Test",
         AudioEventKind.TestFinished => "Test",
+        AudioEventKind.TestProgress => "Test",
+        AudioEventKind.MicPrimed => "Prime",
         AudioEventKind.SessionStarted => "App",
         AudioEventKind.SessionStopped => "App",
         AudioEventKind.PropertyChanged => "Property",
@@ -122,7 +130,8 @@ public sealed record AudioEvent
         AudioEventKind.DefaultChanged or AudioEventKind.DefaultRequested
             or AudioEventKind.AppDeviceRequested => AudioEventCategory.Defaults,
         AudioEventKind.VolumeChanged or AudioEventKind.MuteChanged => AudioEventCategory.Volume,
-        AudioEventKind.TestStarted or AudioEventKind.TestFinished => AudioEventCategory.Tests,
+        AudioEventKind.TestStarted or AudioEventKind.TestFinished or AudioEventKind.TestProgress
+            or AudioEventKind.MicPrimed => AudioEventCategory.Tests,
         AudioEventKind.SessionStarted or AudioEventKind.SessionStopped => AudioEventCategory.Apps,
         AudioEventKind.PropertyChanged or AudioEventKind.SettingRequested => AudioEventCategory.Properties,
         _ => AudioEventCategory.Other,

@@ -36,7 +36,8 @@ public partial class MainWindow : Window
         var logFile = new EventLogFile(message => Dispatcher.BeginInvoke(() => _viewModel?.ShowStatus(message)));
 
         _viewModel = new MainViewModel(_enumerationService, _defaultDeviceService, _detailsService, _testService, _levelMeterService, _volumeService, _sessionService,
-            new DeviceInventoryService(), new BluetoothConnectionService(), new EndpointSettingsService(), new CommunicationsDuckingService(), new DeviceTopologyService(), logFile);
+            new DeviceInventoryService(), new BluetoothConnectionService(), new EndpointSettingsService(), new CommunicationsDuckingService(), new DeviceTopologyService(),
+            new MicPrimingPreferences(), logFile);
         _viewModel.SelectedDeviceLevelChanged += (_, sample) => DetailGraph.AddSample(sample.MasterPeak);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 

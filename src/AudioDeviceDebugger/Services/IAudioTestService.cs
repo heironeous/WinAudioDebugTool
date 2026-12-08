@@ -30,4 +30,9 @@ public interface IAudioTestService
 
     /// <summary>Plays whole recordings (all channels, mixed to the output) one after another.</summary>
     AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId);
+
+    /// <summary>"Primes" a mic: opens a capture stream on it for <paramref name="duration"/>, discards the audio and
+    /// closes it again — a throwaway first stream for headsets whose first mic stream after connecting is faulty.
+    /// Completes with what happened; never throws.</summary>
+    Task<TestOutcome> PrimeMicAsync(string inputDeviceId, TimeSpan duration);
 }

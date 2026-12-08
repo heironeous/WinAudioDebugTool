@@ -814,3 +814,32 @@ The Windows Sound settings' **Disable** ("Don't allow" in the Windows 11 setting
 - **Test-script lesson.** The first run clicked the button twice blindly; with the bug above the selection had moved
   to the Jabra Headphones (default output), which the second click disabled (re-enabled within minutes; Windows
   restored the defaults). Scripts that press state-changing buttons must check the selected row before every click.
+
+## Test failures, test steps and "Prime mic on connect" (2026-12-07)
+
+Prompted by a Jabra Evolve3 75 (firmware bug, seen on the desktop over LE Audio, the laptop and an Android phone):
+its first mic stream after connecting sounds robotic, the next is fine, and it often resets itself when a mic test
+switches to playback — with the mic still open (the app's meter stream on the selected mic row), the headset has to
+add the speaker direction. Windows logs nothing but the endpoints turning Unplugged (mic "Muted" first).
+
+- **Tests fail when their device dies.** `AudioTestService.Play` (now used by the mic test too) watches
+  `PlaybackStopped`'s exception and throws `PlaybackFailedException` when the stream reports an error or doesn't
+  finish within the sound's length + 3 s (`PlaybackSlack`; a Bluetooth output can take a moment to start). Before,
+  a dead output looked like a normal end and the test said "played it back". The mic test's recording phase ends on
+  the capture's own `RecordingStopped` too, and a capture error fails the test (the partial take is kept).
+  `AudioErrorText` turns the AUDCLNT HRESULTs NAudio passes on into words.
+- **Test steps in the log.** `AudioTestSession.Report` raises `Progress` with a timestamp taken on the test thread;
+  `MainViewModel` logs it as `TestProgress` ("Test"): recording started (with the format), playback started (with
+  the recorded length), each A/B take's playback. The app's own UI timestamps lagged Windows' by up to 0.8 s while a
+  test ended, so these carry their own time.
+- **Prime mic on connect** (Settings tab, Bluetooth mics only, `CanPrimeSelectedMic`): kept per endpoint ID as a
+  DWORD under `HKCU\Software\AudioDeviceDebugger\PrimeMicOnConnect` (`MicPrimingPreferences`). When a Bluetooth
+  input's state notification goes to Active (Connect here, Windows, or the headset reconnecting itself),
+  `PrimeMicAfterConnectAsync` waits 1.5 s, closes the app's own meter stream on that mic (`UpdateCaptureStream`
+  skips mics in `_primingMics`), opens a capture for 2 s (`IAudioTestService.PrimeMicAsync`), waits 0.5 s for the
+  endpoint to close, and reopens the meter. Skipped if a test uses the mic or it disconnected again. Logged as
+  `MicPrimed` ("Prime"), naming apps that had the mic open meanwhile (their stream isn't restarted).
+- Verified (desktop): unit tests; via UI Automation the option shows for an unplugged Bluetooth mic (old Evolve 75),
+  not for a wired one, and writes / removes the registry value. The maintainer then tried priming on real connects of
+  the Evolve3 75 (desktop, LE Audio): "works quite well". Not verified: the failure path and the progress lines (a
+  mic test plays room sound on the headset). Priming only happens while the app is running.

@@ -54,6 +54,10 @@ permission first, and if you say no, the app keeps running as it is. Running as 
 - **Outputs:** play a short generated music clip (drums, bass, chords, melody), or play it on one speaker channel at
   a time (front left, centre, LFE, …) to check wiring and channel order.
 - **Inputs:** record 5 seconds and play it back; then listen to each microphone channel on its own.
+- A test fails — in the status bar and the Events tab — when its device drops out during it (a Bluetooth headset that
+  disconnects or resets, an unplugged USB device), with the reason Windows gave and how long it had been playing or
+  recording. The Events tab also notes when recording and playback actually started, so a drop can be lined up with
+  the moment it happened.
 
 **Details** for the selected device: a header card (roles, state, shared- and exclusive-mode formats, whether the driver
 supports raw (unprocessed) capture, a button that copies the endpoint ID), a rolling dB level graph with peak hold and
@@ -96,6 +100,10 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   included, where the driver has one) and switches for mute, automatic gain control (AGC) and loudness. Below them, for all
   devices: what Windows does to other sounds **during calls** (mute them, reduce them by 80 % or 50 %, or nothing),
   the setting on the Sound control panel's Communications tab.
+  For a Bluetooth mic (connected or not) there is also **Prime mic on connect**: each time the mic connects, the app
+  opens it for 2 seconds and closes it again. That helps headsets whose first mic stream after connecting sounds
+  robotic until something reopens the mic (seen on a Jabra Evolve3 75): the next app to use the mic gets a fresh
+  stream. It only works while the app is running, and an app that grabs the mic before it keeps its first stream.
 
 All levels are shown in dBFS (−60…0 dB).
 

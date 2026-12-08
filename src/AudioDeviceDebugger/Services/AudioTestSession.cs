@@ -15,6 +15,9 @@ public enum AudioTestPhase
     PlayingBack,
 }
 
+/// <summary>A step of a running test, timestamped when it happened (on the test's thread).</summary>
+public sealed record TestProgress(DateTimeOffset Timestamp, string Detail);
+
 /// <summary>
 /// Handle to a running device test. A test runs through one or more phases (output: play test music; mic: record, then
 /// play back). <see cref="Stop"/> ends only the phase that is currently running — so stopping a mic test
@@ -113,6 +116,12 @@ public sealed class AudioTestSession
         }
         PlayingModeChanged?.Invoke(this, mode);
     }
+
+    /// <summary>Raised (on the worker thread) at the moments worth a line in the event log — recording started,
+    /// playback started — with the time they happened, so the log can be lined up with what Windows reports.</summary>
+    public event EventHandler<TestProgress>? Progress;
+
+    internal void Report(string detail) => Progress?.Invoke(this, new TestProgress(DateTimeOffset.Now, detail));
 
     /// <summary>Ends the currently running phase early.</summary>
     public void Stop()

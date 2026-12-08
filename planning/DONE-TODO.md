@@ -386,3 +386,19 @@ From the 2026-11-23 brainstorm; built on
       node set to −40 dB and back to −65.25 dB via UI Automation (read back
       by the harness). No device here has a boost or AGC node, so those
       switches are untested (see TODO.md)
+
+## Headset drop-outs during tests (2026-12-07)
+- [x] **Tests fail when their device dies.** A mic test, test music or
+      channel test whose output (or mic) stops with an error, or stops
+      taking audio, now fails with the reason (e.g. "the device was
+      disconnected or removed") and how long it had run, instead of
+      reporting a normal playback. Prompted by a Jabra Evolve3 75 that
+      resets itself when a mic test switches to playback.
+- [x] **Test steps in the Events tab.** "Recording from …" and "Playback
+      started on …" lines, timestamped when they happened, so a drop can
+      be lined up with Windows' state changes.
+- [x] **Prime mic on connect.** Settings tab, Bluetooth mics only, kept per
+      endpoint: each time the mic connects the app opens it for 2 s and
+      closes it again, so the next app gets a fresh stream (works around
+      a robotic first mic stream after connecting). Tried by the
+      maintainer on real connects of the Evolve3 75 (desktop, LE Audio).

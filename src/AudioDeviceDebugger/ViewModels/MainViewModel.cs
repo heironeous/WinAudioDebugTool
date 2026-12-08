@@ -35,6 +35,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IEndpointSettingsService _settingsService;
     private readonly ICommunicationsDuckingService _duckingService;
     private readonly IDeviceTopologyService _topologyService;
+    private readonly IMicPrimingPreferences _primingPreferences;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -57,6 +58,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IEndpointSettingsService settingsService,
         ICommunicationsDuckingService duckingService,
         IDeviceTopologyService topologyService,
+        IMicPrimingPreferences primingPreferences,
         EventLogFile? logFile = null)
     {
         _enumerationService = enumerationService;
@@ -71,6 +73,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settingsService = settingsService;
         _duckingService = duckingService;
         _topologyService = topologyService;
+        _primingPreferences = primingPreferences;
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -340,6 +343,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(SessionsRouteHeader));
             OnBluetoothButtonChanged();
             OnEnableButtonChanged();
+            OnPrimingOptionChanged();
             OnPropertyChanged(nameof(CanOpenRecordingsPanel));
             if (!CanOpenRecordingsPanel && _openSidePanel == SidePanel.Recordings)
             {
@@ -369,11 +373,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// Holds a microphone open (so its meter is live) only while it's the selected row and the window isn't
     /// minimised; selecting anything else or minimising closes it. Opening a headset mic can switch the headset
     /// into call mode, so the app shouldn't keep doing that from the taskbar. A running mic test or A/B recording
-    /// keeps its own capture open regardless.
+    /// keeps its own capture open regardless. A mic being primed (<see cref="PrimeMicAfterConnectAsync"/>) is left
+    /// alone until priming is over, so that closing the priming stream really closes the mic.
     /// </summary>
     private void UpdateCaptureStream() =>
         _levelMeterService.SetCaptureStreamDevice(
             !_isWindowMinimized && SelectedDevice?.Device.Direction == AudioDirection.Input
+                                && !_primingMics.Contains(SelectedDevice.Device.Id)
                 ? SelectedDevice.Device.Id
                 : null);
 
@@ -913,6 +919,123 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RequestRefresh();
     }
 
+    // ---- Prime mic on connect --------------------------------------------------------------------------------------
+
+    // Some Bluetooth headsets (seen on a Jabra Evolve3 75, on Windows and Android) deliver a robotic-sounding first
+    // mic stream after connecting; the next stream is fine. Priming opens and closes the mic once, right after it
+    // connects, so the stream an app opens later is the healthy second one.
+    private static readonly TimeSpan PrimeSettleDelay = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan PrimeDuration = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan PrimeReleaseDelay = TimeSpan.FromSeconds(0.5);
+
+    // Mics being primed: the selected mic's meter stream stays closed meanwhile (UpdateCaptureStream).
+    private readonly HashSet<string> _primingMics = new();
+
+    /// <summary>The option only applies to Bluetooth mics (connected or not).</summary>
+    public bool CanPrimeSelectedMic => SelectedDevice?.Device is { Direction: AudioDirection.Input, IsBluetooth: true };
+
+    /// <summary>"Prime mic on connect" for the selected mic, kept per endpoint across restarts.</summary>
+    public bool PrimeSelectedMicOnConnect
+    {
+        get
+        {
+            if (!CanPrimeSelectedMic) return false;
+            try
+            {
+                return _primingPreferences.IsEnabled(SelectedDevice!.Device.Id);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        set
+        {
+            if (!CanPrimeSelectedMic) return;
+            var device = SelectedDevice!.Device;
+            try
+            {
+                _primingPreferences.SetEnabled(device.Id, value);
+                LogForDevice(device.Id, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
+                    $"Prime mic on connect: {(value ? "on" : "off")}");
+                SetStatus(value
+                    ? $"\"{device.FriendlyName}\" will be primed each time it connects (while this app is running)."
+                    : $"\"{device.FriendlyName}\" won't be primed any more.");
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Couldn't save the setting: {ex.Message}");
+            }
+            OnPropertyChanged(nameof(PrimeSelectedMicOnConnect));
+        }
+    }
+
+    private void OnPrimingOptionChanged()
+    {
+        OnPropertyChanged(nameof(CanPrimeSelectedMic));
+        OnPropertyChanged(nameof(PrimeSelectedMicOnConnect));
+    }
+
+    /// <summary>Called when a Bluetooth mic turns Active (connected — by this app, Windows or the headset itself). If
+    /// the user turned priming on for it: waits for the connection to settle, then opens the mic for a moment and
+    /// closes it again, with this app's own meter stream on it closed meanwhile.</summary>
+    private async Task PrimeMicAfterConnectAsync(string id)
+    {
+        bool enabled;
+        try
+        {
+            enabled = _primingPreferences.IsEnabled(id);
+        }
+        catch
+        {
+            return;
+        }
+        if (!enabled || !_primingMics.Add(id)) return;
+
+        try
+        {
+            await Task.Delay(PrimeSettleDelay);
+            if (!_knownDevices.TryGetValue(id, out var info) || info.State != DeviceConnectionState.Active)
+            {
+                LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp, "Didn't prime the mic: it disconnected again");
+                return;
+            }
+            if (_activeTests.ContainsKey(id))
+            {
+                LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp, "Didn't prime the mic: a test is using it");
+                return;
+            }
+
+            UpdateCaptureStream();
+            LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp,
+                $"Priming the mic after it connected: opening it for {PrimeDuration.TotalSeconds:0.#} s");
+            SetStatus($"Priming \"{info.FriendlyName}\": opening the mic for {PrimeDuration.TotalSeconds:0.#} s and closing it again…");
+            var outcome = await _testService.PrimeMicAsync(id, PrimeDuration);
+
+            // Other apps that opened the mic meanwhile keep their (first) stream: priming can't restart it.
+            var holders = SessionsOf(id)
+                .Where(s => !s.IsThisApp && !s.IsSystemSounds && s.State == AudioSessionActivity.Active)
+                .Select(s => s.AppName)
+                .Distinct()
+                .ToList();
+            string message = outcome.Message;
+            if (outcome.Success && holders.Count > 0)
+            {
+                message += $" {string.Join(", ", holders)} had it open too, so {(holders.Count == 1 ? "that stream wasn't" : "those streams weren't")} restarted.";
+            }
+            LogForDevice(id, outcome.Success ? AudioEventKind.MicPrimed : AudioEventKind.Error, AudioEventSource.ThisApp, message);
+            SetStatus($"\"{info.FriendlyName}\": {message}");
+
+            // Let the endpoint's stream shut down before this app's meter opens the mic again.
+            await Task.Delay(PrimeReleaseDelay);
+        }
+        finally
+        {
+            _primingMics.Remove(id);
+            UpdateCaptureStream();
+        }
+    }
+
     /// <summary>Schedules a Refresh shortly from now, restarting the delay if one is already pending.</summary>
     private void RequestRefresh()
     {
@@ -1007,6 +1130,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 SetStatus($"Playing back the recording from \"{deviceName}\"… click stop to end playback.");
             }
         });
+        session.Progress += (_, step) => _dispatcher.BeginInvoke(() =>
+            LogForDevice(id, AudioEventKind.TestProgress, AudioEventSource.ThisApp, step.Detail, step.Timestamp));
         session.ChannelChanged += (_, channel) => _dispatcher.BeginInvoke(() =>
         {
             if (SelectedDevice?.Device.Id != id) return;
@@ -1859,6 +1984,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 LogForDevice(id, AudioEventKind.StateChanged, AudioEventSource.Windows, detail, n.Timestamp);
                 if (info is not null)
                 {
+                    if (info is { Direction: AudioDirection.Input, IsBluetooth: true }
+                        && info.State != DeviceConnectionState.Active && newState == DeviceConnectionState.Active)
+                    {
+                        _ = PrimeMicAfterConnectAsync(id);
+                    }
                     _knownDevices[id] = CopyWithState(info, newState);
                 }
                 break;

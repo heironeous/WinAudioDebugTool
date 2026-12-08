@@ -14,6 +14,8 @@ public class AudioEventTests
     [InlineData(AudioEventKind.AppDeviceRequested, AudioEventCategory.Defaults)]
     [InlineData(AudioEventKind.MuteChanged, AudioEventCategory.Volume)]
     [InlineData(AudioEventKind.TestFinished, AudioEventCategory.Tests)]
+    [InlineData(AudioEventKind.TestProgress, AudioEventCategory.Tests)]
+    [InlineData(AudioEventKind.MicPrimed, AudioEventCategory.Tests)]
     [InlineData(AudioEventKind.SessionStarted, AudioEventCategory.Apps)]
     [InlineData(AudioEventKind.PropertyChanged, AudioEventCategory.Properties)]
     [InlineData(AudioEventKind.SettingRequested, AudioEventCategory.Properties)]

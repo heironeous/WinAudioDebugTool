@@ -81,6 +81,10 @@ call-processed mic recording (A/B), and a full property-store dump with human-re
   (`CommunicationsDuckingService`, HKCU `UserDuckingPreference`); its effect during a call wasn't checked. Its
   "Hardware controls" set the driver's volume / mute / AGC / loudness nodes found by walking the device topology
   (`Interop/DeviceTopology.cs`), which the Driver tab now also lists; no boost or AGC node on the laptop to try.
+- **Test failures, test steps, Prime mic on connect** (2026-12-07, released as v0.12.0): tests fail
+  when their output or mic dies mid-test (`PlaybackFailedException`), the Events tab logs when recording and
+  playback really started (`TestProgress`), and the Settings tab has **Prime mic on connect** for Bluetooth mics
+  (per endpoint, HKCU). Prompted by a Jabra Evolve3 75 firmware bug; see docs/design-notes.md.
 - **Next focus** (2026-11-27 brainstorm; features 1–4 in `TODO.md`): N6 audio control centre, N7 reliability
   monitoring, N8 loopback and signal analysis, N9 pre-call check (with N3 and the latency numbers as its
   prerequisites). CLI/automation and wider hardware coverage are "not the focus". `TODO.md` was reorganised on
