@@ -2997,6 +2997,19 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    // ---- Long-term reliability stats per device ---------------------------------------------------------------------
+
+    public async Task<ReliabilityReport> ComputeReliabilityReportAsync()
+    {
+        if (_logFile is not null)
+        {
+            _logFile.Append(EventLog.TakeUnsaved(null));
+            await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+        }
+        var liveSnapshot = EventLog.Events.ToList();
+        return await Task.Run(() => ReliabilityStatsService.SummarizeFromDirectory(EventLogDirectory, liveSnapshot));
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

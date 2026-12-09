@@ -392,6 +392,60 @@ public partial class MainWindow : Window
 
     private void GlitchMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleGlitchMonitor();
 
+    private async void ReliabilityStatsButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var report = await _viewModel.ComputeReliabilityReportAsync();
+            string text = ReliabilityStatsService.FormatReport(report);
+            var dialog = new Window
+            {
+                Title = "Audio Reliability Stats",
+                Owner = this,
+                Width = 620,
+                Height = 460,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = (Brush)FindResource("SurfaceBase"),
+                Foreground = (Brush)FindResource("TextPrimary"),
+            };
+            var root = new DockPanel { Margin = new Thickness(12) };
+            var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            DockPanel.SetDock(footer, Dock.Bottom);
+            var copyBtn = new Button { Content = "Copy summary", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+            copyBtn.Click += (_, _) =>
+            {
+                try { Clipboard.SetText(text); _viewModel.ShowStatus("Copied reliability summary to clipboard."); }
+                catch (Exception ex) { _viewModel.ShowStatus($"Couldn't copy: {ex.Message}"); }
+            };
+            var closeBtn = new Button { Content = "Close", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
+            closeBtn.Click += (_, _) => dialog.Close();
+            footer.Children.Add(copyBtn);
+            footer.Children.Add(closeBtn);
+            root.Children.Add(footer);
+
+            var box = new TextBox
+            {
+                Text = text,
+                IsReadOnly = true,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                Background = (Brush)FindResource("SurfacePanel"),
+                Foreground = (Brush)FindResource("TextPrimary"),
+                BorderBrush = (Brush)FindResource("BorderSubtle"),
+                Padding = new Thickness(8),
+            };
+            root.Children.Add(box);
+            dialog.Content = root;
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't compute reliability stats: {ex.Message}");
+        }
+    }
+
     private void SystemLogsButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;
