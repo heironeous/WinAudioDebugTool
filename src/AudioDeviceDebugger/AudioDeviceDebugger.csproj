@@ -31,6 +31,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Meta-package; pulls in NAudio.Core, NAudio.Wasapi, NAudio.WinMM -->
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>

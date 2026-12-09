@@ -1,4 +1,4 @@
-# Windows Audio Device Debugger
+# <img src="src/AudioDeviceDebugger/Assets/app-icon.png" width="32" height="32" align="absmiddle" alt="" /> Windows Audio Device Debugger
 
 [![Build, tag and release](https://github.com/heironeous/WinAudioDebugTool/actions/workflows/build-and-tag.yml/badge.svg)](https://github.com/heironeous/WinAudioDebugTool/actions/workflows/build-and-tag.yml)
 
@@ -276,7 +276,7 @@ exported as Markdown (Export… → `.md`). Note that endpoint IDs in the log ca
 │   ├── ViewModels/              MVVM glue between services and views
 │   ├── Views/                   MainWindow, LevelGraph, Theme.xaml (control styles), Themes/ (dark and light
 │   │                            palettes), ThemeManager (follows the Windows app mode and high contrast)
-│   └── Assets/                  App icon
+│   └── Assets/                  App icon (app.ico, app-icon.png)
 ├── tests/AudioDeviceDebugger.Tests/  Unit tests (xUnit) for the parts that need no audio hardware
 └── tools/PropertyKeyNameGenerator/   Regenerates the property-key name table
 ```
