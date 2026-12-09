@@ -59,7 +59,7 @@ Manage what Windows hides several menus deep. Per-app routing, per-app volume an
   - Optional Windows notifications for anomalies (`Services/AudioAnomalyDetector.cs`: unexpected default-device hijack by an HDMI monitor waking from sleep, or a mic/output dropping mid-stream).
 - [x] **In-app historical event log browser.** Added **History…** (load any saved day or all 14 days without interrupting live recording, with a "Back to live" banner) and **Log folder** buttons in the Events tab, backed by JSON Lines parsing in `EventLogExporter` / `EventLogFile`.
 - [x] **Glitch detection (`AdminOnly`).** Real-time ETW consumer (`Services/AudioGlitchMonitor.cs`) subscribing to `Microsoft-Windows-Audio` (`{AE4BD3BE-F36F-45B6-8D21-BDD6FB832853}`), decoding metadata via `tdh.dll`, counting dropouts per device/app, and logging burst-merged `Glitch` entries on the Events timeline via an `AdminOnly.IsRequired` **Monitor glitches** toggle.
-- [ ] **Correlate with Windows system logs.** Pull Bluetooth disconnects, USB resets, and power/sleep events from the Windows System event log onto the same timeline ("the headset dropped 3 s after a USB selective suspend").
+- [x] **Correlate with Windows system logs.** Added `Services/WindowsSystemLogService.cs` (`wevtapi.dll` XPath query over the Windows `System` log for Bluetooth, USB, Power/Sleep, PnP, and Audio Service events) with automatic ±15 s correlation hints against audio drops and a **System logs…** menu in the Events tab.
 - [ ] **Long-term reliability stats per device.** Summarize disconnects per day, stream resets, time spent in call mode, and how often the default changed, built on the daily event log files and tray mode.
 
 ---

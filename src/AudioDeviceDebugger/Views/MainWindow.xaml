@@ -869,6 +869,8 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
+                                            <Button Content="System logs…" Click="SystemLogsButton_Click" Style="{StaticResource FlatButton}"
+                                                    Padding="8,3" Margin="0,0,6,0" ToolTip="Pull Bluetooth, USB, and power/sleep events from the Windows System event log onto this timeline and correlate them with audio drops"/>
                                             <Button Content="History…" Click="EventHistoryButton_Click" Style="{StaticResource FlatButton}"
                                                     Padding="8,3" Margin="0,0,6,0" ToolTip="Browse saved daily event log files (last 14 days)"/>
                                             <Button Content="Log folder" Click="OpenLogFolderButton_Click" Style="{StaticResource FlatButton}"

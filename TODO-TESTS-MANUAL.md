@@ -38,3 +38,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Unelevated: open **Events** and verify **Monitor glitches** is greyed out with the `AdminOnly` tooltip.
   - Click **Restart as admin**, open **Events**, click **Monitor glitches** and verify the button highlights (`Glitches: 0`) and status confirms ETW monitoring started without error.
   - Under heavy audio load / buffer stress (or unplugging a streaming USB device), verify `Glitch` entries appear in amber on the timeline, then click **Glitches: N** to stop and verify `logman query -ets` shows no leftover `AudioDeviceDebugger-GlitchMonitor` session.
+- [ ] **Windows System log correlation (Events tab):**
+  - Open **Events**, click **System logs… → Pull last 24 hours**, and verify power/sleep, USB, and Bluetooth events from Windows Event Viewer merge chronologically onto the timeline without requiring administrator rights.
+  - Sleep/wake the PC or unplug a USB headset, pull the last 1 hour of system logs, and verify correlation hints (`X.X s before/after ...`) appear next to nearby audio drops.

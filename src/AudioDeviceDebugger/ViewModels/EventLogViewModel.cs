@@ -236,6 +236,35 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         foreach (var k in stale) _mergeTargets.Remove(k);
     }
 
+    /// <summary>Merges external events (e.g. correlated Windows System log entries) chronologically into the visible
+    /// timeline without queuing them to the daily audio log file or duplicating identical entries.</summary>
+    public int MergeExternalEvents(IReadOnlyList<AudioEvent> externalEvents)
+    {
+        if (externalEvents.Count == 0) return 0;
+        var existingKeys = new HashSet<(DateTimeOffset, AudioEventKind, string)>(
+            Events.Select(e => (e.Timestamp, e.Kind, e.Detail)));
+        int added = 0;
+        var merged = Events.ToList();
+        foreach (var e in externalEvents)
+        {
+            if (existingKeys.Add((e.Timestamp, e.Kind, e.Detail)))
+            {
+                merged.Add(e);
+                added++;
+            }
+        }
+        if (added == 0) return 0;
+
+        merged.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
+        Events.Clear();
+        foreach (var item in merged.Take(Capacity))
+        {
+            Events.Add(item);
+        }
+        ApplyFilter();
+        return added;
+    }
+
     public void Clear()
     {
         if (_liveBackup is not null)

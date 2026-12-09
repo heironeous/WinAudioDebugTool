@@ -41,6 +41,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IMultiOutputService _multiOutputService;
     private readonly IBackgroundPreferences _backgroundPreferences;
     private readonly IAudioGlitchMonitor _glitchMonitor;
+    private readonly IWindowsSystemLogService _systemLogService;
     private readonly AudioAnomalyDetector _anomalyDetector = new();
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
@@ -72,7 +73,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IGhostEndpointService? ghostEndpointService = null,
         IMultiOutputService? multiOutputService = null,
         IBackgroundPreferences? backgroundPreferences = null,
-        IAudioGlitchMonitor? glitchMonitor = null)
+        IAudioGlitchMonitor? glitchMonitor = null,
+        IWindowsSystemLogService? systemLogService = null)
     {
         _enumerationService = enumerationService;
         _defaultDeviceService = defaultDeviceService;
@@ -92,6 +94,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _multiOutputService = multiOutputService ?? new MultiOutputService();
         _backgroundPreferences = backgroundPreferences ?? new BackgroundPreferences();
         _glitchMonitor = glitchMonitor ?? new AudioGlitchMonitor();
+        _systemLogService = systemLogService ?? new WindowsSystemLogService();
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -2973,6 +2976,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(IsGlitchMonitorRunning));
             OnPropertyChanged(nameof(GlitchMonitorButtonText));
         });
+
+    // ---- Windows System Event Log correlation -----------------------------------------------------------------------
+
+    public async Task PullSystemLogsAsync(TimeSpan lookback)
+    {
+        try
+        {
+            SetStatus($"Querying Windows System log (last {lookback.TotalHours:0.#} h)...");
+            var entries = await _systemLogService.QueryRecentAsync(lookback);
+            var correlated = WindowsSystemLogService.CorrelateToTimelineEvents(entries, EventLog.Events.ToList());
+            int added = EventLog.MergeExternalEvents(correlated);
+            SetStatus(entries.Count == 0
+                ? $"No Bluetooth, USB, or power events found in the Windows System log over the last {lookback.TotalHours:0.#} h."
+                : $"Correlated {entries.Count} Windows System log event(s) ({added} new added to timeline).");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't query Windows System log: {ex.Message}");
+        }
+    }
 
     public void Dispose()
     {

@@ -392,6 +392,22 @@ public partial class MainWindow : Window
 
     private void GlitchMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleGlitchMonitor();
 
+    private void SystemLogsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        void AddRange(string header, TimeSpan lookback)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += async (_, _) => await _viewModel.PullSystemLogsAsync(lookback);
+            menu.Items.Add(item);
+        }
+        AddRange("Pull last 1 hour (Bluetooth, USB, Power)", TimeSpan.FromHours(1));
+        AddRange("Pull last 6 hours", TimeSpan.FromHours(6));
+        AddRange("Pull last 24 hours", TimeSpan.FromHours(24));
+        menu.IsOpen = true;
+    }
+
     private void ExitEventHistoryButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.ExitHistoryMode();
 
     private void OpenLogFolderButton_Click(object sender, RoutedEventArgs e) => _viewModel.OpenEventLogFolder();
