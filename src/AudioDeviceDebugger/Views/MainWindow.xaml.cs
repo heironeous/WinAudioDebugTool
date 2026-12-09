@@ -20,6 +20,9 @@ public partial class MainWindow : Window
     private readonly IEndpointVolumeService _volumeService;
     private readonly IAudioSessionService _sessionService;
     private readonly MainViewModel _viewModel;
+    private readonly TrayIcon _trayIcon = new();
+    private bool _exitRequested;
+    private bool _startMinimizedToTray;
 
     public MainWindow()
     {
@@ -40,6 +43,10 @@ public partial class MainWindow : Window
             new MicPrimingPreferences(), logFile);
         _viewModel.SelectedDeviceLevelChanged += (_, sample) => DetailGraph.AddSample(sample.MasterPeak);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.AnomalyAlertRaised += OnAnomalyAlertRaised;
+
+        _trayIcon.LeftClicked += (_, _) => RestoreFromTray();
+        _trayIcon.RightClicked += (_, _) => ShowTrayContextMenu();
 
         DataContext = _viewModel;
         if (AppElevation.IsElevated)
@@ -48,9 +55,133 @@ public partial class MainWindow : Window
             RestartAsAdminButton.Visibility = Visibility.Collapsed;
             AdminBadge.Visibility = Visibility.Visible;
         }
+        Closing += OnWindowClosing;
         Closed += OnClosed;
-        StateChanged += (_, _) => _viewModel.IsWindowMinimized = WindowState == WindowState.Minimized;
+        StateChanged += OnWindowStateChanged;
         ApplySidePanelLayout();
+    }
+
+    /// <summary>Starts the window hidden in the system tray (used by Start with Windows <c>--minimized</c>).</summary>
+    public void StartMinimizedToTray()
+    {
+        _startMinimizedToTray = true;
+        WindowState = WindowState.Minimized;
+        ShowInTaskbar = false;
+        Show();
+        Hide();
+        _viewModel.IsWindowMinimized = true;
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        bool minimized = WindowState == WindowState.Minimized;
+        _viewModel.IsWindowMinimized = minimized;
+        if (minimized && _viewModel.MinimizeToTray)
+        {
+            HideToTray();
+        }
+    }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (!_exitRequested && _viewModel.CloseToTray)
+        {
+            e.Cancel = true;
+            HideToTray();
+        }
+    }
+
+    private void HideToTray()
+    {
+        _trayIcon.IsVisible = true;
+        ShowInTaskbar = false;
+        Hide();
+        _viewModel.IsWindowMinimized = true;
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Focus();
+        _viewModel.IsWindowMinimized = false;
+        _trayIcon.IsVisible = _viewModel.ShouldShowTrayIcon;
+    }
+
+    private void ExitFromTray()
+    {
+        _exitRequested = true;
+        Close();
+    }
+
+    private void OnAnomalyAlertRaised(object? sender, AudioAnomalyAlert alert) =>
+        Dispatcher.BeginInvoke(() => _trayIcon.ShowNotification(alert.Title, alert.Message, isWarning: alert.IsWarning));
+
+    private void ShowTrayContextMenu()
+    {
+        var menu = new ContextMenu();
+
+        var openItem = new MenuItem { Header = "Open Audio Device Debugger", FontWeight = FontWeights.SemiBold };
+        openItem.Click += (_, _) => RestoreFromTray();
+        menu.Items.Add(openItem);
+        menu.Items.Add(new Separator());
+
+        MenuItem BuildRoleMenu(string header, AudioDirection direction, DefaultRoles role)
+        {
+            var parent = new MenuItem { Header = header };
+            var active = _viewModel.Devices
+                .Where(d => d.Device.Direction == direction && d.IsActive)
+                .Select(d => d.Device)
+                .ToList();
+            if (active.Count == 0)
+            {
+                parent.Items.Add(new MenuItem { Header = "(No active devices)", IsEnabled = false });
+            }
+            else
+            {
+                foreach (var dev in active)
+                {
+                    bool isCurrent = role == DefaultRoles.Communications ? dev.IsDefaultCommunicationsDevice : dev.IsDefaultDevice;
+                    var item = new MenuItem { Header = dev.FriendlyName, IsChecked = isCurrent };
+                    if (!isCurrent) item.Click += (_, _) => _viewModel.SetDeviceAsDefault(dev, role);
+                    parent.Items.Add(item);
+                }
+            }
+            return parent;
+        }
+
+        menu.Items.Add(BuildRoleMenu("Default Output", AudioDirection.Output, DefaultRoles.Default));
+        menu.Items.Add(BuildRoleMenu("Comms Output", AudioDirection.Output, DefaultRoles.Communications));
+        menu.Items.Add(BuildRoleMenu("Default Microphone", AudioDirection.Input, DefaultRoles.Default));
+        menu.Items.Add(BuildRoleMenu("Comms Microphone", AudioDirection.Input, DefaultRoles.Communications));
+        menu.Items.Add(new Separator());
+
+        var defOut = _viewModel.Devices.FirstOrDefault(d => d.IsOutput && d.Device.IsDefaultDevice && d.IsActive);
+        var muteOut = new MenuItem
+        {
+            Header = defOut?.IsMuted == true ? "Unmute Default Output" : "Mute Default Output",
+            IsEnabled = defOut is not null,
+        };
+        muteOut.Click += (_, _) => _viewModel.ToggleMuteDefaultDevice(AudioDirection.Output);
+        menu.Items.Add(muteOut);
+
+        var defIn = _viewModel.Devices.FirstOrDefault(d => !d.IsOutput && d.Device.IsDefaultDevice && d.IsActive);
+        var muteIn = new MenuItem
+        {
+            Header = defIn?.IsMuted == true ? "Unmute Default Microphone" : "Mute Default Microphone",
+            IsEnabled = defIn is not null,
+        };
+        muteIn.Click += (_, _) => _viewModel.ToggleMuteDefaultDevice(AudioDirection.Input);
+        menu.Items.Add(muteIn);
+
+        menu.Items.Add(new Separator());
+        var exitItem = new MenuItem { Header = "Exit" };
+        exitItem.Click += (_, _) => ExitFromTray();
+        menu.Items.Add(exitItem);
+
+        menu.IsOpen = true;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -58,6 +189,8 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         ApplyTitleBar();
         ThemeManager.ThemeChanged += OnThemeChanged;
+        _trayIcon.IsVisible = _startMinimizedToTray || _viewModel.ShouldShowTrayIcon;
+        _trayIcon.Attach(this);
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyTitleBar();
@@ -80,6 +213,10 @@ public partial class MainWindow : Window
         else if (e.PropertyName == nameof(MainViewModel.OpenSidePanel))
         {
             ApplySidePanelLayout();
+        }
+        else if (e.PropertyName == nameof(MainViewModel.ShouldShowTrayIcon))
+        {
+            _trayIcon.IsVisible = !IsVisible || _viewModel.ShouldShowTrayIcon;
         }
         else if (e.PropertyName is nameof(MainViewModel.BluetoothButtonText) or nameof(MainViewModel.EnableButtonText)
                  or nameof(MainViewModel.UnpluggedDeviceCount) or nameof(MainViewModel.DisabledDeviceCount)
@@ -256,6 +393,8 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
+        _viewModel.AnomalyAlertRaised -= OnAnomalyAlertRaised;
+        _trayIcon.Dispose();
         _viewModel.Dispose();
         _levelMeterService.Dispose();
         _volumeService.Dispose();
@@ -474,6 +613,7 @@ public partial class MainWindow : Window
     {
         if (await _viewModel.RestartAsAdminAsync())
         {
+            _exitRequested = true;
             Application.Current.Shutdown();
         }
     }

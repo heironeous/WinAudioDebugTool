@@ -1669,6 +1669,25 @@
                                             Padding="10,4" HorizontalAlignment="Left" local:AdminOnly.IsRequired="True"
                                             IsEnabled="{Binding CanRestartAudioServices}"
                                             ToolTip="Restart Windows Audio (Audiosrv) and Audio Endpoint Builder. Temporarily interrupts all audio streams."/>
+
+                                    <!-- Background & system tray operation (Section 3). -->
+                                    <TextBlock Text="Background &amp; system tray" Style="{StaticResource SettingsHeading}"/>
+                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding MinimizeToTray}" Margin="0,2"
+                                              ToolTip="Hide the window to the notification area when minimized so event logging and Prime mic on connect keep running">
+                                        <TextBlock Text="Minimize to system tray" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                    </CheckBox>
+                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding CloseToTray}" Margin="0,4,0,2"
+                                              ToolTip="Clicking the window close button keeps the app running in the tray; use the tray menu's Exit to quit">
+                                        <TextBlock Text="Close button minimizes to system tray" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                    </CheckBox>
+                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding StartWithWindows}" Margin="0,4,0,2"
+                                              ToolTip="Launch Audio Device Debugger minimized to the system tray when you sign in to Windows">
+                                        <TextBlock Text="Start with Windows (minimized to tray)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                    </CheckBox>
+                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding NotifyOnAnomalies}" Margin="0,4,0,2"
+                                              ToolTip="Show a Windows notification when Windows unexpectedly switches your default device (e.g. an HDMI monitor waking from sleep) or when a mic drops mid-stream">
+                                        <TextBlock Text="Notify on audio anomalies (default hijack, mid-stream mic drop)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                    </CheckBox>
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>

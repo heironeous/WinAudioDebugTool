@@ -26,7 +26,14 @@ public partial class App : Application
 
         var window = new Views.MainWindow();
         MainWindow = window;
-        window.Show();
+        if (BackgroundPreferences.HasMinimizedArg(e.Args))
+        {
+            window.StartMinimizedToTray();
+        }
+        else
+        {
+            window.Show();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -41,6 +48,10 @@ public partial class App : Application
     private void BringMainWindowToFront()
     {
         if (MainWindow is not { } window) return;
+        if (!window.IsVisible)
+        {
+            window.Show();
+        }
         if (window.WindowState == WindowState.Minimized)
         {
             window.WindowState = WindowState.Normal;

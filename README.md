@@ -98,6 +98,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   opens it for 2 seconds and closes it again. That helps headsets whose first mic stream after connecting sounds
   robotic until something reopens the mic (seen on a Jabra Evolve3 75): the next app to use the mic gets a fresh
   stream. It only works while the app is running, and an app that grabs the mic before it keeps its first stream.
+  Under **Background & system tray**, you can enable **Minimize to system tray**, **Close button minimizes to system tray**, **Start with Windows** (launches with `--minimized`), and **Notify on audio anomalies** (Windows notifications for unexpected default-device hijacks or mid-stream mic drops). Right-clicking the tray icon lets you switch Default/Comms outputs and mics or toggle mute without opening the window.
 
 All levels are shown in dBFS (−60…0 dB).
 

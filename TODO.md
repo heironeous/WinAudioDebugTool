@@ -53,10 +53,10 @@ Manage what Windows hides several menus deep. Per-app routing, per-app volume an
 ## 3. Reliability monitoring & background watchdog
 "Why did my audio break?"
 
-- [ ] **System tray mode & background operation.**
-  - Optional **Minimize to tray** / **Close to tray** and optional **Start with Windows**, so the event timeline and **Prime mic on connect** work all day without keeping the window open.
-  - Tray context menu for quick Default / Comms switching and Mute.
-  - Optional toast notifications for anomalies (e.g., unexpected default-device hijack by an HDMI monitor waking from sleep, or a headset mic dropping mid-stream).
+- [x] **System tray mode & background operation.**
+  - Optional **Minimize to tray** / **Close to tray** and optional **Start with Windows** (`--minimized` via HKCU Run key, `Services/BackgroundPreferences.cs`), so the event timeline and **Prime mic on connect** work all day without keeping the window open.
+  - Native Win32 `Shell_NotifyIconW` tray icon (`Interop/TrayIcon.cs`) with right-click context menu for quick Default / Comms switching and Mute, plus single-instance window restore.
+  - Optional Windows notifications for anomalies (`Services/AudioAnomalyDetector.cs`: unexpected default-device hijack by an HDMI monitor waking from sleep, or a mic/output dropping mid-stream).
 - [ ] **In-app historical event log browser.** Add a date picker / "Load previous days…" and "Open log folder" button in the Events tab to view and search the 14 days of persisted `events-YYYY-MM-DD.log` files directly in the UI.
 - [ ] **Glitch detection (`AdminOnly`).** Count dropouts per device and app from the audio engine's ETW events (what WPA uses for glitch analysis) and show them on the event timeline. ETW real-time sessions usually require administrator rights (`AdminOnly.IsRequired`).
 - [ ] **Correlate with Windows system logs.** Pull Bluetooth disconnects, USB resets, and power/sleep events from the Windows System event log onto the same timeline ("the headset dropped 3 s after a USB selective suspend").

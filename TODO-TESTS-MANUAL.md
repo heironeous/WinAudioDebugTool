@@ -21,3 +21,13 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Click **Stop** and verify mirroring ends cleanly and is logged in **Events**.
   - Test per-app mirroring: open an output app's route menu → **Also play on...** → pick a second output, and verify only that app mirrors onto the second output while other apps stay on the original output.
   - Test mirroring a call app (e.g. Teams / Webex / Zoom / Discord) and verify the caution echo warning appears in the mirror bar.
+
+---
+
+## Section 3 — Reliability monitoring & background watchdog
+
+- [ ] **System tray mode & background operation:**
+  - Open **Settings → Background & system tray**, enable **Minimize to system tray** and minimize the window; verify the taskbar button hides, the tray icon appears, and clicking/double-clicking it restores the window.
+  - Enable **Close button minimizes to system tray**, click the window's `X` button, verify the app stays in the tray, then right-click the tray icon and verify switching **Default Output / Comms Output / Default Microphone / Comms Microphone** and **Mute Default Output / Microphone** works; click **Exit** to verify the app shuts down cleanly.
+  - Enable **Start with Windows (minimized to tray)**, verify the HKCU Run entry is created with `--minimized`, sign out/in (or launch with `--minimized`), and verify it starts hidden in the tray; disable it afterwards if unwanted.
+  - Enable **Notify on audio anomalies**, trigger an external default-device change (via Windows Sound settings or waking an HDMI monitor) or unplug a mic while an app is recording from it, and verify a Windows notification pops up.

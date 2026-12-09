@@ -39,6 +39,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IWindowsAudioServiceControl _audioServiceControl;
     private readonly IGhostEndpointService _ghostEndpointService;
     private readonly IMultiOutputService _multiOutputService;
+    private readonly IBackgroundPreferences _backgroundPreferences;
+    private readonly AudioAnomalyDetector _anomalyDetector = new();
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -67,7 +69,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         EventLogFile? logFile = null,
         IWindowsAudioServiceControl? audioServiceControl = null,
         IGhostEndpointService? ghostEndpointService = null,
-        IMultiOutputService? multiOutputService = null)
+        IMultiOutputService? multiOutputService = null,
+        IBackgroundPreferences? backgroundPreferences = null)
     {
         _enumerationService = enumerationService;
         _defaultDeviceService = defaultDeviceService;
@@ -85,6 +88,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _audioServiceControl = audioServiceControl ?? new WindowsAudioServiceControl();
         _ghostEndpointService = ghostEndpointService ?? new GhostEndpointService();
         _multiOutputService = multiOutputService ?? new MultiOutputService();
+        _backgroundPreferences = backgroundPreferences ?? new BackgroundPreferences();
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -781,8 +785,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Assigns the given default role(s) to the currently selected device.</summary>
     public void SetSelectedAsDefault(DefaultRoles roles)
     {
-        var row = SelectedDevice;
-        if (row is null || roles == DefaultRoles.None) return;
+        if (SelectedDevice is { } row) SetDeviceAsDefault(row.Device, roles);
+    }
+
+    /// <summary>Assigns the given default role(s) to <paramref name="device"/> (used by toolbar and tray menu).</summary>
+    public void SetDeviceAsDefault(DeviceInfo device, DefaultRoles roles)
+    {
+        if (roles == DefaultRoles.None) return;
 
         string roleText = roles switch
         {
@@ -793,26 +802,106 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         try
         {
+            _anomalyDetector.RecordSelfDefaultRequest(device.Direction, DateTimeOffset.Now);
             if (roles.HasFlag(DefaultRoles.Default))
             {
-                _defaultDeviceService.SetDefaultDevice(row.Device.Id);
+                _defaultDeviceService.SetDefaultDevice(device.Id);
             }
             if (roles.HasFlag(DefaultRoles.Communications))
             {
-                _defaultDeviceService.SetDefaultCommunicationsDevice(row.Device.Id);
+                _defaultDeviceService.SetDefaultCommunicationsDevice(device.Id);
             }
-            SetStatus($"Set \"{row.Device.FriendlyName}\" as the {roleText}.");
-            LogForDevice(row.Device.Id, AudioEventKind.DefaultRequested, AudioEventSource.ThisApp, $"Set as the {roleText}");
+            SetStatus($"Set \"{device.FriendlyName}\" as the {roleText}.");
+            LogForDevice(device.Id, AudioEventKind.DefaultRequested, AudioEventSource.ThisApp, $"Set as the {roleText}");
         }
         catch (Exception ex)
         {
-            SetStatus($"Failed to set \"{row.Device.FriendlyName}\" as the {roleText}: {ex.Message}");
-            LogForDevice(row.Device.Id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Failed to set as the {roleText}: {ex.Message}");
+            SetStatus($"Failed to set \"{device.FriendlyName}\" as the {roleText}: {ex.Message}");
+            LogForDevice(device.Id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Failed to set as the {roleText}: {ex.Message}");
         }
 
         // Refresh even on partial failure (e.g. Default succeeded, Communications threw) so the role badges
         // reflect what Windows actually has now. Debounced: the change also triggers device notifications.
         RequestRefresh();
+    }
+
+    /// <summary>Toggles mute on the current default device for <paramref name="direction"/> (used by tray menu).</summary>
+    public void ToggleMuteDefaultDevice(AudioDirection direction)
+    {
+        var row = Devices.FirstOrDefault(d => d.Device.Direction == direction && d.Device.IsDefaultDevice && d.IsActive)
+                  ?? Devices.FirstOrDefault(d => d.Device.Direction == direction && d.IsActive);
+        if (row is null) return;
+        row.IsMuted = !row.IsMuted;
+    }
+
+    // ---- Background & system tray preferences ------------------------------------------------------------------------
+
+    /// <summary>Raised when an audio anomaly (unexpected default hijack, mid-stream mic drop) should notify the user.</summary>
+    public event EventHandler<AudioAnomalyAlert>? AnomalyAlertRaised;
+
+    public bool MinimizeToTray
+    {
+        get => _backgroundPreferences.MinimizeToTray;
+        set
+        {
+            if (_backgroundPreferences.MinimizeToTray == value) return;
+            _backgroundPreferences.MinimizeToTray = value;
+            OnPropertyChanged(nameof(MinimizeToTray));
+            OnPropertyChanged(nameof(ShouldShowTrayIcon));
+        }
+    }
+
+    public bool CloseToTray
+    {
+        get => _backgroundPreferences.CloseToTray;
+        set
+        {
+            if (_backgroundPreferences.CloseToTray == value) return;
+            _backgroundPreferences.CloseToTray = value;
+            OnPropertyChanged(nameof(CloseToTray));
+            OnPropertyChanged(nameof(ShouldShowTrayIcon));
+        }
+    }
+
+    public bool StartWithWindows
+    {
+        get => _backgroundPreferences.StartWithWindows;
+        set
+        {
+            if (_backgroundPreferences.StartWithWindows == value) return;
+            try
+            {
+                _backgroundPreferences.StartWithWindows = value;
+                OnPropertyChanged(nameof(StartWithWindows));
+                SetStatus(value ? "Audio Device Debugger will start with Windows (minimized to tray)." : "Disabled starting with Windows.");
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Couldn't update Start with Windows: {ex.Message}");
+            }
+        }
+    }
+
+    public bool NotifyOnAnomalies
+    {
+        get => _backgroundPreferences.NotifyOnAnomalies;
+        set
+        {
+            if (_backgroundPreferences.NotifyOnAnomalies == value) return;
+            _backgroundPreferences.NotifyOnAnomalies = value;
+            OnPropertyChanged(nameof(NotifyOnAnomalies));
+            OnPropertyChanged(nameof(ShouldShowTrayIcon));
+        }
+    }
+
+    public bool ShouldShowTrayIcon => MinimizeToTray || CloseToTray || NotifyOnAnomalies;
+
+    private void RaiseAnomalyAlert(AudioAnomalyAlert? alert)
+    {
+        if (alert is not null && NotifyOnAnomalies)
+        {
+            AnomalyAlertRaised?.Invoke(this, alert);
+        }
     }
 
     // ---- Administrator rights ----------------------------------------------------------------------------------------
@@ -2386,6 +2475,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     {
                         _ = PrimeMicAfterConnectAsync(id);
                     }
+                    if (info.State == DeviceConnectionState.Active && newState != DeviceConnectionState.Active
+                        && _latestSessions.TryGetValue(id, out var sessions))
+                    {
+                        var streamingApps = sessions
+                            .Where(s => s.State == AudioSessionActivity.Active && !s.IsThisApp && !s.IsSystemSounds)
+                            .Select(s => s.AppName)
+                            .ToList();
+                        RaiseAnomalyAlert(_anomalyDetector.EvaluateDeviceDrop(
+                            id, info.FriendlyName, info.Direction, newState, streamingApps, n.Timestamp));
+                    }
                     _knownDevices[id] = CopyWithState(info, newState);
                 }
                 break;
@@ -2414,6 +2513,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     string joined = string.Join(" + ", roles);
                     return existing with { FromValue = joined, Detail = Detail(joined) };
                 });
+
+                if (id is not null && role != DefaultRole.Communications)
+                {
+                    _knownDevices.TryGetValue(id, out var newDev);
+                    string newName = newDev?.FriendlyName ?? entry.DeviceName ?? id;
+                    RaiseAnomalyAlert(_anomalyDetector.EvaluateDefaultChange(
+                        flow, id, newName, previous?.FriendlyName, newDev?.FormFactor, n.Timestamp));
+                }
                 break;
             }
 
