@@ -34,3 +34,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **In-app historical event log browser (Events tab):**
   - Open **Events**, click **Log folder** and verify `%LOCALAPPDATA%\AudioDeviceDebugger` opens in Explorer.
   - Click **History…**, select today's or a previous day's log (or **All saved days**), verify the blue banner appears, category filters work on historical rows, and clicking **Back to live** restores the live session including any events that occurred while browsing history.
+- [ ] **ETW glitch detection (`AdminOnly`, Events tab):**
+  - Unelevated: open **Events** and verify **Monitor glitches** is greyed out with the `AdminOnly` tooltip.
+  - Click **Restart as admin**, open **Events**, click **Monitor glitches** and verify the button highlights (`Glitches: 0`) and status confirms ETW monitoring started without error.
+  - Under heavy audio load / buffer stress (or unplugging a streaming USB device), verify `Glitch` entries appear in amber on the timeline, then click **Glitches: N** to stop and verify `logman query -ets` shows no leftover `AudioDeviceDebugger-GlitchMonitor` session.

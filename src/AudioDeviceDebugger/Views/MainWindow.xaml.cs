@@ -390,6 +390,8 @@ public partial class MainWindow : Window
 
     private void ClearEventsButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.Clear();
 
+    private void GlitchMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleGlitchMonitor();
+
     private void ExitEventHistoryButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.ExitHistoryMode();
 
     private void OpenLogFolderButton_Click(object sender, RoutedEventArgs e) => _viewModel.OpenEventLogFolder();

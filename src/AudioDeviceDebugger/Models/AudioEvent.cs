@@ -25,6 +25,7 @@ public enum AudioEventKind
     SessionStarted,
     SessionStopped,
     PropertyChanged,
+    Glitch,
     Error,
 }
 
@@ -99,6 +100,7 @@ public sealed record AudioEvent
         AudioEventKind.SessionStarted => "App",
         AudioEventKind.SessionStopped => "App",
         AudioEventKind.PropertyChanged => "Property",
+        AudioEventKind.Glitch => "Glitch",
         AudioEventKind.Error => "Error",
         _ => Kind.ToString(),
     };

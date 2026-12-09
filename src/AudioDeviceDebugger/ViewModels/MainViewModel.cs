@@ -40,6 +40,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IGhostEndpointService _ghostEndpointService;
     private readonly IMultiOutputService _multiOutputService;
     private readonly IBackgroundPreferences _backgroundPreferences;
+    private readonly IAudioGlitchMonitor _glitchMonitor;
     private readonly AudioAnomalyDetector _anomalyDetector = new();
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
@@ -70,7 +71,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IWindowsAudioServiceControl? audioServiceControl = null,
         IGhostEndpointService? ghostEndpointService = null,
         IMultiOutputService? multiOutputService = null,
-        IBackgroundPreferences? backgroundPreferences = null)
+        IBackgroundPreferences? backgroundPreferences = null,
+        IAudioGlitchMonitor? glitchMonitor = null)
     {
         _enumerationService = enumerationService;
         _defaultDeviceService = defaultDeviceService;
@@ -89,6 +91,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _ghostEndpointService = ghostEndpointService ?? new GhostEndpointService();
         _multiOutputService = multiOutputService ?? new MultiOutputService();
         _backgroundPreferences = backgroundPreferences ?? new BackgroundPreferences();
+        _glitchMonitor = glitchMonitor ?? new AudioGlitchMonitor();
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -131,6 +134,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _sessionService.PeaksUpdated += OnSessionPeaks;
         _multiOutputService.SessionChanged += OnMultiOutputSessionChanged;
         _multiOutputService.ErrorOccurred += OnMultiOutputError;
+        _glitchMonitor.GlitchDetected += OnGlitchDetected;
+        _glitchMonitor.ErrorOccurred += OnGlitchMonitorError;
 
         // The DataGrid binds to Devices, which WPF shows through this default view — filtering it hides rows
         // without removing them, so metering / volume / running tests are unaffected.
@@ -2897,6 +2902,78 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    // ---- ETW Glitch detection (AdminOnly) ---------------------------------------------------------------------------
+
+    public bool IsGlitchMonitorRunning => _glitchMonitor.IsRunning;
+
+    public string GlitchMonitorButtonText => _glitchMonitor.IsRunning
+        ? $"Glitches: {_glitchMonitor.TotalGlitches}"
+        : "Monitor glitches";
+
+    public void ToggleGlitchMonitor()
+    {
+        if (!IsElevated)
+        {
+            SetStatus("ETW audio glitch monitoring requires administrator rights (click Restart as admin).");
+            return;
+        }
+        try
+        {
+            if (_glitchMonitor.IsRunning)
+            {
+                _glitchMonitor.Stop();
+                SetStatus($"Stopped ETW glitch monitor ({_glitchMonitor.TotalGlitches} glitches detected).");
+            }
+            else
+            {
+                _glitchMonitor.ResetCounts();
+                _glitchMonitor.Start();
+                SetStatus("ETW audio glitch monitoring started (Microsoft-Windows-Audio).");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't toggle ETW glitch monitor: {ex.Message}");
+        }
+        OnPropertyChanged(nameof(IsGlitchMonitorRunning));
+        OnPropertyChanged(nameof(GlitchMonitorButtonText));
+    }
+
+    private void OnGlitchDetected(object? sender, AudioGlitchEvent glitch) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            string? devName = glitch.DeviceId is not null && _knownDevices.TryGetValue(glitch.DeviceId, out var dev)
+                ? dev.FriendlyName
+                : null;
+            AudioDirection? dir = glitch.DeviceId is not null && _knownDevices.TryGetValue(glitch.DeviceId, out var dev2)
+                ? dev2.Direction
+                : null;
+            var entry = new AudioEvent
+            {
+                Timestamp = glitch.Timestamp,
+                LastTimestamp = glitch.Timestamp,
+                Kind = AudioEventKind.Glitch,
+                Source = AudioEventSource.Windows,
+                DeviceId = glitch.DeviceId,
+                DeviceName = devName,
+                Direction = dir,
+                Detail = glitch.Description,
+            };
+            EventLog.AddOrMerge(entry, $"glitch|{glitch.EventId}|{glitch.ProcessId}|{glitch.DeviceId}",
+                TimeSpan.FromSeconds(1), (existing, _) => existing);
+            OnPropertyChanged(nameof(GlitchMonitorButtonText));
+        });
+
+    private void OnGlitchMonitorError(object? sender, string message) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            SetStatus(message);
+            OnPropertyChanged(nameof(IsGlitchMonitorRunning));
+            OnPropertyChanged(nameof(GlitchMonitorButtonText));
+        });
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -2936,6 +3013,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _multiOutputService.SessionChanged -= OnMultiOutputSessionChanged;
         _multiOutputService.ErrorOccurred -= OnMultiOutputError;
         _multiOutputService.Dispose();
+        _glitchMonitor.GlitchDetected -= OnGlitchDetected;
+        _glitchMonitor.ErrorOccurred -= OnGlitchMonitorError;
+        _glitchMonitor.Dispose();
         _shutdown.Dispose();
     }
 
