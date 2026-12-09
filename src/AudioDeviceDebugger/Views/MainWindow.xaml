@@ -969,13 +969,61 @@
                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
                             <DockPanel Margin="10,8,10,8">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <CheckBox DockPanel.Dock="Right" Content="All devices" IsChecked="{Binding ShowAllDevicesSessions}"
-                                              Style="{StaticResource FlatCheckBox}" VerticalAlignment="Center" Margin="12,0,0,0"
-                                              ToolTip="Show apps streaming or holding a mic across every active device, not just the selected one"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                                        <Button Content="Also play on..." Click="MirrorOutputButton_Click" Style="{StaticResource FlatButton}"
+                                                Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                Visibility="{Binding CanMirrorSelectedOutput, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTip="Mirror everything playing on the selected output onto a second output at the same time (WASAPI loopback)"/>
+                                        <CheckBox Content="All devices" IsChecked="{Binding ShowAllDevicesSessions}"
+                                                  Style="{StaticResource FlatCheckBox}" VerticalAlignment="Center"
+                                                  ToolTip="Show apps streaming or holding a mic across every active device, not just the selected one"/>
+                                    </StackPanel>
                                     <TextBlock VerticalAlignment="Center" FontSize="{StaticResource FontCaption}"
                                                Text="{Binding SessionsSummary}" Foreground="{DynamicResource TextSecondary}"
                                                TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
+                                <!-- Active multi-output mirror bar (delay compensation + echo warning + Stop). -->
+                                <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="8,6" CornerRadius="4"
+                                        Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                                        Visibility="{Binding IsMirroringAudio, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Stop" Click="StopMirrorButton_Click"
+                                                    Style="{StaticResource FlatButton}" Padding="10,2" Margin="8,0,0,0"/>
+                                            <TextBlock Text="{Binding MirrorStatusText}" FontSize="{StaticResource FontLabel}"
+                                                       Foreground="{DynamicResource Accent}" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <Grid Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="46"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Sync delay" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0"
+                                                       ToolTip="Delay the second output (0–400 ms) to align Bluetooth and wired speakers"/>
+                                            <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" Minimum="0" Maximum="400"
+                                                    SmallChange="5" LargeChange="25" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                                                    Value="{Binding MirrorDelayMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    AutomationProperties.Name="Multi-output sync delay"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding MirrorDelayText}" FontSize="{StaticResource FontCaption}"
+                                                       Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Text="{Binding MirrorEchoWarning}" FontSize="{StaticResource FontCaption}"
+                                                   Foreground="{DynamicResource Caution}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding MirrorEchoWarning}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock DockPanel.Dock="Top" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
                                            Text="Select an active device — or tick All devices — to see which apps have audio open.">
                                     <TextBlock.Style>

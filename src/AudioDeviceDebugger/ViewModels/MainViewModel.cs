@@ -38,6 +38,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IMicPrimingPreferences _primingPreferences;
     private readonly IWindowsAudioServiceControl _audioServiceControl;
     private readonly IGhostEndpointService _ghostEndpointService;
+    private readonly IMultiOutputService _multiOutputService;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -65,7 +66,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IMicPrimingPreferences primingPreferences,
         EventLogFile? logFile = null,
         IWindowsAudioServiceControl? audioServiceControl = null,
-        IGhostEndpointService? ghostEndpointService = null)
+        IGhostEndpointService? ghostEndpointService = null,
+        IMultiOutputService? multiOutputService = null)
     {
         _enumerationService = enumerationService;
         _defaultDeviceService = defaultDeviceService;
@@ -82,6 +84,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _primingPreferences = primingPreferences;
         _audioServiceControl = audioServiceControl ?? new WindowsAudioServiceControl();
         _ghostEndpointService = ghostEndpointService ?? new GhostEndpointService();
+        _multiOutputService = multiOutputService ?? new MultiOutputService();
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -122,6 +125,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _volumeService.VolumeChanged += OnExternalVolumeChanged;
         _sessionService.SessionsUpdated += OnSessionsUpdated;
         _sessionService.PeaksUpdated += OnSessionPeaks;
+        _multiOutputService.SessionChanged += OnMultiOutputSessionChanged;
+        _multiOutputService.ErrorOccurred += OnMultiOutputError;
 
         // The DataGrid binds to Devices, which WPF shows through this default view — filtering it hides rows
         // without removing them, so metering / volume / running tests are unaffected.
@@ -356,6 +361,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnEnableButtonChanged();
             OnPrimingOptionChanged();
             OnPropertyChanged(nameof(CanOpenRecordingsPanel));
+            OnPropertyChanged(nameof(CanMirrorSelectedOutput));
             OnPropertyChanged(nameof(SelectedMicCaptureError));
             if (!CanOpenRecordingsPanel && OpenSidePanel == SidePanel.Recordings)
             {
@@ -2589,6 +2595,149 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void SetStatus(string message) => StatusMessage = message;
 
+    // ---- Play on several outputs at once (WASAPI loopback + per-app process loopback) ------------------------------
+
+    public bool IsMirroringAudio => _multiOutputService.ActiveSession is not null;
+
+    public string? MirrorStatusText => _multiOutputService.ActiveSession is { } s
+        ? $"Also playing {s.SourceLabel} on {s.TargetDeviceName}"
+        : null;
+
+    public string? MirrorEchoWarning => _multiOutputService.ActiveSession?.EchoWarning;
+
+    public int MirrorDelayMs
+    {
+        get => _multiOutputService.DelayMs;
+        set
+        {
+            if (_multiOutputService.DelayMs == value) return;
+            _multiOutputService.DelayMs = value;
+            OnPropertyChanged(nameof(MirrorDelayMs));
+            OnPropertyChanged(nameof(MirrorDelayText));
+        }
+    }
+
+    public string MirrorDelayText => $"{MirrorDelayMs} ms";
+
+    public bool CanMirrorSelectedOutput =>
+        SelectedDevice is { IsOutput: true, Device.State: DeviceConnectionState.Active }
+        && Devices.Count(d => d.IsOutput && d.Device.State == DeviceConnectionState.Active) >= 2;
+
+    /// <summary>Active output endpoints eligible as a second output (excluding <paramref name="excludeDeviceId"/>).</summary>
+    public IReadOnlyList<DeviceInfo> MirrorTargetOutputs(string? excludeDeviceId = null) =>
+        Devices
+            .Where(d => d.IsOutput && d.Device.State == DeviceConnectionState.Active
+                        && !string.Equals(d.Device.Id, excludeDeviceId, StringComparison.OrdinalIgnoreCase))
+            .Select(d => d.Device)
+            .ToList();
+
+    public void StartMirrorSelectedOutputTo(DeviceInfo target)
+    {
+        if (SelectedDevice is not { IsOutput: true, Device.State: DeviceConnectionState.Active } source) return;
+        bool hasCallApp = _latestSessions.Values.SelectMany(l => l)
+            .Any(s => s.State == AudioSessionActivity.Active && !s.IsThisApp
+                      && MultiOutputHelpers.IsLikelyCallApp(s.ProcessName, s.AppName));
+        try
+        {
+            _multiOutputService.StartDeviceMirror(
+                source.Device.Id, source.Device.FriendlyName,
+                target.Id, target.FriendlyName,
+                MirrorDelayMs, hasCallApp);
+            SetStatus($"Also playing {source.Device.FriendlyName} on {target.FriendlyName}.");
+            var now = DateTimeOffset.Now;
+            EventLog.Add(new AudioEvent
+            {
+                Timestamp = now,
+                LastTimestamp = now,
+                Kind = AudioEventKind.SettingRequested,
+                Source = AudioEventSource.ThisApp,
+                DeviceId = target.Id,
+                DeviceName = target.FriendlyName,
+                Direction = AudioDirection.Output,
+                Detail = $"Started mirroring all audio from {source.Device.FriendlyName} (delay {MirrorDelayMs} ms)",
+            });
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't mirror audio to {target.FriendlyName}: {AudioErrorText.Describe(ex)}");
+        }
+    }
+
+    public void StartMirrorAppTo(SessionRowViewModel row, DeviceInfo target)
+    {
+        if (row.Info.ProcessId <= 0 || !row.IsOutput) return;
+        try
+        {
+            _multiOutputService.StartAppMirror(
+                row.Info.ProcessId, row.AppName, row.Info.ProcessName,
+                target.Id, target.FriendlyName, MirrorDelayMs);
+            SetStatus($"Also playing {row.AppName} on {target.FriendlyName}.");
+            var now = DateTimeOffset.Now;
+            EventLog.Add(new AudioEvent
+            {
+                Timestamp = now,
+                LastTimestamp = now,
+                Kind = AudioEventKind.SettingRequested,
+                Source = AudioEventSource.ThisApp,
+                DeviceId = target.Id,
+                DeviceName = target.FriendlyName,
+                Direction = AudioDirection.Output,
+                Detail = $"Started mirroring {row.AppName} (PID {row.Info.ProcessId}) to {target.FriendlyName} (delay {MirrorDelayMs} ms)",
+            });
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't mirror {row.AppName} to {target.FriendlyName}: {AudioErrorText.Describe(ex)}");
+        }
+    }
+
+    public void StopMirroringAudio()
+    {
+        var previous = _multiOutputService.ActiveSession;
+        _multiOutputService.Stop();
+        if (previous is not null)
+        {
+            SetStatus($"Stopped mirroring {previous.SourceLabel} to {previous.TargetDeviceName}.");
+            var now = DateTimeOffset.Now;
+            EventLog.Add(new AudioEvent
+            {
+                Timestamp = now,
+                LastTimestamp = now,
+                Kind = AudioEventKind.SettingRequested,
+                Source = AudioEventSource.ThisApp,
+                DeviceId = previous.TargetDeviceId,
+                DeviceName = previous.TargetDeviceName,
+                Direction = AudioDirection.Output,
+                Detail = $"Stopped mirroring {previous.SourceLabel}",
+            });
+        }
+    }
+
+    private void OnMultiOutputSessionChanged(object? sender, MultiOutputSessionInfo? session) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            OnPropertyChanged(nameof(IsMirroringAudio));
+            OnPropertyChanged(nameof(MirrorStatusText));
+            OnPropertyChanged(nameof(MirrorEchoWarning));
+            OnPropertyChanged(nameof(MirrorDelayMs));
+            OnPropertyChanged(nameof(MirrorDelayText));
+        });
+
+    private void OnMultiOutputError(object? sender, string message) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            SetStatus(message);
+            var now = DateTimeOffset.Now;
+            EventLog.Add(new AudioEvent
+            {
+                Timestamp = now,
+                LastTimestamp = now,
+                Kind = AudioEventKind.Error,
+                Source = AudioEventSource.ThisApp,
+                Detail = message,
+            });
+        });
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
@@ -2628,6 +2777,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _volumeService.VolumeChanged -= OnExternalVolumeChanged;
         _sessionService.SessionsUpdated -= OnSessionsUpdated;
         _sessionService.PeaksUpdated -= OnSessionPeaks;
+        _multiOutputService.SessionChanged -= OnMultiOutputSessionChanged;
+        _multiOutputService.ErrorOccurred -= OnMultiOutputError;
+        _multiOutputService.Dispose();
         _shutdown.Dispose();
     }
 

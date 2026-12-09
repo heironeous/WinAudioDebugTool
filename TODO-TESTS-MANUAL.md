@@ -15,3 +15,9 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Hardware controls on more hardware (Mic Boost & AGC):**
   - On a desktop with a Realtek analog/front-panel mic (or mic with hardware boost): open **Driver** and **Settings** tabs, verify the Mic Boost node (e.g. 0 / +10 / +20 / +30 dB) appears as a coarse-stepping dB slider, changes cleanly without error, and matches the Levels tab in `mmsys.cpl`.
   - On a USB headset with a hardware AGC or Loudness node: verify the AGC/Loudness toggle appears in **Settings**, switches cleanly, and stays in sync with `mmsys.cpl`.
+- [ ] **Play on several outputs at once (Processes tab):**
+  - Play music on one active output (e.g. speakers), open **Processes**, click **Also play on...** and pick a second active output (e.g. headphones/Bluetooth headset). Verify sound plays on both simultaneously.
+  - Adjust the **Sync delay** slider (0–400 ms) and verify latency shifts smoothly (e.g. matching wired speakers to a Bluetooth headset).
+  - Click **Stop** and verify mirroring ends cleanly and is logged in **Events**.
+  - Test per-app mirroring: open an output app's route menu → **Also play on...** → pick a second output, and verify only that app mirrors onto the second output while other apps stay on the original output.
+  - Test mirroring a call app (e.g. Teams / Webex / Zoom / Discord) and verify the caution echo warning appears in the mirror bar.

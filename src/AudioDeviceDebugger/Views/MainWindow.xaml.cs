@@ -337,8 +337,44 @@ public partial class MainWindow : Window
             if (!choice.IsCurrent) item.Click += (_, _) => _viewModel.SetAppRoute(row, choice.EndpointId);
             menu.Items.Add(item);
         }
+
+        // "Also play on..." submenu for output apps (per-app process loopback, Windows 10 2004+).
+        if (row.IsOutput && row.Info.ProcessId > 0 && ProcessLoopbackCapture.IsSupportedOnCurrentOs)
+        {
+            var targets = _viewModel.MirrorTargetOutputs(row.Info.DeviceId);
+            if (targets.Count > 0)
+            {
+                menu.Items.Add(new Separator());
+                var alsoPlay = new MenuItem { Header = "Also play on..." };
+                foreach (var target in targets)
+                {
+                    var sub = new MenuItem { Header = target.FriendlyName };
+                    sub.Click += (_, _) => _viewModel.StartMirrorAppTo(row, target);
+                    alsoPlay.Items.Add(sub);
+                }
+                menu.Items.Add(alsoPlay);
+            }
+        }
         menu.IsOpen = true;
     }
+
+    private void MirrorOutputButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || _viewModel.SelectedDevice is not { } selected) return;
+        var targets = _viewModel.MirrorTargetOutputs(selected.Device.Id);
+        if (targets.Count == 0) return;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var target in targets)
+        {
+            var item = new MenuItem { Header = target.FriendlyName };
+            item.Click += (_, _) => _viewModel.StartMirrorSelectedOutputTo(target);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void StopMirrorButton_Click(object sender, RoutedEventArgs e) => _viewModel.StopMirroringAudio();
 
     // Settings tab: the formats the driver accepts, the current one checked.
     private void FormatButton_Click(object sender, RoutedEventArgs e)

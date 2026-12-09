@@ -43,14 +43,10 @@ Manage what Windows hides several menus deep. Per-app routing, per-app volume an
 - [x] **Quick Windows settings shortcuts.** Add menu/toolbar shortcuts to open `mmsys.cpl` (Sound control panel), `ms-settings:sound`, `ms-settings:privacy-microphone`, `ms-settings:bluetooth`, and Device Manager for the selected device.
 - [x] **Spatial sound mode** (Off / Windows Sonic / Dolby Atmos …) in the Settings tab. Read via the WinRT `Windows.Media.Audio.SpatialAudioDeviceConfiguration` API (`Interop/SpatialAudioConfig.cs`) showing active/default spatial sound format and supported encoders, with a shortcut to Windows Sound settings (Windows restricts programmatic changes to the OS Settings shell / owning codec app).
 - [x] **Hardware controls on more hardware.** Added per-channel `SetLevel` fallback when a driver rejects `SetLevelUniform` and coarse discrete-step snapping (`TickFrequency` / `LargeStepDb`) for Mic Boost nodes (e.g. 0 / +10 / +20 / +30 dB), plus Loudness/AGC unit tests; real-hardware verification on a Realtek line-in/front-panel mic and a USB headset with AGC is tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
-- [ ] **Play on several outputs at once** (idea, 2026-11-30). Hear the same sound on more than one device, e.g., the laptop speakers *and* the Jabra.
-  - **Everything:** all apps (Webex, the browser, …) on both devices via WASAPI loopback (Section 4).
-  - **Bonus, one app only:** only that app plays on both, while others stay on their own device (process loopback + per-app routing).
-  - Open questions for a spec:
-    - **Sync:** Bluetooth plays ~150–250 ms late and clocks drift — a delay setting and resampling are needed.
-    - **Echo:** a call's far end heard on speakers reaches the headset mic — warn when the app is a call app.
-    - **Running all day:** depends on tray mode (Section 3).
-    - **UI placement:** probably the Processes tab's device menu ("Also play on …").
+- [x] **Play on several outputs at once** (idea, 2026-11-30). Hear the same sound on more than one device, e.g., the laptop speakers *and* the Jabra.
+  - **Everything:** all apps (Webex, the browser, …) on both devices via WASAPI loopback (`Services/MultiOutputService.cs`, Processes tab **Also play on…** button).
+  - **Bonus, one app only:** only that app plays on both, while others stay on their own device (Windows 10 2004+ process loopback via `Interop/ProcessLoopback.cs`, Processes tab per-app route menu **Also play on…**).
+  - Includes configurable sync delay (0–400 ms `DelaySampleProvider`), automatic resampling and channel matching, and an acoustic echo warning when mirroring a call app.
 
 ---
 
