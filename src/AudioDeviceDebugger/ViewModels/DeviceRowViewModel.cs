@@ -179,12 +179,33 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged
     public event EventHandler? VolumeEditedByUser;
     public event EventHandler? MuteEditedByUser;
 
+    private IReadOnlyList<float>? _channelVolumes;
+
+    /// <summary>Per-channel volume scalars (0.0–1.0) as reported by <c>IAudioEndpointVolume</c>.</summary>
+    public IReadOnlyList<float>? ChannelVolumes => _channelVolumes;
+
+    /// <summary>True when channels differ by at least 2 percentage points (accidental L/R balance mismatch).</summary>
+    public bool IsChannelImbalanced => _hasVolume && Services.ChannelBalance.HasImbalance(_channelVolumes);
+
+    /// <summary>Summary of unbalanced channels (e.g. "L 100%, R 20%"), or null when balanced.</summary>
+    public string? ChannelImbalanceText => _hasVolume ? Services.ChannelBalance.DescribeImbalance(_channelVolumes) : null;
+
     /// <summary>Updates volume/mute from the device itself (initial read or an external change) without
     /// raising the "edited by user" events, so it doesn't get written straight back.</summary>
     public void ApplyVolumeState(EndpointVolumeState? state)
     {
         HasVolume = state is not null;
-        if (state is not { } s) return;
+        if (state is not { } s)
+        {
+            if (_channelVolumes is not null)
+            {
+                _channelVolumes = null;
+                OnPropertyChanged(nameof(ChannelVolumes));
+                OnPropertyChanged(nameof(IsChannelImbalanced));
+                OnPropertyChanged(nameof(ChannelImbalanceText));
+            }
+            return;
+        }
 
         double percent = Math.Round(s.Volume * 100.0, 1);
         if (_volumePercent != percent)
@@ -197,6 +218,13 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged
             _isMuted = s.Muted;
             OnPropertyChanged(nameof(IsMuted));
             OnPropertyChanged(nameof(RowState));
+        }
+        if (s.ChannelVolumes is not null)
+        {
+            _channelVolumes = s.ChannelVolumes;
+            OnPropertyChanged(nameof(ChannelVolumes));
+            OnPropertyChanged(nameof(IsChannelImbalanced));
+            OnPropertyChanged(nameof(ChannelImbalanceText));
         }
     }
 

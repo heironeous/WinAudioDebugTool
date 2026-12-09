@@ -15,11 +15,27 @@ public sealed class DeviceInfo
 
     public required DeviceConnectionState State { get; init; }
 
-    /// <summary>True if this endpoint is the default for Console + Multimedia roles (i.e. Windows' plain "Default Device").</summary>
+    /// <summary>True if this endpoint is the default for Console or Multimedia roles (Windows' plain "Default Device").</summary>
     public bool IsDefaultDevice { get; init; }
+
+    /// <summary>True if this endpoint is the default for the Console role (system sounds, games).</summary>
+    public bool IsDefaultConsoleDevice { get; init; }
+
+    /// <summary>True if this endpoint is the default for the Multimedia role (music, videos, most apps).</summary>
+    public bool IsDefaultMultimediaDevice { get; init; }
 
     /// <summary>True if this endpoint is the default for the Communications role.</summary>
     public bool IsDefaultCommunicationsDevice { get; init; }
+
+    /// <summary>Normal case: holds both Console and Multimedia (or legacy test DTOs that only set IsDefaultDevice).</summary>
+    public bool IsDefaultStandardPair =>
+        IsDefaultDevice && (IsDefaultConsoleDevice == IsDefaultMultimediaDevice);
+
+    /// <summary>Diverged state: holds only Console while another device holds Multimedia.</summary>
+    public bool IsDefaultConsoleOnly => IsDefaultConsoleDevice && !IsDefaultMultimediaDevice;
+
+    /// <summary>Diverged state: holds only Multimedia while another device holds Console.</summary>
+    public bool IsDefaultMultimediaOnly => IsDefaultMultimediaDevice && !IsDefaultConsoleDevice;
 
     /// <summary>PKEY_AudioEndpoint_FormFactor (EndpointFormFactor: 3 Headphones, 4 Microphone, 5 Headset,
     /// 6 Handset, …), or null if not reported.</summary>
@@ -62,6 +78,8 @@ public sealed class DeviceInfo
         && Direction == other.Direction
         && State == other.State
         && IsDefaultDevice == other.IsDefaultDevice
+        && IsDefaultConsoleDevice == other.IsDefaultConsoleDevice
+        && IsDefaultMultimediaDevice == other.IsDefaultMultimediaDevice
         && IsDefaultCommunicationsDevice == other.IsDefaultCommunicationsDevice
         && FriendlyName == other.FriendlyName;
 

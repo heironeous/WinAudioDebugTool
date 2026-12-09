@@ -24,6 +24,15 @@ public interface IEndpointVolumeService : IDisposable
 
     /// <summary>Mutes / unmutes the endpoint. The device must be monitored.</summary>
     void SetMute(string deviceId, bool muted);
+
+    /// <summary>Reads each channel's volume scalar (0.0–1.0), or null if the device isn't monitored.</summary>
+    IReadOnlyList<float>? GetChannelVolumes(string deviceId);
+
+    /// <summary>Sets a single channel's volume scalar (0.0–1.0). The device must be monitored.</summary>
+    void SetChannelVolume(string deviceId, int channelIndex, float scalar);
+
+    /// <summary>Sets every channel to the same level (the loudest channel's level), fixing accidental L/R imbalance.</summary>
+    void BalanceChannels(string deviceId);
 }
 
 public sealed class EndpointVolumeChangedEventArgs : EventArgs

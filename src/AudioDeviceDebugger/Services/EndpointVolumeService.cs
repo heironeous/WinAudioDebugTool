@@ -39,8 +39,9 @@ public sealed class EndpointVolumeService : IEndpointVolumeService
             AudioEndpointVolumeNotificationDelegate handler = data =>
             {
                 if (data.EventContext == OwnEventContext) return;
+                float[]? channels = data.ChannelVolume is { Length: > 0 } c ? (float[])c.Clone() : null;
                 VolumeChanged?.Invoke(this, new EndpointVolumeChangedEventArgs(
-                    deviceId, new EndpointVolumeState(data.MasterVolume, data.Muted)));
+                    deviceId, new EndpointVolumeState(data.MasterVolume, data.Muted, channels)));
             };
             volume.OnVolumeNotification += handler;
 
@@ -69,6 +70,32 @@ public sealed class EndpointVolumeService : IEndpointVolumeService
     public void SetMute(string deviceId, bool muted) =>
         GetEndpoint(deviceId).Volume.Mute = muted;
 
+    public IReadOnlyList<float>? GetChannelVolumes(string deviceId) =>
+        _endpoints.TryGetValue(deviceId, out var endpoint) ? TryReadChannels(endpoint.Volume) : null;
+
+    public void SetChannelVolume(string deviceId, int channelIndex, float scalar)
+    {
+        var channels = GetEndpoint(deviceId).Volume.Channels;
+        if (channelIndex < 0 || channelIndex >= channels.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(channelIndex));
+        }
+        channels[channelIndex].VolumeLevelScalar = Math.Clamp(scalar, 0f, 1f);
+    }
+
+    public void BalanceChannels(string deviceId)
+    {
+        var volume = GetEndpoint(deviceId).Volume;
+        var channels = volume.Channels;
+        if (channels.Count < 2) return;
+        var current = TryReadChannels(volume);
+        float target = current is not null ? ChannelBalance.BalancedTarget(current) : volume.MasterVolumeLevelScalar;
+        for (int i = 0; i < channels.Count; i++)
+        {
+            channels[i].VolumeLevelScalar = target;
+        }
+    }
+
     private Endpoint GetEndpoint(string deviceId) =>
         _endpoints.TryGetValue(deviceId, out var endpoint)
             ? endpoint
@@ -78,7 +105,27 @@ public sealed class EndpointVolumeService : IEndpointVolumeService
     {
         try
         {
-            return new EndpointVolumeState(volume.MasterVolumeLevelScalar, volume.Mute);
+            return new EndpointVolumeState(volume.MasterVolumeLevelScalar, volume.Mute, TryReadChannels(volume));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static float[]? TryReadChannels(AudioEndpointVolume volume)
+    {
+        try
+        {
+            var channels = volume.Channels;
+            int count = channels.Count;
+            if (count <= 0) return null;
+            var levels = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                levels[i] = channels[i].VolumeLevelScalar;
+            }
+            return levels;
         }
         catch
         {

@@ -20,7 +20,12 @@ public interface IAudioSessionService : IDisposable
     /// <summary>The endpoints to watch (the active ones — only they can have sessions).</summary>
     void SetDevices(IReadOnlyCollection<string> deviceIds);
 
-    /// <summary>The endpoint whose session peaks are polled for the details panel (the selected device), or null.</summary>
+    /// <summary>Pass to <see cref="SetPeakDevice"/> to poll session peaks across every watched device (the
+    /// "All devices" toggle in the Processes tab).</summary>
+    public const string AllDevicesPeakTarget = "*";
+
+    /// <summary>The endpoint whose session peaks are polled for the details panel (the selected device),
+    /// <see cref="AllDevicesPeakTarget"/> for all watched devices, or null.</summary>
     void SetPeakDevice(string? deviceId);
 
     /// <summary>Sets one session's volume (0–1) and/or mute, like the Windows volume mixer — the app's own level, not

@@ -146,7 +146,7 @@ public sealed class AudioSessionService : IAudioSessionService
         var endpoints = new Dictionary<string, Endpoint>();
         var processCache = new Dictionary<int, ProcessDetails>();
         Dictionary<string, IReadOnlyList<AudioSessionInfo>>? lastReported = null;
-        var peakControls = new List<(string Key, AudioSessionControl Control)>();
+        var peakControls = new List<(string DeviceId, string Key, AudioSessionControl Control)>();
         string? peakControlsDevice = null;
         var nextScan = DateTime.UtcNow;
 
@@ -194,10 +194,11 @@ public sealed class AudioSessionService : IAudioSessionService
 
                     var byDevice = new Dictionary<string, IReadOnlyList<AudioSessionInfo>>();
                     var seenPids = new HashSet<int>();
+                    bool pollAllPeaks = peakDevice == IAudioSessionService.AllDevicesPeakTarget;
                     foreach (var (id, endpoint) in endpoints)
                     {
                         byDevice[id] = Scan(id, endpoint, processCache, seenPids,
-                            id == peakDevice ? peakControls : null);
+                            pollAllPeaks || id == peakDevice ? peakControls : null);
                     }
                     foreach (var pid in processCache.Keys.Where(pid => !seenPids.Contains(pid)).ToList())
                     {
@@ -213,9 +214,13 @@ public sealed class AudioSessionService : IAudioSessionService
 
                 if (peakDevice is not null && peakControls.Count > 0)
                 {
-                    var peaks = new Dictionary<string, float>();
-                    foreach (var (key, control) in peakControls)
+                    var byPeakDevice = new Dictionary<string, Dictionary<string, float>>();
+                    foreach (var (deviceId, key, control) in peakControls)
                     {
+                        if (!byPeakDevice.TryGetValue(deviceId, out var peaks))
+                        {
+                            byPeakDevice[deviceId] = peaks = new Dictionary<string, float>();
+                        }
                         try
                         {
                             peaks[key] = control.AudioMeterInformation.MasterPeakValue;
@@ -225,7 +230,10 @@ public sealed class AudioSessionService : IAudioSessionService
                             peaks[key] = 0f; // session went away; the next scan drops it
                         }
                     }
-                    PeaksUpdated?.Invoke(this, new AudioSessionPeaks(peakDevice, peaks));
+                    foreach (var (deviceId, peaks) in byPeakDevice)
+                    {
+                        PeaksUpdated?.Invoke(this, new AudioSessionPeaks(deviceId, peaks));
+                    }
                 }
 
                 _wake.WaitOne(PeakInterval);
@@ -247,10 +255,10 @@ public sealed class AudioSessionService : IAudioSessionService
         SignalWake();
     }
 
-    /// <summary>Reads every session on one endpoint. For the peak device, the session controls are kept (added to
-    /// <paramref name="keep"/>) so their meters can be read between scans; all others are released immediately.</summary>
+    /// <summary>Reads every session on one endpoint. For monitored peak devices, the session controls are kept (added
+    /// to <paramref name="keep"/>) so their meters can be read between scans; all others are released immediately.</summary>
     private static List<AudioSessionInfo> Scan(string deviceId, Endpoint endpoint, Dictionary<int, ProcessDetails> processCache,
-        HashSet<int> seenPids, List<(string, AudioSessionControl)>? keep)
+        HashSet<int> seenPids, List<(string DeviceId, string Key, AudioSessionControl Control)>? keep)
     {
         var result = new List<AudioSessionInfo>();
         SessionCollection sessions;
@@ -310,7 +318,7 @@ public sealed class AudioSessionService : IAudioSessionService
 
                 if (keep is not null)
                 {
-                    keep.Add((key, control));
+                    keep.Add((deviceId, key, control));
                     kept = true;
                 }
             }
@@ -332,9 +340,9 @@ public sealed class AudioSessionService : IAudioSessionService
         Dictionary<string, IReadOnlyList<AudioSessionInfo>> b) =>
         a.Count == b.Count && a.All(pair => b.TryGetValue(pair.Key, out var other) && pair.Value.SequenceEqual(other));
 
-    private static void DisposeAll(List<(string Key, AudioSessionControl Control)> controls)
+    private static void DisposeAll(List<(string DeviceId, string Key, AudioSessionControl Control)> controls)
     {
-        foreach (var (_, control) in controls)
+        foreach (var (_, _, control) in controls)
         {
             try { control.Dispose(); } catch { /* best effort */ }
         }

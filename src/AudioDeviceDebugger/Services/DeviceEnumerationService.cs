@@ -53,7 +53,8 @@ public sealed class DeviceEnumerationService : IDeviceEnumerationService
     private void AddForDirection(List<DeviceInfo> result, DataFlow dataFlow, AudioDirection direction,
         Dictionary<Guid, string>? outputNamesByContainer)
     {
-        string? defaultId = TryGetDefaultEndpointId(dataFlow, Role.Multimedia);
+        string? defaultConsoleId = TryGetDefaultEndpointId(dataFlow, Role.Console);
+        string? defaultMultimediaId = TryGetDefaultEndpointId(dataFlow, Role.Multimedia);
         string? defaultCommsId = TryGetDefaultEndpointId(dataFlow, Role.Communications);
 
         var collection = _enumerator.EnumerateAudioEndPoints(dataFlow, DeviceState.All);
@@ -68,13 +69,17 @@ public sealed class DeviceEnumerationService : IDeviceEnumerationService
                 {
                     outputNamesByContainer.TryGetValue(c, out linkedOutput);
                 }
+                bool isConsole = string.Equals(device.ID, defaultConsoleId, StringComparison.Ordinal);
+                bool isMultimedia = string.Equals(device.ID, defaultMultimediaId, StringComparison.Ordinal);
                 result.Add(new DeviceInfo
                 {
                     Id = device.ID,
                     FriendlyName = SafeFriendlyName(device),
                     Direction = direction,
                     State = MapState(device.State),
-                    IsDefaultDevice = string.Equals(device.ID, defaultId, StringComparison.Ordinal),
+                    IsDefaultDevice = isConsole || isMultimedia,
+                    IsDefaultConsoleDevice = isConsole,
+                    IsDefaultMultimediaDevice = isMultimedia,
                     IsDefaultCommunicationsDevice = string.Equals(device.ID, defaultCommsId, StringComparison.Ordinal),
                     FormFactor = formFactor,
                     ContainerId = containerId,

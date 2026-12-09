@@ -9,20 +9,52 @@ public sealed class SessionRowViewModel : INotifyPropertyChanged
 {
     /// <param name="isOutput">Whether the session is on an output (speaker icons) or an input (mic icons).</param>
     /// <param name="clock">For tests; the current UTC time otherwise.</param>
-    public SessionRowViewModel(AudioSessionInfo info, bool isOutput = true, Func<DateTime>? clock = null)
+    /// <param name="deviceName">Friendly name of the endpoint this session lives on (shown in "All devices" mode).</param>
+    /// <param name="showDeviceName">When true, the second column displays the endpoint name instead of Process · PID.</param>
+    public SessionRowViewModel(AudioSessionInfo info, bool isOutput = true, Func<DateTime>? clock = null,
+        string? deviceName = null, bool showDeviceName = false)
     {
         _info = info;
         IsOutput = isOutput;
         _clock = clock ?? (() => DateTime.UtcNow);
+        _deviceName = deviceName;
+        _showDeviceName = showDeviceName;
         _volumePercent = Math.Round(info.Volume * 100.0);
         _isMuted = info.Muted;
     }
 
     private AudioSessionInfo _info;
     private readonly Func<DateTime> _clock;
+    private string? _deviceName;
+    private bool _showDeviceName;
     public AudioSessionInfo Info => _info;
 
     public string Key => _info.Key;
+
+    /// <summary>Uniquely identifies this session across devices (one app can hold sessions on both mic and speaker).</summary>
+    public string RowKey => $"{_info.DeviceId}|{_info.Key}";
+
+    public AudioDirection Direction => IsOutput ? AudioDirection.Output : AudioDirection.Input;
+
+    public string? DeviceName => _deviceName;
+
+    public bool ShowDeviceName => _showDeviceName;
+
+    /// <summary>What the second column shows: the endpoint name in "All devices" mode, or Process · PID otherwise.</summary>
+    public string SecondaryColumnText => _showDeviceName
+        ? $"{(IsOutput ? "Out" : "In")} · {_deviceName ?? _info.DeviceId}"
+        : ProcessText;
+
+    public void SetDeviceDisplay(string? deviceName, bool showDeviceName)
+    {
+        if (_deviceName == deviceName && _showDeviceName == showDeviceName) return;
+        _deviceName = deviceName;
+        _showDeviceName = showDeviceName;
+        OnPropertyChanged(nameof(DeviceName));
+        OnPropertyChanged(nameof(ShowDeviceName));
+        OnPropertyChanged(nameof(SecondaryColumnText));
+        OnPropertyChanged(nameof(ToolTip));
+    }
 
     public string AppName => _info.IsThisApp ? "This app (Audio Device Debugger)" : _info.AppName;
 
@@ -116,6 +148,10 @@ public sealed class SessionRowViewModel : INotifyPropertyChanged
         get
         {
             var lines = new List<string> { AppName };
+            if (_deviceName is not null)
+            {
+                lines.Add($"Device: {_deviceName} ({(IsOutput ? "output" : "input")})");
+            }
             if (_info.IsSystemSounds)
             {
                 lines.Add("Windows notification and system sounds");

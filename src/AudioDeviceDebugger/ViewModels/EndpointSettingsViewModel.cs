@@ -127,6 +127,93 @@ public sealed class EndpointSettingsViewModel : INotifyPropertyChanged
         ? "The driver's effects (APOs; see the Driver tab). Off is the same as Windows' \"Audio enhancements: Off\"; apps' streams on this device restart."
         : "No effects are registered for this device, so there is nothing to switch off.";
 
+    // ---- Per-channel volume balance -------------------------------------------------------------------------------
+
+    /// <summary>Per-channel volume sliders (0–100%) when the endpoint has 2+ channels.</summary>
+    public ObservableCollection<ChannelBalanceViewModel> ChannelBalances { get; } = new();
+
+    /// <summary>Raised when the user moves one of <see cref="ChannelBalances"/>.</summary>
+    public event EventHandler<ChannelBalanceViewModel>? ChannelBalanceEdited;
+
+    public bool HasChannelBalance => ChannelBalances.Count >= 2;
+
+    private bool _isChannelImbalanced;
+    public bool IsChannelImbalanced
+    {
+        get => _isChannelImbalanced;
+        private set
+        {
+            if (_isChannelImbalanced == value) return;
+            _isChannelImbalanced = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanCenterBalance));
+        }
+    }
+
+    public bool CanCenterBalance => IsIdle && _isChannelImbalanced;
+
+    private string? _channelImbalanceText;
+    public string? ChannelImbalanceText
+    {
+        get => _channelImbalanceText;
+        private set
+        {
+            if (_channelImbalanceText == value) return;
+            _channelImbalanceText = value;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Shows per-channel levels (in place when the channel count matches, so a slider being dragged isn't
+    /// replaced).</summary>
+    public void SetChannelVolumes(IReadOnlyList<float>? levels, IReadOnlyList<SpeakerChannel>? layout = null)
+    {
+        if (levels is null || levels.Count < 2)
+        {
+            foreach (var old in ChannelBalances) old.EditedByUser -= OnChannelBalanceEdited;
+            ChannelBalances.Clear();
+            IsChannelImbalanced = false;
+            ChannelImbalanceText = null;
+            OnPropertyChanged(nameof(HasChannelBalance));
+            return;
+        }
+
+        if (ChannelBalances.Count == levels.Count)
+        {
+            for (int i = 0; i < levels.Count; i++)
+            {
+                ChannelBalances[i].Name = ChannelBalance.Label(i, levels.Count, layout);
+                ChannelBalances[i].ApplyExternal(levels[i] * 100.0);
+            }
+        }
+        else
+        {
+            foreach (var old in ChannelBalances) old.EditedByUser -= OnChannelBalanceEdited;
+            ChannelBalances.Clear();
+            for (int i = 0; i < levels.Count; i++)
+            {
+                var row = new ChannelBalanceViewModel(i, ChannelBalance.Label(i, levels.Count, layout), levels[i] * 100.0);
+                row.EditedByUser += OnChannelBalanceEdited;
+                ChannelBalances.Add(row);
+            }
+            OnPropertyChanged(nameof(HasChannelBalance));
+        }
+
+        UpdateImbalanceStatus(levels, layout);
+    }
+
+    private void UpdateImbalanceStatus(IReadOnlyList<float> levels, IReadOnlyList<SpeakerChannel>? layout)
+    {
+        IsChannelImbalanced = ChannelBalance.HasImbalance(levels);
+        string? desc = ChannelBalance.DescribeImbalance(levels, layout);
+        ChannelImbalanceText = desc is null ? null : $"Channels are unbalanced ({desc}). Click Center balance to equalize them.";
+    }
+
+    private void OnChannelBalanceEdited(object? sender, EventArgs e)
+    {
+        if (sender is ChannelBalanceViewModel channel) ChannelBalanceEdited?.Invoke(this, channel);
+    }
+
     // ---- Hardware controls (device topology) ----------------------------------------------------------------------
 
     /// <summary>The driver's volume / boost levels and AGC / mute / loudness switches; empty until read.</summary>
@@ -196,6 +283,7 @@ public sealed class EndpointSettingsViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanRestoreDefault));
             OnPropertyChanged(nameof(CanChangeExclusivePriority));
             OnPropertyChanged(nameof(CanChangeEnhancements));
+            OnPropertyChanged(nameof(CanCenterBalance));
         }
     }
 

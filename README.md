@@ -45,10 +45,9 @@ headphones still play). Works for every kind of device and needs no admin rights
 moves the default to another device, and back when it's enabled again. A row you disable stays in the list while it's
 selected, even with the **Disabled** chip off.
 
-**Administrator rights** — the app runs without them. Features that need them (none yet) are greyed out, and their
-tooltip says so. **Restart as admin** in the toolbar starts the app again with administrator rights: Windows asks for
-permission first, and if you say no, the app keeps running as it is. Running as administrator, the toolbar shows
-**Administrator** instead and the title bar says so.
+**Windows shortcuts** — a **Windows** menu in the toolbar jumps straight to the Sound control panel (`mmsys.cpl`, on the Playback or Recording tab matching the selected device), Windows Sound settings, Microphone privacy settings, Bluetooth settings, Device Manager, or the selected device's Device Manager properties dialog.
+
+**Administrator rights** — the app runs without them. Features that need them (restarting Windows audio services and removing disconnected ghost endpoints) are greyed out, and their tooltip says so. **Restart as admin** in the toolbar starts the app again with administrator rights: Windows asks for permission first, and if you say no, the app keeps running as it is. Running as administrator, the toolbar shows **Administrator** instead and the title bar says so.
 
 **Tests**
 - **Outputs:** play a short generated music clip (drums, bass, chords, melody), or play it on one speaker channel at
@@ -72,12 +71,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   starting and stopping streams, and tests. Filter it, copy it, or export it as CSV, Markdown or JSON Lines — handy
   for "my mic died in the meeting at 14:03". The timeline is also saved to disk, one JSON Lines file per day in
   `%LOCALAPPDATA%\AudioDeviceDebugger`, kept for 14 days.
-- **Processes** — which applications have the selected device open (app, process and PID, streaming or idle, live
-  level), with each app's own **volume and mute** on that device, like the Windows volume mixer. Opening a Bluetooth/USB headset's mic is what switches it into low-quality "call mode", so
-  this shows who is doing it. The **Output** (or **Input**) column shows the device each app uses and lets you change
-  it: send Spotify to the speakers while Teams stays on the headset, like "App volume and device preferences" in the
-  Windows Sound settings. Windows remembers the choice per app; **Windows default** undoes it. Apps that pick a device
-  in their own settings ignore it.
+- **Processes** — which applications have the selected device open (or every active device via **All devices**): app, process and PID (or the device name in All devices mode), streaming or idle, live level, with each app's own **volume and mute** (logged in the Events tab), like the Windows volume mixer. Opening a Bluetooth/USB headset's mic is what switches it into low-quality "call mode", so this shows who is doing it. The **Output** / **Input** (or **Routed to**) column shows the device each app uses and lets you change it: send Spotify to the speakers while Teams stays on the headset, like "App volume and device preferences" in the Windows Sound settings. Windows remembers the choice per app; **Windows default** undoes it. Apps that pick a device in their own settings ignore it.
 - **Raw recording** — **Record A/B** records the selected mic three ways *at the same time*: **Raw** (no
   processing), **Call** (what call apps such as Teams or Webex receive — i.e. what the other side hears, before the
   app's own processing) and **Standard** (what most apps get), then plays Raw and Call back to back. Each take shows
@@ -89,17 +83,17 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   connected at (with a warning when a faster device runs slower because of a USB 2 port or cable), and the audio
   effects (APOs) Windows runs on the endpoint, named, with the driver package that installed them, and the **device
   topology**: the jack, the driver's volume, mute, AGC and other nodes and its pins, with their current values. **Copy**
-  puts it on the clipboard as text for a bug report (it contains device instance IDs).
+  puts it on the clipboard as text for a bug report (it contains device instance IDs). For a disconnected (**Not present**) endpoint, **Remove ghost** (admin) uninstalls the stale device node from Windows.
 - **Settings** — the settings Windows keeps several menus deep in the old Sound control panel, for an active device:
   its **shared-mode format** (the sample rate and bit depth Windows mixes at, from the formats its driver accepts, with
-  **Restore default**), whether apps may take **exclusive control** of it (and get priority), and **audio
-  enhancements** on or off (the driver's effects). Changes apply at once and are logged in the Events tab; apps'
+  **Restore default**), whether apps may take **exclusive control** of it (and get priority), **audio
+  enhancements** on or off (the driver's effects), and **channel balance** sliders with an **Unbalanced** warning and **Center balance** button when channels differ. Changes apply at once and are logged in the Events tab; apps'
   streams on the device restart when the format or the enhancements change. No admin rights needed. A driver can
   still refuse a format it accepts in exclusive mode (the app says so and keeps the old one). **Hardware controls**
   are the driver's own levels and switches, as on the old Levels tab: a dB slider for each volume node (mic boost
   included, where the driver has one) and switches for mute, automatic gain control (AGC) and loudness. Below them, for all
   devices: what Windows does to other sounds **during calls** (mute them, reduce them by 80 % or 50 %, or nothing),
-  the setting on the Sound control panel's Communications tab.
+  the setting on the Sound control panel's Communications tab, and **Windows audio services** health (`Audiosrv` and `AudioEndpointBuilder`) with an admin-only **Restart Windows audio services** button.
   For a Bluetooth mic (connected or not) there is also **Prime mic on connect**: each time the mic connects, the app
   opens it for 2 seconds and closes it again. That helps headsets whose first mic stream after connecting sounds
   robotic until something reopens the mic (seen on a Jabra Evolve3 75): the next app to use the mic gets a fresh

@@ -36,6 +36,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ICommunicationsDuckingService _duckingService;
     private readonly IDeviceTopologyService _topologyService;
     private readonly IMicPrimingPreferences _primingPreferences;
+    private readonly IWindowsAudioServiceControl _audioServiceControl;
+    private readonly IGhostEndpointService _ghostEndpointService;
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -61,7 +63,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ICommunicationsDuckingService duckingService,
         IDeviceTopologyService topologyService,
         IMicPrimingPreferences primingPreferences,
-        EventLogFile? logFile = null)
+        EventLogFile? logFile = null,
+        IWindowsAudioServiceControl? audioServiceControl = null,
+        IGhostEndpointService? ghostEndpointService = null)
     {
         _enumerationService = enumerationService;
         _defaultDeviceService = defaultDeviceService;
@@ -76,6 +80,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _duckingService = duckingService;
         _topologyService = topologyService;
         _primingPreferences = primingPreferences;
+        _audioServiceControl = audioServiceControl ?? new WindowsAudioServiceControl();
+        _ghostEndpointService = ghostEndpointService ?? new GhostEndpointService();
         _dispatcher = Dispatcher.CurrentDispatcher;
         _logFile = logFile;
 
@@ -344,6 +350,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             OnPropertyChanged(nameof(CanSetDefaults));
             OnPropertyChanged(nameof(SessionsRouteHeader));
+            OnPropertyChanged(nameof(IsSelectedNotPresent));
+            OnPropertyChanged(nameof(CanRemoveGhostEndpoint));
             OnBluetoothButtonChanged();
             OnEnableButtonChanged();
             OnPrimingOptionChanged();
@@ -355,7 +363,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             EventLog.SelectedDeviceId = value?.Device.Id;
             UpdateCaptureStream();
-            _sessionService.SetPeakDevice(value?.IsActive == true ? value.Device.Id : null);
+            _sessionService.SetPeakDevice(PeakTargetDeviceId());
             SyncSelectedSessions();
             LoadSelectedDeviceDetails(value);
         }
@@ -439,6 +447,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 LoadSelectedEndpointSettings(SelectedDevice);
                 ReadDuckingPreference();
+                _ = RefreshAudioServicesAsync();
             }
             else if (previous == SidePanel.Settings)
             {
@@ -1286,6 +1295,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     {
                         SelectedDeviceDetails = details;
                         ApplyChannelLayout(details.SharedModeFormat?.ChannelLayout ?? Array.Empty<SpeakerChannel>());
+                        SyncSelectedChannelBalances(id);
                     }
                 });
             }
@@ -1348,11 +1358,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 old.EditedByUser -= OnEndpointSettingEdited;
                 old.HardwareControlEdited -= OnHardwareControlEdited;
+                old.ChannelBalanceEdited -= OnChannelBalanceEdited;
             }
             if (value is not null)
             {
                 value.EditedByUser += OnEndpointSettingEdited;
                 value.HardwareControlEdited += OnHardwareControlEdited;
+                value.ChannelBalanceEdited += OnChannelBalanceEdited;
             }
         }
     }
@@ -1405,6 +1417,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 shown = new EndpointSettingsViewModel(settings, isOutput);
                 SelectedEndpointSettings = shown;
             }
+            SyncSelectedChannelBalances(id);
         }
         catch (Exception ex)
         {
@@ -1572,6 +1585,180 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private const int AudclntEUnsupportedFormat = unchecked((int)0x88890008);
 
+    // ---- Settings tab: per-channel volume balance ------------------------------------------------------------------
+
+    private void SyncSelectedChannelBalances(string deviceId)
+    {
+        if (SelectedEndpointSettings is not { } settings || settings.DeviceId != deviceId) return;
+        var layout = SelectedDeviceDetails?.Id == deviceId ? SelectedDeviceDetails.SharedModeFormat?.ChannelLayout : null;
+        settings.SetChannelVolumes(_volumeService.GetChannelVolumes(deviceId), layout);
+    }
+
+    private void OnChannelBalanceEdited(object? sender, ChannelBalanceViewModel channel)
+    {
+        if (sender is not EndpointSettingsViewModel settings) return;
+        string id = settings.DeviceId;
+        string name = DescribeDevice(id).Name ?? id;
+        try
+        {
+            _volumeService.SetChannelVolume(id, channel.Index, (float)(channel.VolumePercent / 100.0));
+            RefreshRowAndSettingsChannelBalance(id);
+            string detail = $"{channel.Name} balance set to {channel.VolumePercent:0} %";
+            SetStatus($"{detail} on \"{name}\".");
+            var entry = NewDeviceEvent(id, AudioEventKind.VolumeChanged, AudioEventSource.ThisApp, detail, DateTimeOffset.Now);
+            EventLog.AddOrMerge(entry, $"balance|{id}|{channel.Index}", TimeSpan.FromSeconds(1),
+                (existing, incoming) => existing with { Detail = incoming.Detail });
+            ScheduleSettingsReread(id);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't change {channel.Name} balance on \"{name}\": {ex.Message}");
+            LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't change {channel.Name} balance: {ex.Message}");
+        }
+    }
+
+    /// <summary>Equalizes every channel of the selected device to the loudest channel's level.</summary>
+    public void CenterSelectedChannelBalance()
+    {
+        if (SelectedEndpointSettings is not { } settings || !settings.CanCenterBalance) return;
+        string id = settings.DeviceId;
+        string name = DescribeDevice(id).Name ?? id;
+        try
+        {
+            _volumeService.BalanceChannels(id);
+            RefreshRowAndSettingsChannelBalance(id);
+            SetStatus($"Centered channel balance on \"{name}\".");
+            LogForDevice(id, AudioEventKind.VolumeChanged, AudioEventSource.ThisApp, "Centered channel balance");
+            ScheduleSettingsReread(id);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't center channel balance on \"{name}\": {ex.Message}");
+            LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't center channel balance: {ex.Message}");
+        }
+    }
+
+    private void RefreshRowAndSettingsChannelBalance(string deviceId)
+    {
+        var row = Devices.FirstOrDefault(d => d.Device.Id == deviceId);
+        var state = _volumeService.StartMonitoring(deviceId);
+        row?.ApplyVolumeState(state);
+        SyncSelectedChannelBalances(deviceId);
+    }
+
+    // ---- Settings tab: Windows audio services health & restart (AdminOnly) -----------------------------------------
+
+    /// <summary>Status of <c>Audiosrv</c> and <c>AudioEndpointBuilder</c>, read whenever the Settings tab opens.</summary>
+    public ObservableCollection<AudioServiceStatus> AudioServices { get; } = new();
+
+    private bool _isRestartingAudioServices;
+    public bool CanRestartAudioServices => !_isRestartingAudioServices;
+
+    public async Task RefreshAudioServicesAsync()
+    {
+        try
+        {
+            var statuses = await _audioServiceControl.QueryStatusAsync();
+            if (_disposed) return;
+            AudioServices.Clear();
+            foreach (var s in statuses) AudioServices.Add(s);
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed) SetStatus($"Couldn't query Windows audio services: {ex.Message}");
+        }
+    }
+
+    public async Task RestartAudioServicesAsync()
+    {
+        if (_isRestartingAudioServices) return;
+        _isRestartingAudioServices = true;
+        OnPropertyChanged(nameof(CanRestartAudioServices));
+        SetStatus("Restarting Windows Audio and Audio Endpoint Builder services…");
+        try
+        {
+            await _audioServiceControl.RestartServicesAsync();
+            if (_disposed) return;
+            SetStatus("Restarted Windows Audio services.");
+            LogForDevice(null, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
+                "Restarted Windows Audio (Audiosrv) and Audio Endpoint Builder services");
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                SetStatus($"Couldn't restart Windows audio services: {ex.Message}");
+                LogForDevice(null, AudioEventKind.Error, AudioEventSource.ThisApp,
+                    $"Failed to restart Windows audio services: {ex.Message}");
+            }
+        }
+        finally
+        {
+            _isRestartingAudioServices = false;
+            OnPropertyChanged(nameof(CanRestartAudioServices));
+        }
+        await RefreshAudioServicesAsync();
+        RequestRefresh();
+    }
+
+    // ---- Ghost endpoint removal (AdminOnly) ------------------------------------------------------------------------
+
+    private bool _isRemovingGhost;
+
+    public bool IsSelectedNotPresent => SelectedDevice?.Device.State == DeviceConnectionState.NotPresent;
+
+    public bool CanRemoveGhostEndpoint => !_isRemovingGhost && IsSelectedNotPresent;
+
+    /// <summary>Uninstalls the selected disconnected ("Not present") endpoint node from Windows.</summary>
+    public async Task RemoveSelectedGhostEndpointAsync()
+    {
+        var row = SelectedDevice;
+        if (row is null || !CanRemoveGhostEndpoint) return;
+        string id = row.Device.Id;
+        string name = row.Device.FriendlyName;
+        _isRemovingGhost = true;
+        OnPropertyChanged(nameof(CanRemoveGhostEndpoint));
+        SetStatus($"Removing disconnected endpoint \"{name}\"…");
+        try
+        {
+            await _ghostEndpointService.RemoveEndpointAsync(id);
+            if (_disposed) return;
+            SetStatus($"Removed disconnected endpoint \"{name}\".");
+            LogForDevice(id, AudioEventKind.DeviceRemoved, AudioEventSource.ThisApp,
+                "Removed disconnected ghost endpoint");
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                SetStatus($"Couldn't remove \"{name}\": {ex.Message}");
+                LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp,
+                    $"Couldn't remove ghost endpoint: {ex.Message}");
+            }
+        }
+        finally
+        {
+            _isRemovingGhost = false;
+            OnPropertyChanged(nameof(CanRemoveGhostEndpoint));
+        }
+        RequestRefresh();
+    }
+
+    // ---- Quick Windows settings shortcuts --------------------------------------------------------------------------
+
+    public void OpenWindowsSetting(WindowsSettingTarget target)
+    {
+        try
+        {
+            var row = SelectedDevice;
+            WindowsSettingsLauncher.Open(target, isInput: row?.IsOutput == false, endpointId: row?.Device.Id);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't open Windows setting: {ex.Message}");
+        }
+    }
+
     // ---- Settings tab: communications ducking (all devices) ------------------------------------------------------------
 
     private DuckingPreference _duckingPreference = DuckingPreference.ReduceBy80;
@@ -1662,6 +1849,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             _volumeService.SetVolume(row.Device.Id, (float)(row.VolumePercent / 100.0));
+            SyncSelectedChannelBalances(row.Device.Id);
             ScheduleSettingsReread(row.Device.Id);
             RecordVolume(row.Device.Id, ToPercent(row.VolumePercent / 100.0), row.IsMuted, AudioEventSource.ThisApp, DateTimeOffset.Now);
         }
@@ -1696,6 +1884,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _dispatcher.BeginInvoke(() =>
         {
             Devices.FirstOrDefault(d => d.Device.Id == e.DeviceId)?.ApplyVolumeState(e.State);
+            SyncSelectedChannelBalances(e.DeviceId);
             RecordVolume(e.DeviceId, ToPercent(e.State.Volume), e.State.Muted, AudioEventSource.Windows, timestamp);
             ScheduleSettingsReread(e.DeviceId);
         });
@@ -1709,10 +1898,36 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Last seen state of every other-app session (key "deviceId|sessionKey"), to log streaming start/stop.
     private Dictionary<string, AudioSessionInfo> _sessionStates = new();
+    // Last known per-app volume/mute per session ("deviceId|sessionKey"), so app volume drags log "from -> to".
+    private readonly Dictionary<string, (int Percent, bool Muted)> _lastSessionVolume = new();
     private bool _sessionsBaselined;
 
-    /// <summary>The selected device's sessions for the USED BY list: other apps streaming first, then idle ones,
-    /// system sounds, and this app last.</summary>
+    private bool _showAllDevicesSessions;
+
+    /// <summary>When on, the Processes tab shows sessions across every active device rather than only the selected one.</summary>
+    public bool ShowAllDevicesSessions
+    {
+        get => _showAllDevicesSessions;
+        set
+        {
+            if (!SetField(ref _showAllDevicesSessions, value)) return;
+            OnPropertyChanged(nameof(SessionsSecondaryHeader));
+            OnPropertyChanged(nameof(SessionsRouteHeader));
+            _sessionService.SetPeakDevice(PeakTargetDeviceId());
+            SyncSelectedSessions();
+        }
+    }
+
+    private string? PeakTargetDeviceId() =>
+        _showAllDevicesSessions
+            ? IAudioSessionService.AllDevicesPeakTarget
+            : SelectedDevice?.IsActive == true ? SelectedDevice.Device.Id : null;
+
+    /// <summary>Heading of the Processes tab's second column: the endpoint name in "All devices" mode, or Process · PID.</summary>
+    public string SessionsSecondaryHeader => _showAllDevicesSessions ? "ON DEVICE" : "PROCESS · PID";
+
+    /// <summary>The selected device's (or all active devices') sessions for the Processes list: other apps streaming
+    /// first, then idle ones, system sounds, and this app last.</summary>
     public ObservableCollection<SessionRowViewModel> SelectedDeviceSessions { get; } = new();
 
     private bool _showSessions;
@@ -1742,6 +1957,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         LogSessionChanges(snapshot);
         _latestSessions = new Dictionary<string, IReadOnlyList<AudioSessionInfo>>(snapshot.ByDevice);
+        foreach (var (deviceId, sessions) in snapshot.ByDevice)
+        {
+            foreach (var s in sessions)
+            {
+                string key = $"{deviceId}|{s.Key}";
+                if (!_lastSessionVolume.ContainsKey(key))
+                {
+                    _lastSessionVolume[key] = (ToPercent(s.Volume), s.Muted);
+                }
+            }
+        }
         foreach (var row in Devices)
         {
             row.ApplySessions(SessionsOf(row.Device.Id));
@@ -1751,31 +1977,50 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnSessionPeaks(object? sender, AudioSessionPeaks peaks) => _dispatcher.BeginInvoke(() =>
     {
-        if (SelectedDevice?.Device.Id != peaks.DeviceId) return;
+        if (!_showAllDevicesSessions && SelectedDevice?.Device.Id != peaks.DeviceId) return;
         foreach (var row in SelectedDeviceSessions)
         {
+            if (row.Info.DeviceId != peaks.DeviceId) continue;
             row.Peak = peaks.PeakByKey.TryGetValue(row.Key, out float peak) ? peak : 0f;
         }
     });
 
-    /// <summary>Brings the USED BY list in line with the latest snapshot for the selected device — updating rows in
-    /// place by session key, so live meters and the list position don't jump on every scan.</summary>
+    /// <summary>Brings the Processes list in line with the latest snapshot for the selected device (or every active
+    /// device when <see cref="ShowAllDevicesSessions"/> is on) — updating rows in place by composite session key so
+    /// live meters and scroll position don't jump on every scan.</summary>
     private void SyncSelectedSessions()
     {
         var device = SelectedDevice;
         bool active = device?.IsActive == true;
-        var ordered = (active ? SessionsOf(device!.Device.Id) : NoSessions)
-            .Where(s => s.State != AudioSessionActivity.Expired)
-            .OrderBy(s => s.IsThisApp)
-            .ThenBy(s => s.IsSystemSounds)
-            .ThenByDescending(s => s.State == AudioSessionActivity.Active)
-            .ThenBy(s => s.AppName, StringComparer.OrdinalIgnoreCase)
+        IEnumerable<(AudioSessionInfo Session, bool IsOutput, string DeviceName)> source;
+        if (_showAllDevicesSessions)
+        {
+            source = Devices
+                .Where(d => d.IsActive)
+                .SelectMany(d => SessionsOf(d.Device.Id).Select(s => (s, d.IsOutput, d.Device.FriendlyName)));
+        }
+        else if (active)
+        {
+            source = SessionsOf(device!.Device.Id).Select(s => (s, device.IsOutput, device.Device.FriendlyName));
+        }
+        else
+        {
+            source = Array.Empty<(AudioSessionInfo, bool, string)>();
+        }
+
+        var ordered = source
+            .Where(x => x.Session.State != AudioSessionActivity.Expired)
+            .OrderBy(x => x.Session.IsThisApp)
+            .ThenBy(x => x.Session.IsSystemSounds)
+            .ThenByDescending(x => x.Session.State == AudioSessionActivity.Active)
+            .ThenBy(x => x.Session.AppName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var keys = ordered.Select(s => s.Key).ToHashSet();
+        var keys = ordered.Select(x => $"{x.Session.DeviceId}|{x.Session.Key}").ToHashSet();
         for (int i = SelectedDeviceSessions.Count - 1; i >= 0; i--)
         {
-            if (!keys.Contains(SelectedDeviceSessions[i].Key))
+            if (!keys.Contains(SelectedDeviceSessions[i].RowKey))
             {
                 SelectedDeviceSessions[i].VolumeEditedByUser -= OnSessionVolumeEdited;
                 SelectedDeviceSessions[i].MuteEditedByUser -= OnSessionMuteEdited;
@@ -1784,14 +2029,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         for (int i = 0; i < ordered.Count; i++)
         {
+            var (session, isOutput, deviceName) = ordered[i];
+            string rowKey = $"{session.DeviceId}|{session.Key}";
             int existing = -1;
             for (int j = i; j < SelectedDeviceSessions.Count; j++)
             {
-                if (SelectedDeviceSessions[j].Key == ordered[i].Key) { existing = j; break; }
+                if (SelectedDeviceSessions[j].RowKey == rowKey) { existing = j; break; }
             }
             if (existing < 0)
             {
-                var row = new SessionRowViewModel(ordered[i], isOutput: device!.Device.Direction == AudioDirection.Output);
+                var row = new SessionRowViewModel(session, isOutput: isOutput,
+                    deviceName: deviceName, showDeviceName: _showAllDevicesSessions);
                 row.VolumeEditedByUser += OnSessionVolumeEdited;
                 row.MuteEditedByUser += OnSessionMuteEdited;
                 SelectedDeviceSessions.Insert(i, row);
@@ -1799,28 +2047,45 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             else
             {
                 if (existing != i) SelectedDeviceSessions.Move(existing, i);
-                SelectedDeviceSessions[i].Update(ordered[i]);
+                SelectedDeviceSessions[i].SetDeviceDisplay(deviceName, _showAllDevicesSessions);
+                SelectedDeviceSessions[i].Update(session);
             }
         }
 
-        ShowSessions = active;
-        var others = ordered.Where(s => !s.IsThisApp && !s.IsSystemSounds).ToList();
-        int streaming = others.Count(s => s.State == AudioSessionActivity.Active);
-        SessionsSummary = others.Count == 0
-            ? "No other app has this device open"
-            : $"{others.Count} app session{(others.Count == 1 ? "" : "s")}, {streaming} streaming";
+        ShowSessions = _showAllDevicesSessions || active;
+        var others = ordered.Where(x => !x.Session.IsThisApp && !x.Session.IsSystemSounds).ToList();
+        int streaming = others.Count(x => x.Session.State == AudioSessionActivity.Active);
+        if (_showAllDevicesSessions)
+        {
+            int deviceCount = others.Select(x => x.Session.DeviceId).Distinct().Count();
+            SessionsSummary = others.Count == 0
+                ? "No other app has any active device open"
+                : $"{others.Count} app session{(others.Count == 1 ? "" : "s")} across {deviceCount} device{(deviceCount == 1 ? "" : "s")}, {streaming} streaming";
+        }
+        else
+        {
+            SessionsSummary = others.Count == 0
+                ? "No other app has this device open"
+                : $"{others.Count} app session{(others.Count == 1 ? "" : "s")}, {streaming} streaming";
+        }
         RefreshAppRoutes();
     }
 
-    // ---- Per-app volume and mute (N6) --------------------------------------------------------------------------------
+    // ---- Per-app volume and mute -------------------------------------------------------------------------------------
 
-    // Slider drags send many values; the service merges them, and only a failure is reported.
+    // Slider drags send many values; the service merges them, and the event log merges the burst into one line.
     private async void OnSessionVolumeEdited(object? sender, EventArgs e)
     {
         if (sender is not SessionRowViewModel row || !row.CanAdjustVolume) return;
+        int percent = (int)Math.Round(row.VolumePercent);
         string? error = await _sessionService.SetSessionVolumeAsync(row.Info.DeviceId, row.Key,
-            (float)(row.VolumePercent / 100.0), mute: null);
-        if (error is not null) SetStatus($"Couldn't set the volume of {row.AppName}: {error}");
+            (float)(percent / 100.0), mute: null);
+        if (error is not null)
+        {
+            SetStatus($"Couldn't set the volume of {row.AppName}: {error}");
+            return;
+        }
+        RecordAppVolume(row, percent, DateTimeOffset.Now);
     }
 
     private async void OnSessionMuteEdited(object? sender, EventArgs e)
@@ -1829,9 +2094,48 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         bool mute = row.IsMuted;
         string? error = await _sessionService.SetSessionVolumeAsync(row.Info.DeviceId, row.Key, volume: null, mute);
         SetStatus(error is null
-            ? $"{(mute ? "Muted" : "Unmuted")} {row.AppName} on this device."
+            ? $"{(mute ? "Muted" : "Unmuted")} {row.AppName} on {(row.DeviceName ?? "this device")}."
             : $"Couldn't {(mute ? "mute" : "unmute")} {row.AppName}: {error}");
+        if (error is null)
+        {
+            string key = row.RowKey;
+            int lastPercent = _lastSessionVolume.TryGetValue(key, out var prev) ? prev.Percent : (int)Math.Round(row.VolumePercent);
+            _lastSessionVolume[key] = (lastPercent, mute);
+            LogForDevice(row.Info.DeviceId, AudioEventKind.MuteChanged, AudioEventSource.ThisApp,
+                $"{row.AppName} {(mute ? "muted" : "unmuted")}");
+        }
     }
+
+    private void RecordAppVolume(SessionRowViewModel row, int percent, DateTimeOffset timestamp)
+    {
+        string key = row.RowKey;
+        int from = _lastSessionVolume.TryGetValue(key, out var last) ? last.Percent : percent;
+        bool muted = last.Muted;
+        _lastSessionVolume[key] = (percent, muted);
+        if (from == percent) return;
+
+        var entry = NewDeviceEvent(row.Info.DeviceId, AudioEventKind.VolumeChanged, AudioEventSource.ThisApp,
+                AppVolumeDetail(row.AppName, from, percent, from, percent), timestamp)
+            with { FromValue = from.ToString(), Low = Math.Min(from, percent), High = Math.Max(from, percent) };
+        EventLog.AddOrMerge(entry, $"appvol|{key}", TimeSpan.FromSeconds(1),
+            (existing, incoming) =>
+            {
+                int start = int.Parse(existing.FromValue!);
+                int low = Math.Min(existing.Low ?? start, percent);
+                int high = Math.Max(existing.High ?? start, percent);
+                return incoming with
+                {
+                    Timestamp = existing.Timestamp,
+                    FromValue = existing.FromValue,
+                    Low = low,
+                    High = high,
+                    Detail = AppVolumeDetail(row.AppName, start, percent, low, high),
+                };
+            });
+    }
+
+    internal static string AppVolumeDetail(string appName, int from, int to, int low, int high) =>
+        $"{appName} {VolumeDetail(from, to, low, high).ToLowerInvariant()}";
 
     // ---- Per-app devices (N6) -----------------------------------------------------------------------------------------
 
@@ -1855,22 +2159,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private AudioDirection SelectedDirection => SelectedDevice?.Device.Direction ?? AudioDirection.Output;
 
-    private string SelectedDirectionWord => SelectedDirection == AudioDirection.Output ? "output" : "input";
-
     /// <summary>Heading of the Processes tab's device column: an app on an output can be sent to another output,
-    /// an app on a mic to another mic.</summary>
-    public string SessionsRouteHeader => SelectedDirection == AudioDirection.Output ? "OUTPUT" : "INPUT";
+    /// an app on a mic to another mic (or "ROUTED TO" in All-devices mode).</summary>
+    public string SessionsRouteHeader => _showAllDevicesSessions
+        ? "ROUTED TO"
+        : SelectedDirection == AudioDirection.Output ? "OUTPUT" : "INPUT";
 
     /// <summary>Reads each listed app's per-app device (one call to the audio service per app), only while the
     /// Processes tab is open.</summary>
     private void RefreshAppRoutes()
     {
-        if (OpenSidePanel != SidePanel.Processes || SelectedDevice is null) return;
-        var direction = SelectedDirection;
-        string word = SelectedDirectionWord;
+        if (OpenSidePanel != SidePanel.Processes || (!_showAllDevicesSessions && SelectedDevice is null)) return;
         foreach (var row in SelectedDeviceSessions)
         {
             var info = row.Info;
+            var direction = row.Direction;
+            string word = direction == AudioDirection.Output ? "output" : "input";
             if (info.IsSystemSounds || info.IsThisApp || info.ProcessExited)
             {
                 row.SetRoute(false, null, null, word);
@@ -1901,28 +2205,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>The entries of an app's device menu: the Windows default, then every active device of the same
     /// direction (regardless of the list's filters).</summary>
     public IReadOnlyList<RouteChoice> AppRouteChoices(SessionRowViewModel row) =>
-        AppRouting.BuildChoices(Devices.Select(d => d.Device), SelectedDirection, row.RouteEndpointId);
+        AppRouting.BuildChoices(Devices.Select(d => d.Device), row.Direction, row.RouteEndpointId);
 
     /// <summary>Sets the app's device (null: follow the Windows default again), like "App volume and device
     /// preferences" in the Sound settings. Windows moves the app's streams that use the default device.</summary>
     public void SetAppRoute(SessionRowViewModel row, string? endpointId)
     {
-        var device = SelectedDevice;
-        if (device is null || !row.CanRoute || PolicyConfig is not { } config) return;
+        if (!row.CanRoute || PolicyConfig is not { } config) return;
 
-        string word = SelectedDirectionWord;
+        var direction = row.Direction;
+        string word = direction == AudioDirection.Output ? "output" : "input";
         string target = endpointId is null ? $"the Windows default {word}" : $"\"{EndpointName(endpointId) ?? endpointId}\"";
         try
         {
-            config.SetAppEndpoint(row.Info.ProcessId, SelectedDirection, endpointId);
+            config.SetAppEndpoint(row.Info.ProcessId, direction, endpointId);
             SetStatus($"{row.AppName} now uses {target}.");
-            LogForDevice(endpointId ?? device.Device.Id, AudioEventKind.AppDeviceRequested, AudioEventSource.ThisApp,
+            LogForDevice(endpointId ?? row.Info.DeviceId, AudioEventKind.AppDeviceRequested, AudioEventSource.ThisApp,
                 $"{row.AppName} set to use {target}");
         }
         catch (Exception ex)
         {
             SetStatus($"Couldn't set the {word} of {row.AppName}: {ex.Message}");
-            LogForDevice(device.Device.Id, AudioEventKind.Error, AudioEventSource.ThisApp,
+            LogForDevice(row.Info.DeviceId, AudioEventKind.Error, AudioEventSource.ThisApp,
                 $"Failed to set the {word} of {row.AppName}: {ex.Message}");
         }
         RefreshAppRoutes();
@@ -2121,9 +2425,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void LogStarted()
     {
-        string DefaultName(AudioDirection direction, bool comms) =>
-            Devices.FirstOrDefault(d => d.Device.Direction == direction
-                                        && (comms ? d.Device.IsDefaultCommunicationsDevice : d.Device.IsDefaultDevice))
+        string StandardDefaultName(AudioDirection direction)
+        {
+            string? console = Devices.FirstOrDefault(d => d.Device.Direction == direction && d.Device.IsDefaultConsoleDevice)?.Device.FriendlyName;
+            string? multimedia = Devices.FirstOrDefault(d => d.Device.Direction == direction && d.Device.IsDefaultMultimediaDevice)?.Device.FriendlyName;
+            if (console == multimedia) return multimedia ?? "none";
+            return $"Console: {console ?? "none"}, Multimedia: {multimedia ?? "none"}";
+        }
+        string CommsName(AudioDirection direction) =>
+            Devices.FirstOrDefault(d => d.Device.Direction == direction && d.Device.IsDefaultCommunicationsDevice)
                 ?.Device.FriendlyName ?? "none";
 
         int active = Devices.Count(d => d.IsActive);
@@ -2133,10 +2443,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             Kind = AudioEventKind.Started,
             Source = AudioEventSource.ThisApp,
             Detail = $"Started{(IsElevated ? " as administrator" : "")}: {Devices.Count} endpoints, {active} active. "
-                     + $"Default output: {DefaultName(AudioDirection.Output, false)}; "
-                     + $"comms output: {DefaultName(AudioDirection.Output, true)}; "
-                     + $"default input: {DefaultName(AudioDirection.Input, false)}; "
-                     + $"comms input: {DefaultName(AudioDirection.Input, true)}.",
+                     + $"Default output: {StandardDefaultName(AudioDirection.Output)}; "
+                     + $"comms output: {CommsName(AudioDirection.Output)}; "
+                     + $"default input: {StandardDefaultName(AudioDirection.Input)}; "
+                     + $"comms input: {CommsName(AudioDirection.Input)}.",
         });
     }
 
@@ -2192,6 +2502,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         Direction = info.Direction,
         State = state,
         IsDefaultDevice = info.IsDefaultDevice,
+        IsDefaultConsoleDevice = info.IsDefaultConsoleDevice,
+        IsDefaultMultimediaDevice = info.IsDefaultMultimediaDevice,
         IsDefaultCommunicationsDevice = info.IsDefaultCommunicationsDevice,
         FormFactor = info.FormFactor,
         ContainerId = info.ContainerId,

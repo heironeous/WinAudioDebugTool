@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         double available = Toolbar.ActualWidth;
         if (available <= 0) return;
 
-        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, EnableLabel, BluetoothLabel, RefreshLabel];
+        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, WindowsShortcutsLabel, EnableLabel, BluetoothLabel, RefreshLabel];
         foreach (var label in labels) SetToolbarLabelShown(label, true);
         for (int hidden = 0; hidden < labels.Length && ToolbarContentWidth() > available; hidden++)
         {
@@ -357,6 +357,61 @@ public partial class MainWindow : Window
     }
 
     private void RestoreDefaultFormatButton_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreDefaultFormat();
+
+    private void CenterBalanceButton_Click(object sender, RoutedEventArgs e) => _viewModel.CenterSelectedChannelBalance();
+
+    private async void RefreshAudioServicesButton_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.RefreshAudioServicesAsync();
+
+    private async void RestartAudioServicesButton_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            "Restart Windows Audio (Audiosrv) and Audio Endpoint Builder?\n\nAll active audio playback and calls will briefly interrupt while Windows restarts its audio engine.",
+            "Restart Windows audio services",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+        await _viewModel.RestartAudioServicesAsync();
+    }
+
+    private async void RemoveGhostButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedDevice is not { } row) return;
+        var confirm = MessageBox.Show(
+            this,
+            $"Remove disconnected ghost endpoint \"{row.Device.FriendlyName}\" from Windows?\n\nWindows will recreate it automatically if you plug the device in again.",
+            "Remove ghost endpoint",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+        await _viewModel.RemoveSelectedGhostEndpointAsync();
+    }
+
+    private void WindowsShortcutsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+
+        void AddItem(string header, WindowsSettingTarget target, bool enabled = true)
+        {
+            var item = new MenuItem { Header = header, IsEnabled = enabled };
+            item.Click += (_, _) => _viewModel.OpenWindowsSetting(target);
+            menu.Items.Add(item);
+        }
+
+        string cplTab = _viewModel.SelectedDevice?.IsOutput == false ? "Recording" : "Playback";
+        AddItem($"Sound control panel ({cplTab}) — mmsys.cpl", WindowsSettingTarget.SoundControlPanel);
+        AddItem("Windows Sound settings", WindowsSettingTarget.SoundSettings);
+        AddItem("Microphone privacy settings", WindowsSettingTarget.MicrophonePrivacy);
+        AddItem("Bluetooth & devices", WindowsSettingTarget.BluetoothSettings);
+        menu.Items.Add(new Separator());
+        AddItem("Device Manager", WindowsSettingTarget.DeviceManager);
+        AddItem("Selected device properties (Device Manager)", WindowsSettingTarget.SelectedDeviceProperties,
+            enabled: _viewModel.SelectedDevice is not null);
+
+        menu.IsOpen = true;
+    }
 
     // Settings tab: the four choices of the Sound control panel's Communications tab.
     private void DuckingButton_Click(object sender, RoutedEventArgs e)

@@ -12,9 +12,19 @@
         <DataTemplate x:Key="RoleBadges">
             <StackPanel Orientation="Horizontal">
                 <Border Style="{StaticResource Badge}"
-                        ToolTip="Default device: what music, videos and most apps use"
-                        Visibility="{Binding Device.IsDefaultDevice, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                        ToolTip="Default device: what music, videos and most apps use (Console + Multimedia roles)"
+                        Visibility="{Binding Device.IsDefaultStandardPair, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                     <TextBlock Text="Default" Style="{StaticResource BadgeText}"/>
+                </Border>
+                <Border Style="{StaticResource Badge}"
+                        ToolTip="Default Console device only (system sounds &amp; games) — Windows has a different device set for Multimedia"
+                        Visibility="{Binding Device.IsDefaultConsoleOnly, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                    <TextBlock Text="Console" Style="{StaticResource BadgeText}" Foreground="{DynamicResource Caution}"/>
+                </Border>
+                <Border Style="{StaticResource Badge}"
+                        ToolTip="Default Multimedia device only (music &amp; videos) — Windows has a different device set for Console"
+                        Visibility="{Binding Device.IsDefaultMultimediaOnly, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                    <TextBlock Text="Multimedia" Style="{StaticResource BadgeText}" Foreground="{DynamicResource Caution}"/>
                 </Border>
                 <Border Style="{StaticResource Badge}"
                         ToolTip="Default communications device: what call apps (Teams, Webex…) use"
@@ -71,6 +81,19 @@
                     <TextBlock Text="{Binding EnableButtonGlyph}" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
                                VerticalAlignment="Center"/>
                     <TextBlock x:Name="EnableLabel" Text="{Binding EnableButtonText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </StackPanel>
+            </Button>
+            <!-- Quick Windows settings shortcuts (mmsys.cpl, Sound settings, Mic privacy, Bluetooth, Device Manager). -->
+            <Border Width="1" Background="{DynamicResource BorderSubtle}" Margin="0,4,8,4"/>
+            <Button x:Name="WindowsShortcutsButton" Click="WindowsShortcutsButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
+                    AutomationProperties.Name="Windows settings"
+                    ToolTip="Open Windows Sound control panel (mmsys.cpl), Sound settings, Microphone privacy, Bluetooth, or Device Manager">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WindowsShortcutsLabel" Text="Windows" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                 </StackPanel>
             </Button>
             <!-- Administrator rights: restart elevated, or (once elevated) a label instead. Features that need the
@@ -485,6 +508,26 @@
                                         </Style>
                                     </Border.Style>
                                     <TextBlock Text="Meter blocked" Style="{StaticResource ChipText}" Foreground="{DynamicResource Negative}"/>
+                                </Border>
+                                <Border>
+                                    <Border.ToolTip>
+                                        <TextBlock TextWrapping="Wrap">
+                                            <Run Text="Channel volumes are unbalanced:"/><LineBreak/>
+                                            <Run Text="{Binding SelectedDevice.ChannelImbalanceText, Mode=OneWay}"/><LineBreak/>
+                                            <Run Text="Open Settings → Channel balance to center them."/>
+                                        </TextBlock>
+                                    </Border.ToolTip>
+                                    <Border.Style>
+                                        <Style TargetType="Border" BasedOn="{StaticResource Chip}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedDevice.IsChannelImbalanced, FallbackValue=False}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="Unbalanced" Style="{StaticResource ChipText}" Foreground="{DynamicResource Caution}"/>
                                 </Border>
                                 <Button Click="CopyIdButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
                                         Padding="8,2,8,3" Margin="0,0,6,4" AutomationProperties.Name="Copy endpoint ID">
@@ -921,14 +964,20 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- PROCESSES: apps (processes) with an audio session on the selected device — read-only (N1). -->
+                        <!-- PROCESSES: apps (processes) with an audio session on the selected device, or all active devices. -->
                         <Border x:Name="ProcessesPanel" Background="{DynamicResource SurfacePanel}"
                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
                             <DockPanel Margin="10,8,10,8">
-                                <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" FontSize="{StaticResource FontCaption}"
-                                           Text="{Binding SessionsSummary}" Foreground="{DynamicResource TextSecondary}"/>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <CheckBox DockPanel.Dock="Right" Content="All devices" IsChecked="{Binding ShowAllDevicesSessions}"
+                                              Style="{StaticResource FlatCheckBox}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                              ToolTip="Show apps streaming or holding a mic across every active device, not just the selected one"/>
+                                    <TextBlock VerticalAlignment="Center" FontSize="{StaticResource FontCaption}"
+                                               Text="{Binding SessionsSummary}" Foreground="{DynamicResource TextSecondary}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                                 <TextBlock DockPanel.Dock="Top" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
-                                           Text="Select an active device to see which apps have it open.">
+                                           Text="Select an active device — or tick All devices — to see which apps have audio open.">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -951,7 +1000,7 @@
                                         <ColumnDefinition Width="140"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="APP" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"/>
-                                    <TextBlock Grid.Column="1" Text="PROCESS · PID" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding SessionsSecondaryHeader}" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"/>
                                     <TextBlock Grid.Column="2" Text="STATE" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"/>
                                     <TextBlock Grid.Column="3" Text="VOLUME" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"
                                                ToolTip="Each app's own volume and mute on this device, like the Windows volume mixer"/>
@@ -985,7 +1034,7 @@
                                                     </Grid.Style>
                                                     <TextBlock Grid.Column="0" Text="{Binding AppName}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextPrimary}"
                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding ProcessText}" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
+                                                    <TextBlock Grid.Column="1" Text="{Binding SecondaryColumnText}" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
                                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
                                                     <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center">
                                                         <TextBlock.Style>
@@ -1266,18 +1315,25 @@
                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="10,8,10,2">
-                                    <Button DockPanel.Dock="Right" Content="Copy" Click="CopyInventoryButton_Click" Padding="10,3"
-                                            ToolTip="Copy these details as text (for a bug report)">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding SelectedDeviceInventory}" Value="{x:Null}">
-                                                        <Setter Property="IsEnabled" Value="False"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="Remove ghost" Click="RemoveGhostButton_Click" Padding="10,3" Margin="0,0,6,0"
+                                                Style="{StaticResource FlatButton}" local:AdminOnly.IsRequired="True"
+                                                IsEnabled="{Binding CanRemoveGhostEndpoint}"
+                                                Visibility="{Binding IsSelectedNotPresent, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTip="Uninstall this disconnected ('Not present') ghost audio endpoint from Windows. Windows recreates it if the hardware is plugged in again."/>
+                                        <Button Content="Copy" Click="CopyInventoryButton_Click" Padding="10,3"
+                                                ToolTip="Copy these details as text (for a bug report)">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedDeviceInventory}" Value="{x:Null}">
+                                                            <Setter Property="IsEnabled" Value="False"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </StackPanel>
                                     <TextBlock VerticalAlignment="Center" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
                                                Text="{Binding SelectedDeviceInventory.EndpointName, FallbackValue='Select a device.', TargetNullValue='Select a device.'}"
                                                TextTrimming="CharacterEllipsis"/>
@@ -1393,6 +1449,52 @@
                                         </CheckBox>
                                         <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
 
+                                        <!-- Per-channel volume balance (IAudioEndpointVolume), with accidental L/R imbalance warning. -->
+                                        <StackPanel Visibility="{Binding HasChannelBalance, Converter={StaticResource BoolToVisibility}}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Center balance" Click="CenterBalanceButton_Click"
+                                                        Style="{StaticResource FlatButton}" Padding="8,2" Margin="8,10,0,0" VerticalAlignment="Center"
+                                                        IsEnabled="{Binding CanCenterBalance}" ToolTipService.ShowOnDisabled="True"
+                                                        ToolTip="Set every channel to the same level (matches the loudest channel)"/>
+                                                <TextBlock Text="Channel balance" Style="{StaticResource SettingsHeading}"/>
+                                            </DockPanel>
+                                            <ItemsControl ItemsSource="{Binding ChannelBalances}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,2,0,4">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="52"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="42"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                                       VerticalAlignment="Center"/>
+                                                            <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" Minimum="0" Maximum="100"
+                                                                    VerticalAlignment="Center" IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10"
+                                                                    Value="{Binding VolumePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                    IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    AutomationProperties.Name="{Binding Name, StringFormat='Channel balance: {0}'}"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding VolumePercent, StringFormat={}{0:0}%}"
+                                                                       FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding ChannelImbalanceText}" Foreground="{DynamicResource Caution}"
+                                                       FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" Margin="0,2,0,2">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ChannelImbalanceText}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+
                                         <!-- The driver's volume / boost nodes and AGC / mute / loudness switches (device topology). -->
                                         <TextBlock Text="Hardware controls" Style="{StaticResource SettingsHeading}"/>
                                         <ItemsControl x:Name="HardwareControlsList" ItemsSource="{Binding HardwareControls}" Focusable="False">
@@ -1455,6 +1557,45 @@
                                             <TextBlock Text="{Binding DuckingText}" FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
                                         </DockPanel>
                                     </Button>
+
+                                    <!-- Windows core audio services (Audiosrv + AudioEndpointBuilder) health and AdminOnly restart. -->
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Click="RefreshAudioServicesButton_Click" Style="{StaticResource FlatButton}"
+                                                Padding="8,2" Margin="8,10,0,0" VerticalAlignment="Center" Content="Check"
+                                                ToolTip="Refresh the status of Windows Audio (Audiosrv) and Audio Endpoint Builder"/>
+                                        <TextBlock Text="Windows audio services" Style="{StaticResource SettingsHeading}"/>
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding AudioServices}" Focusable="False" Margin="0,0,0,6">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,2" Background="Transparent" ToolTip="{Binding ToolTip}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="170"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="{StaticResource FontLabel}"
+                                                               Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="{StaticResource FontLabel}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Positive}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button x:Name="RestartAudioServicesButton" Content="Restart Windows audio services"
+                                            Click="RestartAudioServicesButton_Click" Style="{StaticResource FlatButton}"
+                                            Padding="10,4" HorizontalAlignment="Left" local:AdminOnly.IsRequired="True"
+                                            IsEnabled="{Binding CanRestartAudioServices}"
+                                            ToolTip="Restart Windows Audio (Audiosrv) and Audio Endpoint Builder. Temporarily interrupts all audio streams."/>
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>
