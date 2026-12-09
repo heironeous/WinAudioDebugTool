@@ -1449,6 +1449,30 @@
                                         </CheckBox>
                                         <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
 
+                                        <!-- Spatial sound mode (outputs only; WinRT SpatialAudioDeviceConfiguration). -->
+                                        <StackPanel Visibility="{Binding HasSpatialAudioSection, Converter={StaticResource BoolToVisibility}}">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Sound settings..." Click="OpenSpatialSoundSettingsButton_Click"
+                                                        Style="{StaticResource FlatButton}" Padding="8,2" Margin="8,10,0,0" VerticalAlignment="Center"
+                                                        ToolTip="Open Windows Sound settings to switch Spatial Sound (Windows restricts changing spatial audio to Windows Settings or the codec app)"/>
+                                                <TextBlock Text="Spatial sound" Style="{StaticResource SettingsHeading}"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding SpatialAudioStatusText}" FontSize="{StaticResource FontLabel}" Margin="0,2,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSpatialAudioActive}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding SpatialAudioNote}" Style="{StaticResource SettingsNote}"/>
+                                        </StackPanel>
+
                                         <!-- Per-channel volume balance (IAudioEndpointVolume), with accidental L/R imbalance warning. -->
                                         <StackPanel Visibility="{Binding HasChannelBalance, Converter={StaticResource BoolToVisibility}}">
                                             <DockPanel>

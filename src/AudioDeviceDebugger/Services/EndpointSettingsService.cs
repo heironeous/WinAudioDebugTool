@@ -17,7 +17,8 @@ public sealed record EndpointSettings(
     bool ExclusiveAllowed,
     bool ExclusivePriority,
     bool EnhancementsEnabled,
-    bool HasEffects);
+    bool HasEffects,
+    SpatialAudioState? SpatialAudio = null);
 
 public interface IEndpointSettingsService
 {
@@ -74,6 +75,7 @@ public sealed class EndpointSettingsService : IEndpointSettingsService
             if (!formats.Any(f => f.SameChoiceAs(format))) formats.Add(format);
         }
 
+        bool isOutput = deviceId.StartsWith("{0.0.0.", StringComparison.OrdinalIgnoreCase);
         return new EndpointSettings(
             deviceId,
             format,
@@ -82,7 +84,8 @@ public sealed class EndpointSettingsService : IEndpointSettingsService
             ExclusiveAllowed: AsFlag(PolicyConfigClient.GetPropertyValue(deviceId, false, ExclusiveAllowedKey)) ?? true,
             ExclusivePriority: AsFlag(PolicyConfigClient.GetPropertyValue(deviceId, false, ExclusivePriorityKey)) ?? true,
             EnhancementsEnabled: AsFlag(PolicyConfigClient.GetPropertyValue(deviceId, true, DisableSysFxKey)) != true,
-            HasEffects: HasEffects(deviceId));
+            HasEffects: HasEffects(deviceId),
+            SpatialAudio: isOutput ? SpatialAudioConfig.TryRead(deviceId) : null);
     });
 
     public Task SetFormatAsync(string deviceId, EndpointFormat format) =>

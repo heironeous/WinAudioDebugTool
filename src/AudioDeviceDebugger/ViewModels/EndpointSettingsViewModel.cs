@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using AudioDeviceDebugger.Interop;
 using AudioDeviceDebugger.Models;
 using AudioDeviceDebugger.Services;
 
@@ -126,6 +127,30 @@ public sealed class EndpointSettingsViewModel : INotifyPropertyChanged
     public string EnhancementsNote => HasEffects
         ? "The driver's effects (APOs; see the Driver tab). Off is the same as Windows' \"Audio enhancements: Off\"; apps' streams on this device restart."
         : "No effects are registered for this device, so there is nothing to switch off.";
+
+    // ---- Spatial sound (WinRT SpatialAudioDeviceConfiguration, outputs only) -------------------------------------
+
+    public bool HasSpatialAudioSection => IsOutput;
+
+    public SpatialAudioState? SpatialAudio => _settings.SpatialAudio;
+
+    public bool IsSpatialAudioActive => _settings.SpatialAudio?.IsActive == true;
+
+    public string SpatialAudioStatusText => _settings.SpatialAudio switch
+    {
+        null => "Unavailable",
+        { IsSupported: false } => "Not supported",
+        var s when s.ActiveDiffersFromDefault => $"{s.ActiveFormatName} (default: {s.DefaultFormatName})",
+        var s => s.ActiveFormatName,
+    };
+
+    public string SpatialAudioNote => _settings.SpatialAudio switch
+    {
+        null => "Could not query Windows Spatial Audio configuration for this endpoint.",
+        { IsSupported: false } => "This output does not support Windows Spatial Sound.",
+        { SupportedFormats.Count: 0 } => "No spatial sound encoders are available for this endpoint. Configure in Windows Sound settings.",
+        var s => $"Available: {string.Join(", ", s.SupportedFormats)}. Windows restricts changing spatial sound to Windows Sound settings or the codec's own app.",
+    };
 
     // ---- Per-channel volume balance -------------------------------------------------------------------------------
 
@@ -309,7 +334,9 @@ public sealed class EndpointSettingsViewModel : INotifyPropertyChanged
             EnhancementsEnabled = settings.EnhancementsEnabled;
             foreach (var name in new[] { nameof(CanChangeFormat), nameof(FormatNote), nameof(DriverDefaultFormat),
                          nameof(DriverDefaultText), nameof(CanRestoreDefault), nameof(CanChangeExclusivePriority),
-                         nameof(HasEffects), nameof(CanChangeEnhancements), nameof(EnhancementsNote) })
+                         nameof(HasEffects), nameof(CanChangeEnhancements), nameof(EnhancementsNote),
+                         nameof(SpatialAudio), nameof(IsSpatialAudioActive), nameof(SpatialAudioStatusText),
+                         nameof(SpatialAudioNote) })
             {
                 OnPropertyChanged(name);
             }

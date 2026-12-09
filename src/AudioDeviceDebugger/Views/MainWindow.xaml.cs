@@ -360,6 +360,9 @@ public partial class MainWindow : Window
 
     private void CenterBalanceButton_Click(object sender, RoutedEventArgs e) => _viewModel.CenterSelectedChannelBalance();
 
+    private void OpenSpatialSoundSettingsButton_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.OpenWindowsSetting(WindowsSettingTarget.SoundSettings);
+
     private async void RefreshAudioServicesButton_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.RefreshAudioServicesAsync();
 

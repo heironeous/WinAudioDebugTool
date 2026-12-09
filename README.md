@@ -87,7 +87,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
 - **Settings** — the settings Windows keeps several menus deep in the old Sound control panel, for an active device:
   its **shared-mode format** (the sample rate and bit depth Windows mixes at, from the formats its driver accepts, with
   **Restore default**), whether apps may take **exclusive control** of it (and get priority), **audio
-  enhancements** on or off (the driver's effects), and **channel balance** sliders with an **Unbalanced** warning and **Center balance** button when channels differ. Changes apply at once and are logged in the Events tab; apps'
+  enhancements** on or off (the driver's effects), **spatial sound** status (Off / Windows Sonic / Dolby Atmos / DTS:X and available encoders, with a shortcut to Windows Sound settings), and **channel balance** sliders with an **Unbalanced** warning and **Center balance** button when channels differ. Changes apply at once and are logged in the Events tab; apps'
   streams on the device restart when the format or the enhancements change. No admin rights needed. A driver can
   still refuse a format it accepts in exclusive mode (the app says so and keeps the old one). **Hardware controls**
   are the driver's own levels and switches, as on the old Levels tab: a dB slider for each volume node (mic boost
