@@ -390,6 +390,46 @@ public partial class MainWindow : Window
 
     private void ClearEventsButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.Clear();
 
+    private void ExitEventHistoryButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.ExitHistoryMode();
+
+    private void OpenLogFolderButton_Click(object sender, RoutedEventArgs e) => _viewModel.OpenEventLogFolder();
+
+    private void EventHistoryButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+
+        var liveItem = new MenuItem { Header = "Live (current session)", IsChecked = !_viewModel.EventLog.IsViewingHistory };
+        liveItem.Click += (_, _) => _viewModel.EventLog.ExitHistoryMode();
+        menu.Items.Add(liveItem);
+
+        var days = _viewModel.ListSavedLogDays();
+        if (days.Count == 0)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "(No saved daily logs yet)", IsEnabled = false });
+        }
+        else
+        {
+            menu.Items.Add(new Separator());
+            var allDays = new MenuItem { Header = $"All saved days ({days.Count})" };
+            allDays.Click += async (_, _) => await _viewModel.LoadAllSavedLogDaysAsync();
+            menu.Items.Add(allDays);
+            menu.Items.Add(new Separator());
+            foreach (var day in days)
+            {
+                var captured = day;
+                string label = captured == DateOnly.FromDateTime(DateTime.Today)
+                    ? $"{captured:yyyy-MM-dd} (Today)"
+                    : $"{captured:yyyy-MM-dd} ({captured:ddd})";
+                var item = new MenuItem { Header = label };
+                item.Click += async (_, _) => await _viewModel.LoadSavedLogDayAsync(captured);
+                menu.Items.Add(item);
+            }
+        }
+        menu.IsOpen = true;
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;

@@ -2848,6 +2848,55 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
+    // ---- Historical event log browser --------------------------------------------------------------------------------
+
+    public string EventLogDirectory => _logFile?.Directory ?? System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AudioDeviceDebugger");
+
+    public IReadOnlyList<DateOnly> ListSavedLogDays() => EventLogFile.ListLogDays(EventLogDirectory);
+
+    public async Task LoadSavedLogDayAsync(DateOnly day)
+    {
+        if (_logFile is not null)
+        {
+            _logFile.Append(EventLog.TakeUnsaved(null));
+            await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+        }
+        var entries = await Task.Run(() => EventLogFile.ReadDay(EventLogDirectory, day));
+        EventLog.ShowHistory(entries, $"{day:yyyy-MM-dd} ({entries.Count} events)");
+        SetStatus($"Loaded {entries.Count} saved events from {day:yyyy-MM-dd}.");
+    }
+
+    public async Task LoadAllSavedLogDaysAsync()
+    {
+        if (_logFile is not null)
+        {
+            _logFile.Append(EventLog.TakeUnsaved(null));
+            await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+        }
+        var days = ListSavedLogDays();
+        var entries = await Task.Run(() => EventLogFile.ReadDays(EventLogDirectory, days));
+        EventLog.ShowHistory(entries, $"All {days.Count} saved days ({entries.Count} events)");
+        SetStatus($"Loaded {entries.Count} saved events across {days.Count} day(s).");
+    }
+
+    public void OpenEventLogFolder()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(EventLogDirectory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = EventLogDirectory,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't open log folder: {ex.Message}");
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

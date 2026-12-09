@@ -99,6 +99,46 @@ public static class EventLogExporter
         count = e.Count,
     }, JsonOptions);
 
+    /// <summary>Parses a JSON Lines entry written by <see cref="ToJsonLine"/>, or returns null if malformed.</summary>
+    public static AudioEvent? TryParseJsonLine(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return null;
+        try
+        {
+            var dto = JsonSerializer.Deserialize<EventJsonDto>(line, JsonOptions);
+            if (dto is null || dto.time == default || dto.detail is null) return null;
+            return new AudioEvent
+            {
+                Timestamp = dto.time,
+                LastTimestamp = dto.lastTime ?? dto.time,
+                Kind = dto.kind,
+                Source = dto.source,
+                DeviceName = dto.device,
+                Direction = dto.direction,
+                DeviceId = dto.deviceId,
+                Detail = dto.detail,
+                Count = dto.count > 0 ? dto.count : 1,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed class EventJsonDto
+    {
+        public DateTimeOffset time { get; set; }
+        public DateTimeOffset? lastTime { get; set; }
+        public AudioEventKind kind { get; set; }
+        public AudioEventSource source { get; set; }
+        public string? device { get; set; }
+        public AudioDirection? direction { get; set; }
+        public string? deviceId { get; set; }
+        public string? detail { get; set; }
+        public int count { get; set; }
+    }
+
     private static string Csv(string? value)
     {
         if (string.IsNullOrEmpty(value)) return "";

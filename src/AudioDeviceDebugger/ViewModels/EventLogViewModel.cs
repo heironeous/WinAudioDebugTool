@@ -30,11 +30,20 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
     // written once, in its final form. Clear() empties the panel only; the file is the full record.
     private readonly List<AudioEvent> _unsaved = new();
 
+    // Live events backed up while browsing saved daily log files so background recording continues uninterrupted.
+    private List<AudioEvent>? _liveBackup;
+    private string? _historyLabel;
+
     public EventLogViewModel()
     {
         View = CollectionViewSource.GetDefaultView(Events);
         View.Filter = item => item is AudioEvent e && IsShown(e);
     }
+
+    /// <summary>True while displaying a saved historical log file instead of the live session timeline.</summary>
+    public bool IsViewingHistory => _liveBackup is not null;
+
+    public string? HistoryBannerText => _historyLabel is null ? null : $"Viewing saved log: {_historyLabel}";
 
     /// <summary>All recorded events, newest first.</summary>
     public ObservableCollection<AudioEvent> Events { get; } = new();
@@ -126,8 +135,14 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         {
             entry = entry with { LastTimestamp = entry.Timestamp };
         }
-        Events.Insert(0, entry);
         _unsaved.Add(entry);
+        if (_liveBackup is not null)
+        {
+            _liveBackup.Insert(0, entry);
+            while (_liveBackup.Count > Capacity) _liveBackup.RemoveAt(_liveBackup.Count - 1);
+            return;
+        }
+        Events.Insert(0, entry);
         while (Events.Count > Capacity)
         {
             Events.RemoveAt(Events.Count - 1);
@@ -152,7 +167,8 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
                     LastTimestamp = entry.Timestamp,
                     Count = existing.Count + entry.Count,
                 };
-                Events[index] = merged;
+                if (_liveBackup is not null) _liveBackup[index] = merged;
+                else Events[index] = merged;
                 _mergeTargets[key] = merged;
                 // AudioEvent is a record (value equality), so find the entry by reference.
                 int unsavedIndex = _unsaved.FindIndex(e => ReferenceEquals(e, existing));
@@ -174,6 +190,38 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Switches the Events panel to display persisted historical entries without losing live events.</summary>
+    public void ShowHistory(IReadOnlyList<AudioEvent> historicalNewestFirst, string label)
+    {
+        _liveBackup ??= Events.ToList();
+        _historyLabel = label;
+        Events.Clear();
+        foreach (var e in historicalNewestFirst)
+        {
+            Events.Add(e);
+        }
+        OnPropertyChanged(nameof(IsViewingHistory));
+        OnPropertyChanged(nameof(HistoryBannerText));
+        ApplyFilter();
+    }
+
+    /// <summary>Returns the Events panel from a saved historical log back to the live session timeline.</summary>
+    public void ExitHistoryMode()
+    {
+        if (_liveBackup is null) return;
+        var live = _liveBackup;
+        _liveBackup = null;
+        _historyLabel = null;
+        Events.Clear();
+        foreach (var e in live)
+        {
+            Events.Add(e);
+        }
+        OnPropertyChanged(nameof(IsViewingHistory));
+        OnPropertyChanged(nameof(HistoryBannerText));
+        ApplyFilter();
+    }
+
     private void PruneMergeTargets(DateTimeOffset cutoff)
     {
         List<string>? stale = null;
@@ -190,6 +238,11 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
 
     public void Clear()
     {
+        if (_liveBackup is not null)
+        {
+            ExitHistoryMode();
+            return;
+        }
         Events.Clear();
         _mergeTargets.Clear();
         OnPropertyChanged(nameof(CountText));
@@ -197,6 +250,15 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
 
     private int IndexOfRecent(AudioEvent target)
     {
+        if (_liveBackup is not null)
+        {
+            int backupDepth = Math.Min(_liveBackup.Count, MergeSearchDepth);
+            for (int i = 0; i < backupDepth; i++)
+            {
+                if (ReferenceEquals(_liveBackup[i], target)) return i;
+            }
+            return -1;
+        }
         int depth = Math.Min(Events.Count, MergeSearchDepth);
         for (int i = 0; i < depth; i++)
         {

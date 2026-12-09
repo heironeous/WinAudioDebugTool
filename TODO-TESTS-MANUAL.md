@@ -31,3 +31,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Enable **Close button minimizes to system tray**, click the window's `X` button, verify the app stays in the tray, then right-click the tray icon and verify switching **Default Output / Comms Output / Default Microphone / Comms Microphone** and **Mute Default Output / Microphone** works; click **Exit** to verify the app shuts down cleanly.
   - Enable **Start with Windows (minimized to tray)**, verify the HKCU Run entry is created with `--minimized`, sign out/in (or launch with `--minimized`), and verify it starts hidden in the tray; disable it afterwards if unwanted.
   - Enable **Notify on audio anomalies**, trigger an external default-device change (via Windows Sound settings or waking an HDMI monitor) or unplug a mic while an app is recording from it, and verify a Windows notification pops up.
+- [ ] **In-app historical event log browser (Events tab):**
+  - Open **Events**, click **Log folder** and verify `%LOCALAPPDATA%\AudioDeviceDebugger` opens in Explorer.
+  - Click **History…**, select today's or a previous day's log (or **All saved days**), verify the blue banner appears, category filters work on historical rows, and clicking **Back to live** restores the live session including any events that occurred while browsing history.

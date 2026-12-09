@@ -39,6 +39,71 @@ public sealed class EventLogFile
     public static string FileName(DateTimeOffset timestamp) =>
         FilePrefix + timestamp.LocalDateTime.ToString(DateFormat, CultureInfo.InvariantCulture) + FileExtension;
 
+    public static string FileName(DateOnly day) =>
+        FilePrefix + day.ToString(DateFormat, CultureInfo.InvariantCulture) + FileExtension;
+
+    /// <summary>Lists saved log dates available in <paramref name="directory"/>, newest first.</summary>
+    public static IReadOnlyList<DateOnly> ListLogDays(string directory)
+    {
+        if (!System.IO.Directory.Exists(directory)) return [];
+        var days = new List<DateOnly>();
+        foreach (var path in System.IO.Directory.EnumerateFiles(directory, FilePrefix + "*" + FileExtension))
+        {
+            string stem = Path.GetFileNameWithoutExtension(path);
+            if (stem.Length <= FilePrefix.Length) continue;
+            string date = stem[FilePrefix.Length..];
+            if (DateOnly.TryParseExact(date, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            {
+                days.Add(day);
+            }
+        }
+        days.Sort((a, b) => b.CompareTo(a));
+        return days;
+    }
+
+    /// <summary>Reads all valid events from one daily log file (oldest first in file, returned newest first).</summary>
+    public static IReadOnlyList<AudioEvent> ReadDay(string directory, DateOnly day)
+    {
+        string path = Path.Combine(directory, FileName(day));
+        if (!File.Exists(path)) return [];
+        var events = new List<AudioEvent>();
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            while (reader.ReadLine() is { } line)
+            {
+                if (EventLogExporter.TryParseJsonLine(line) is { } parsed)
+                {
+                    events.Add(parsed);
+                }
+            }
+        }
+        catch
+        {
+            // Unreadable file: return whatever was read so far.
+        }
+        events.Reverse();
+        return events;
+    }
+
+    /// <summary>Reads events across multiple days, ordered newest first.</summary>
+    public static IReadOnlyList<AudioEvent> ReadDays(string directory, IEnumerable<DateOnly> days)
+    {
+        var all = new List<AudioEvent>();
+        foreach (var day in days.OrderByDescending(d => d))
+        {
+            all.AddRange(ReadDay(directory, day));
+        }
+        return all;
+    }
+
+    public IReadOnlyList<DateOnly> ListLogDays() => ListLogDays(Directory);
+
+    public IReadOnlyList<AudioEvent> ReadDay(DateOnly day) => ReadDay(Directory, day);
+
+    public IReadOnlyList<AudioEvent> ReadDays(IEnumerable<DateOnly> days) => ReadDays(Directory, days);
+
     /// <summary>Appends entries (oldest first) to the file of each entry's day.</summary>
     public void Append(IReadOnlyList<AudioEvent> events)
     {
