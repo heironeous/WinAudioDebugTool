@@ -13,3 +13,17 @@ public sealed class DeviceLevelChangedEventArgs : EventArgs
     public string DeviceId { get; }
     public LevelSample Sample { get; }
 }
+
+/// <summary>Reported when the selected microphone's silent meter capture stream fails to open (or recovers / closes).
+/// <see cref="Error"/> is null once the stream is healthy or no longer open.</summary>
+public sealed class CaptureStreamStatusEventArgs : EventArgs
+{
+    public CaptureStreamStatusEventArgs(string deviceId, string? error)
+    {
+        DeviceId = deviceId;
+        Error = error;
+    }
+
+    public string DeviceId { get; }
+    public string? Error { get; }
+}

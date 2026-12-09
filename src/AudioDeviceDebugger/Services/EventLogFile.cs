@@ -48,9 +48,35 @@ public sealed class EventLogFile
             System.IO.Directory.CreateDirectory(Directory);
             foreach (var day in events.GroupBy(e => FileName(e.Timestamp)))
             {
-                File.AppendAllLines(Path.Combine(Directory, day.Key), day.Select(EventLogExporter.ToJsonLine));
+                AppendLinesShared(Path.Combine(Directory, day.Key), day.Select(EventLogExporter.ToJsonLine));
             }
         });
+    }
+
+    /// <summary>Appends lines with exclusive write access (<c>FileShare.Read</c>) and brief retries so a concurrent
+    /// second instance (<c>--new-instance</c>) or an antivirus scanner never overlaps or loses writes.</summary>
+    private static void AppendLinesShared(string path, IEnumerable<string> lines)
+    {
+        const int maxAttempts = 12;
+        var batch = lines as IReadOnlyList<string> ?? lines.ToList();
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Append, FileAccess.Write,
+                    FileShare.Read | FileShare.Delete);
+                using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                foreach (string line in batch)
+                {
+                    writer.WriteLine(line);
+                }
+                return;
+            }
+            catch (IOException) when (attempt < maxAttempts)
+            {
+                Thread.Sleep(15 * attempt);
+            }
+        }
     }
 
     /// <summary>Waits (up to <paramref name="timeout"/>) for queued writes to finish; called when the app closes.</summary>

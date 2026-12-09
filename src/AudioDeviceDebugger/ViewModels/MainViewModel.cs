@@ -41,6 +41,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly EventLogFile? _logFile;
     private readonly DispatcherTimer _logFlush;
     private readonly DispatcherTimer _settingsReread;
+    private readonly CancellationTokenSource _shutdown = new();
+    private bool _disposed;
 
     // Merge windows are at most 1 s; an entry whose last merge is older than this can't change any more.
     private static readonly TimeSpan LogSettleTime = TimeSpan.FromSeconds(3);
@@ -110,6 +112,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _enumerationService.DevicesChanged += OnDevicesChanged;
         _enumerationService.EndpointNotified += OnEndpointNotified;
         _levelMeterService.LevelChanged += OnLevelChanged;
+        _levelMeterService.CaptureStreamStatusChanged += OnCaptureStreamStatusChanged;
         _volumeService.VolumeChanged += OnExternalVolumeChanged;
         _sessionService.SessionsUpdated += OnSessionsUpdated;
         _sessionService.PeaksUpdated += OnSessionPeaks;
@@ -345,7 +348,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnEnableButtonChanged();
             OnPrimingOptionChanged();
             OnPropertyChanged(nameof(CanOpenRecordingsPanel));
-            if (!CanOpenRecordingsPanel && _openSidePanel == SidePanel.Recordings)
+            OnPropertyChanged(nameof(SelectedMicCaptureError));
+            if (!CanOpenRecordingsPanel && OpenSidePanel == SidePanel.Recordings)
             {
                 OpenSidePanel = SidePanel.None;
             }
@@ -390,18 +394,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _selectedDeviceDetails, value);
     }
 
-    private SidePanel _openSidePanel;
+    // Stored as volatile int so OnEndpointNotified (Core Audio notification thread) can read it safely.
+    private volatile int _openSidePanel;
 
     /// <summary>Which panel the right-hand column shows (the tabs pick it); None collapses
     /// the column. The property store is only read while the PROPERTIES panel is open: opening it fetches the
     /// selected device's properties, closing it drops them. Events are recorded whatever is shown.</summary>
     public SidePanel OpenSidePanel
     {
-        get => _openSidePanel;
+        get => (SidePanel)_openSidePanel;
         set
         {
-            var previous = _openSidePanel;
-            if (!SetField(ref _openSidePanel, value)) return;
+            var previous = (SidePanel)_openSidePanel;
+            if (previous == value) return;
+            _openSidePanel = (int)value;
+            OnPropertyChanged(nameof(OpenSidePanel));
             OnPropertyChanged(nameof(IsPropertiesPanelOpen));
             OnPropertyChanged(nameof(IsEventsPanelOpen));
             OnPropertyChanged(nameof(IsProcessesPanelOpen));
@@ -441,12 +448,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // One bool per tab, for the tabs' toggle buttons: checking one opens its panel (closing any other).
-    public bool IsPropertiesPanelOpen { get => _openSidePanel == SidePanel.Properties; set => SetSidePanel(SidePanel.Properties, value); }
-    public bool IsEventsPanelOpen { get => _openSidePanel == SidePanel.Events; set => SetSidePanel(SidePanel.Events, value); }
-    public bool IsProcessesPanelOpen { get => _openSidePanel == SidePanel.Processes; set => SetSidePanel(SidePanel.Processes, value); }
-    public bool IsRecordingsPanelOpen { get => _openSidePanel == SidePanel.Recordings; set => SetSidePanel(SidePanel.Recordings, value); }
-    public bool IsDriverPanelOpen { get => _openSidePanel == SidePanel.Driver; set => SetSidePanel(SidePanel.Driver, value); }
-    public bool IsSettingsPanelOpen { get => _openSidePanel == SidePanel.Settings; set => SetSidePanel(SidePanel.Settings, value); }
+    public bool IsPropertiesPanelOpen { get => OpenSidePanel == SidePanel.Properties; set => SetSidePanel(SidePanel.Properties, value); }
+    public bool IsEventsPanelOpen { get => OpenSidePanel == SidePanel.Events; set => SetSidePanel(SidePanel.Events, value); }
+    public bool IsProcessesPanelOpen { get => OpenSidePanel == SidePanel.Processes; set => SetSidePanel(SidePanel.Processes, value); }
+    public bool IsRecordingsPanelOpen { get => OpenSidePanel == SidePanel.Recordings; set => SetSidePanel(SidePanel.Recordings, value); }
+    public bool IsDriverPanelOpen { get => OpenSidePanel == SidePanel.Driver; set => SetSidePanel(SidePanel.Driver, value); }
+    public bool IsSettingsPanelOpen { get => OpenSidePanel == SidePanel.Settings; set => SetSidePanel(SidePanel.Settings, value); }
 
     /// <summary>Raw recording only applies to microphones: its tab is greyed out while an output is selected (and
     /// selecting an output closes the panel).</summary>
@@ -458,7 +465,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             OpenSidePanel = panel;
         }
-        else if (_openSidePanel == panel)
+        else if (OpenSidePanel == panel)
         {
             OpenSidePanel = SidePanel.None;
         }
@@ -494,9 +501,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Last mic recording per input device and processing mode (Standard from the row's Test button; Raw, Call and
     // Standard from Record A/B), why a mode couldn't be recorded, and which recording the channel strip plays.
+    // Bounded to at most MaxCachedTakeDevices devices so uncompressed float audio buffers don't accumulate forever.
+    internal const int MaxCachedTakeDevices = 4;
     private readonly Dictionary<string, Dictionary<CaptureMode, RecordedTake>> _takes = new();
     private readonly Dictionary<string, Dictionary<CaptureMode, string>> _takeErrors = new();
     private readonly Dictionary<string, CaptureMode> _stripMode = new();
+    private readonly List<string> _takeOrder = new(); // oldest first, for LRU eviction
 
     private RecordedTake? StripTake(string id) =>
         _takes.TryGetValue(id, out var byMode) && _stripMode.TryGetValue(id, out var mode) && byMode.TryGetValue(mode, out var take)
@@ -521,6 +531,46 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             _stripMode[id] = takes.Any(t => t.Mode == stripPreference) ? stripPreference : takes[0].Mode;
         }
+        _takeOrder.Remove(id);
+        _takeOrder.Add(id);
+        EvictOldTakes(keepId: id);
+    }
+
+    private void EvictOldTakes(string keepId)
+    {
+        string? selectedId = SelectedDevice?.Device.Id;
+        while (_takeOrder.Count > MaxCachedTakeDevices)
+        {
+            string? victim = _takeOrder.FirstOrDefault(id => id != keepId && id != selectedId && !_activeTests.ContainsKey(id));
+            if (victim is null) break;
+            _takeOrder.Remove(victim);
+            _takes.Remove(victim);
+            _takeErrors.Remove(victim);
+            _stripMode.Remove(victim);
+        }
+    }
+
+    private bool _canClearSelectedTakes;
+    /// <summary>True when the selected mic has stored takes (or errors) that can be cleared from memory.</summary>
+    public bool CanClearSelectedTakes
+    {
+        get => _canClearSelectedTakes;
+        private set => SetField(ref _canClearSelectedTakes, value);
+    }
+
+    /// <summary>Drops the in-memory recordings kept for the currently selected microphone.</summary>
+    public void ClearSelectedTakes()
+    {
+        var row = SelectedDevice;
+        if (row is null) return;
+        string id = row.Device.Id;
+        if (_activeTests.ContainsKey(id)) return;
+        if (!_takes.Remove(id) && !_takeErrors.Remove(id)) return;
+        _takeErrors.Remove(id);
+        _stripMode.Remove(id);
+        _takeOrder.Remove(id);
+        RefreshChannelControls();
+        SetStatus($"Cleared the stored recordings for \"{row.Device.FriendlyName}\".");
     }
 
     // ---- RECORDINGS (inputs): last take per processing mode, for A/B listening ----
@@ -578,6 +628,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             line.Update(take, errors?.GetValueOrDefault(line.Mode), strip?.Mode == line.Mode, playing, canPlay, tip);
         }
 
+        CanClearSelectedTakes = running is null && ((byMode?.Count ?? 0) > 0 || (errors?.Count ?? 0) > 0);
         RecordingsSummary = SelectedDeviceDetails?.Id != id ? ""
             : SelectedDeviceDetails.RawProcessingSupported switch
             {
@@ -665,6 +716,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _isRebuildingRows = true;
+        foreach (var old in Devices)
+        {
+            old.VolumeEditedByUser -= OnRowVolumeEdited;
+            old.MuteEditedByUser -= OnRowMuteEdited;
+        }
         Devices.Clear();
         var deviceGroups = DeviceGrouping.ByDevice(latest);
         foreach (var info in latest
@@ -767,7 +823,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SetStatus("Restarting as administrator — confirm in the Windows prompt…");
         try
         {
-            var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
+            var args = SingleInstance.WithoutInternalArgs(Environment.GetCommandLineArgs().Skip(1))
+                .Append($"{SingleInstance.ReplacingPidPrefix}{Environment.ProcessId}")
+                .ToArray();
             // Off the UI thread: ShellExecute blocks while the UAC prompt is up.
             var result = await Task.Run(() => AppElevation.RestartElevated(args));
             if (result.HasStarted) return true;
@@ -994,7 +1052,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         try
         {
-            await Task.Delay(PrimeSettleDelay);
+            await Task.Delay(PrimeSettleDelay, _shutdown.Token);
+            if (_disposed) return;
             if (!_knownDevices.TryGetValue(id, out var info) || info.State != DeviceConnectionState.Active)
             {
                 LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp, "Didn't prime the mic: it disconnected again");
@@ -1011,6 +1070,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 $"Priming the mic after it connected: opening it for {PrimeDuration.TotalSeconds:0.#} s");
             SetStatus($"Priming \"{info.FriendlyName}\": opening the mic for {PrimeDuration.TotalSeconds:0.#} s and closing it again…");
             var outcome = await _testService.PrimeMicAsync(id, PrimeDuration);
+            if (_disposed) return;
 
             // Other apps that opened the mic meanwhile keep their (first) stream: priming can't restart it.
             var holders = SessionsOf(id)
@@ -1027,12 +1087,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             SetStatus($"\"{info.FriendlyName}\": {message}");
 
             // Let the endpoint's stream shut down before this app's meter opens the mic again.
-            await Task.Delay(PrimeReleaseDelay);
+            await Task.Delay(PrimeReleaseDelay, _shutdown.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // App is closing.
         }
         finally
         {
             _primingMics.Remove(id);
-            UpdateCaptureStream();
+            if (!_disposed) UpdateCaptureStream();
         }
     }
 
@@ -1208,14 +1272,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null) return;
 
         string id = row.Device.Id;
+        var token = _shutdown.Token;
         Task.Run(() =>
         {
+            if (token.IsCancellationRequested) return;
             try
             {
                 var details = _detailsService.GetDetails(id);
+                if (token.IsCancellationRequested) return;
                 _dispatcher.BeginInvoke(() =>
                 {
-                    if (SelectedDevice?.Device.Id == id)
+                    if (!_disposed && SelectedDevice?.Device.Id == id)
                     {
                         SelectedDeviceDetails = details;
                         ApplyChannelLayout(details.SharedModeFormat?.ChannelLayout ?? Array.Empty<SpeakerChannel>());
@@ -1224,8 +1291,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             catch (Exception ex)
             {
+                if (token.IsCancellationRequested) return;
                 _dispatcher.BeginInvoke(() =>
                 {
+                    if (_disposed) return;
                     SetStatus($"Couldn't load device details: {ex.Message}");
                     LogForDevice(id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Couldn't load device details: {ex.Message}");
                 });
@@ -1246,12 +1315,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         string id = row.Device.Id;
         string name = row.Device.FriendlyName;
+        var token = _shutdown.Token;
         Task.Run(() =>
         {
+            if (token.IsCancellationRequested) return;
             var inventory = _inventoryService.GetInventory(id, name);
+            if (token.IsCancellationRequested) return;
             _dispatcher.BeginInvoke(() =>
             {
-                if (IsDriverPanelOpen && SelectedDevice?.Device.Id == id)
+                if (!_disposed && IsDriverPanelOpen && SelectedDevice?.Device.Id == id)
                 {
                     SelectedDeviceInventory = inventory;
                 }
@@ -1360,7 +1432,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// moves a hardware volume node).</summary>
     private void ScheduleSettingsReread(string deviceId)
     {
-        if (_openSidePanel != SidePanel.Settings || SelectedDevice?.Device.Id != deviceId) return;
+        if (OpenSidePanel != SidePanel.Settings || SelectedDevice?.Device.Id != deviceId) return;
         _settingsReread.Stop();
         _settingsReread.Start();
     }
@@ -1557,14 +1629,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null || !IsPropertiesPanelOpen) return;
 
         string id = row.Device.Id;
+        var token = _shutdown.Token;
         Task.Run(() =>
         {
+            if (token.IsCancellationRequested) return;
             try
             {
                 var properties = _detailsService.GetProperties(id);
+                if (token.IsCancellationRequested) return;
                 _dispatcher.BeginInvoke(() =>
                 {
-                    if (IsPropertiesPanelOpen && SelectedDevice?.Device.Id == id)
+                    if (!_disposed && IsPropertiesPanelOpen && SelectedDevice?.Device.Id == id)
                     {
                         SelectedDeviceProperties = properties;
                     }
@@ -1572,7 +1647,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
             catch (Exception ex)
             {
-                _dispatcher.BeginInvoke(() => SetStatus($"Couldn't load device properties: {ex.Message}"));
+                if (token.IsCancellationRequested) return;
+                _dispatcher.BeginInvoke(() =>
+                {
+                    if (!_disposed) SetStatus($"Couldn't load device properties: {ex.Message}");
+                });
             }
         });
     }
@@ -1696,7 +1775,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var keys = ordered.Select(s => s.Key).ToHashSet();
         for (int i = SelectedDeviceSessions.Count - 1; i >= 0; i--)
         {
-            if (!keys.Contains(SelectedDeviceSessions[i].Key)) SelectedDeviceSessions.RemoveAt(i);
+            if (!keys.Contains(SelectedDeviceSessions[i].Key))
+            {
+                SelectedDeviceSessions[i].VolumeEditedByUser -= OnSessionVolumeEdited;
+                SelectedDeviceSessions[i].MuteEditedByUser -= OnSessionMuteEdited;
+                SelectedDeviceSessions.RemoveAt(i);
+            }
         }
         for (int i = 0; i < ordered.Count; i++)
         {
@@ -1781,7 +1865,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// Processes tab is open.</summary>
     private void RefreshAppRoutes()
     {
-        if (_openSidePanel != SidePanel.Processes || SelectedDevice is null) return;
+        if (OpenSidePanel != SidePanel.Processes || SelectedDevice is null) return;
         var direction = SelectedDirection;
         string word = SelectedDirectionWord;
         foreach (var row in SelectedDeviceSessions)
@@ -1947,11 +2031,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         // A setting of the device the Settings tab shows may have changed elsewhere (e.g. the Windows Sound control
         // panel): re-read it once the burst of notifications is over.
-        if (notification.Kind == EndpointNotificationKind.PropertyChanged && _openSidePanel == SidePanel.Settings)
+        if (notification.Kind == EndpointNotificationKind.PropertyChanged && OpenSidePanel == SidePanel.Settings)
         {
             _dispatcher.BeginInvoke(() =>
             {
-                if (SelectedDevice?.Device.Id != notification.DeviceId) return;
+                if (_disposed || SelectedDevice?.Device.Id != notification.DeviceId) return;
                 _settingsReread.Stop();
                 _settingsReread.Start();
             });
@@ -1960,7 +2044,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         // Property changes are only recorded while their filter is on — checked here, on the notification thread,
         // so the constant stream of them isn't even marshalled to the UI otherwise.
         if (notification.Kind == EndpointNotificationKind.PropertyChanged && !EventLog.RecordPropertyChanges) return;
-        _dispatcher.BeginInvoke(() => LogEndpointNotification(notification));
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed) LogEndpointNotification(notification);
+        });
     }
 
     private void LogEndpointNotification(EndpointNotification n)
@@ -2112,6 +2199,44 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IsBluetooth = info.IsBluetooth,
     };
 
+    // Live mic meter capture errors (keyed by device ID) — e.g. exclusive-mode lock or Windows mic privacy denial.
+    private readonly Dictionary<string, string> _captureMeterErrors = new();
+
+    /// <summary>Why the selected mic's live meter capture stream couldn't be opened, or null when healthy / not a mic.</summary>
+    public string? SelectedMicCaptureError =>
+        SelectedDevice is { Device.Id: var id } && _captureMeterErrors.TryGetValue(id, out var error) ? error : null;
+
+    private void OnCaptureStreamStatusChanged(object? sender, CaptureStreamStatusEventArgs e) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            if (e.Error is null)
+            {
+                if (_captureMeterErrors.Remove(e.DeviceId) && SelectedDevice?.Device.Id == e.DeviceId)
+                {
+                    OnPropertyChanged(nameof(SelectedMicCaptureError));
+                }
+                return;
+            }
+
+            bool isNew = !_captureMeterErrors.TryGetValue(e.DeviceId, out var previous) || previous != e.Error;
+            _captureMeterErrors[e.DeviceId] = e.Error;
+            if (SelectedDevice?.Device.Id == e.DeviceId)
+            {
+                OnPropertyChanged(nameof(SelectedMicCaptureError));
+                if (isNew)
+                {
+                    string name = SelectedDevice.Device.FriendlyName;
+                    SetStatus($"Couldn't open \"{name}\" for live metering: {e.Error}.");
+                }
+            }
+            if (isNew)
+            {
+                LogForDevice(e.DeviceId, AudioEventKind.Error, AudioEventSource.ThisApp,
+                    $"Couldn't open mic for live metering: {e.Error}");
+            }
+        });
+
     private void OnLevelChanged(object? sender, DeviceLevelChangedEventArgs e)
     {
         _dispatcher.BeginInvoke(() =>
@@ -2157,10 +2282,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        _shutdown.Cancel();
         _refreshDebounce.Stop();
+        _settingsReread.Stop();
         foreach (var session in _activeTests.Values)
         {
             session.Stop();
+        }
+        foreach (var row in Devices)
+        {
+            row.VolumeEditedByUser -= OnRowVolumeEdited;
+            row.MuteEditedByUser -= OnRowMuteEdited;
+        }
+        foreach (var row in SelectedDeviceSessions)
+        {
+            row.VolumeEditedByUser -= OnSessionVolumeEdited;
+            row.MuteEditedByUser -= OnSessionMuteEdited;
         }
 
         _logFlush.Stop();
@@ -2173,9 +2312,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _enumerationService.DevicesChanged -= OnDevicesChanged;
         _enumerationService.EndpointNotified -= OnEndpointNotified;
         _levelMeterService.LevelChanged -= OnLevelChanged;
+        _levelMeterService.CaptureStreamStatusChanged -= OnCaptureStreamStatusChanged;
         _volumeService.VolumeChanged -= OnExternalVolumeChanged;
         _sessionService.SessionsUpdated -= OnSessionsUpdated;
         _sessionService.PeaksUpdated -= OnSessionPeaks;
+        _shutdown.Dispose();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

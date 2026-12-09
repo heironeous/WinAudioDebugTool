@@ -17,7 +17,14 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
     // How far back from the newest entry a coalescing target is searched for (bursts are always near the top).
     private const int MergeSearchDepth = 200;
 
+    // All merge windows are at most 1 s; drop stale keys once _mergeTargets grows past PruneThreshold so long
+    // sessions (especially with property logging enabled) don't accumulate keys indefinitely.
+    internal const int MergeTargetPruneThreshold = 256;
+    private static readonly TimeSpan MergeTargetMaxAge = TimeSpan.FromSeconds(10);
+
     private readonly Dictionary<string, AudioEvent> _mergeTargets = new();
+
+    internal int MergeTargetCount => _mergeTargets.Count;
 
     // Entries not yet handed to the log file, oldest first. Merging replaces an entry here too, so each one is
     // written once, in its final form. Clear() empties the panel only; the file is the full record.
@@ -161,6 +168,24 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         }
         Add(entry);
         _mergeTargets[key] = entry;
+        if (_mergeTargets.Count > MergeTargetPruneThreshold)
+        {
+            PruneMergeTargets(entry.Timestamp - MergeTargetMaxAge);
+        }
+    }
+
+    private void PruneMergeTargets(DateTimeOffset cutoff)
+    {
+        List<string>? stale = null;
+        foreach (var (k, target) in _mergeTargets)
+        {
+            if (target.LastTimestamp < cutoff)
+            {
+                (stale ??= new List<string>()).Add(k);
+            }
+        }
+        if (stale is null) return;
+        foreach (var k in stale) _mergeTargets.Remove(k);
     }
 
     public void Clear()

@@ -11,6 +11,16 @@ public class AudioErrorTextTests
             AudioErrorText.Describe(new COMException("Exception from HRESULT: 0x88890004", unchecked((int)0x88890004))));
 
     [Fact]
+    public void Access_denied_points_to_microphone_privacy_settings() =>
+        Assert.Contains("microphone privacy",
+            AudioErrorText.Describe(new UnauthorizedAccessException("Access denied")));
+
+    [Fact]
+    public void Exclusive_mode_disabled_is_named_in_plain_words() =>
+        Assert.Contains("AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED",
+            AudioErrorText.Describe(new COMException("x", unchecked((int)0x8889000E))));
+
+    [Fact]
     public void Unknown_errors_keep_their_own_message() =>
         Assert.Equal("boom", AudioErrorText.Describe(new InvalidOperationException("boom")));
 

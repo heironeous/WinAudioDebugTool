@@ -288,6 +288,9 @@ public partial class MainWindow : Window
     private void RecordAbButton_Click(object sender, RoutedEventArgs e) =>
         _ = _viewModel.ToggleRecordAbAsync();
 
+    private void ClearTakesButton_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.ClearSelectedTakes();
+
     private void TakePlayButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: TakeRowViewModel line })

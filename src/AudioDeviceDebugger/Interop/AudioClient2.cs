@@ -113,7 +113,9 @@ internal static class AudioClient2Activator
         finally
         {
             if (device is not null) Marshal.ReleaseComObject(device);
-            Marshal.ReleaseComObject(enumerator);
+            // Never release the enumerator: CLSID_MMDeviceEnumerator is a singleton, and creating it by CLSID
+            // can hand back the same RCW that NAudio's MMDeviceEnumerator wraps (lesson 15); ReleaseComObject
+            // on it would detach NAudio's wrapper.
         }
     }
 

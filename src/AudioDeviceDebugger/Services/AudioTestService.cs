@@ -100,7 +100,7 @@ public sealed class AudioTestService : IAudioTestService
                 }
                 catch (Exception ex)
                 {
-                    errors[mode] = ex.Message;
+                    errors[mode] = AudioErrorText.Describe(ex);
                 }
             }
             if (captures.Count == 0)
@@ -108,34 +108,79 @@ public sealed class AudioTestService : IAudioTestService
                 return TestOutcome.Fail($"A/B recording failed: couldn't open \"{inputName}\" ({string.Join("; ", errors.Values)}).");
             }
 
-            // Phase 1: record until the fixed duration elapses or the user hits Stop.
+            // Phase 1: record until the fixed duration elapses, the user hits Stop, or every stream dies.
             var stop = session.CurrentStopToken;
             foreach (var capture in captures) capture.Start();
             var started = DateTime.UtcNow;
             session.Report($"Recording from \"{inputName}\" as {string.Join(", ", captures.Select(c => CaptureModeText.Name(c.Mode)))} at the same time");
             bool stoppedEarly = false;
+            var failedCaptures = new HashSet<ModeCapture>();
+            Exception? fatalError = null;
+            TimeSpan failedAfter = default;
             while (DateTime.UtcNow - started < RecordDuration)
             {
-                foreach (var capture in captures) capture.Drain();
+                foreach (var capture in captures)
+                {
+                    if (failedCaptures.Contains(capture)) continue;
+                    try
+                    {
+                        capture.Drain();
+                    }
+                    catch (Exception ex)
+                    {
+                        var elapsed = DateTime.UtcNow - started;
+                        failedCaptures.Add(capture);
+                        errors[capture.Mode] = $"stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(ex)}";
+                        if (fatalError is null)
+                        {
+                            fatalError = ex;
+                            failedAfter = elapsed;
+                        }
+                    }
+                }
+                if (failedCaptures.Count == captures.Count) break;
                 if (stop.WaitHandle.WaitOne(10))
                 {
                     stoppedEarly = true;
                     break;
                 }
             }
-            foreach (var capture in captures) capture.Stop();
+            foreach (var capture in captures)
+            {
+                if (failedCaptures.Contains(capture)) continue;
+                try
+                {
+                    capture.Stop();
+                }
+                catch (Exception ex)
+                {
+                    var elapsed = DateTime.UtcNow - started;
+                    failedCaptures.Add(capture);
+                    errors[capture.Mode] = $"stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(ex)}";
+                    if (fatalError is null)
+                    {
+                        fatalError = ex;
+                        failedAfter = elapsed;
+                    }
+                }
+            }
 
             var takes = new List<RecordedTake>();
             foreach (var capture in captures)
             {
                 if (capture.BytesCaptured == 0)
                 {
-                    errors[capture.Mode] = "no audio arrived";
+                    errors.TryAdd(capture.Mode, "no audio arrived");
                     continue;
                 }
                 takes.Add(ToTake(capture.GetRecording(), capture.SampleFormat, capture.Mode, capture.Effects, capture.Glitches));
             }
             session.SetModeTakes(takes, errors);
+            if (failedCaptures.Count == captures.Count && fatalError is not null)
+            {
+                return TestOutcome.Fail($"A/B recording from \"{inputName}\" stopped after {failedAfter.TotalSeconds:0.0} s: " +
+                                        $"{AudioErrorText.Describe(fatalError)}.");
+            }
             if (takes.Count == 0)
             {
                 return TestOutcome.Fail($"No audio captured from \"{inputName}\" — check it's active and not muted.");

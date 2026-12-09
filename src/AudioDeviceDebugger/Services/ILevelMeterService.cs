@@ -18,4 +18,8 @@ public interface ILevelMeterService : IDisposable
 
     /// <summary>Raised on the service's background polling thread — subscribers must marshal to the UI thread.</summary>
     event EventHandler<DeviceLevelChangedEventArgs>? LevelChanged;
+
+    /// <summary>Raised on the background polling thread when the silent capture stream for a monitored mic fails to
+    /// open (or stops with an error), and again with <c>Error == null</c> once it recovers or closes.</summary>
+    event EventHandler<CaptureStreamStatusEventArgs>? CaptureStreamStatusChanged;
 }

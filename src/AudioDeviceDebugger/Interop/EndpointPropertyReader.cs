@@ -86,8 +86,9 @@ internal sealed class EndpointPropertyReader : IDisposable
 
     public void Dispose()
     {
-        if (_enumerator is null) return;
-        Marshal.ReleaseComObject(_enumerator);
+        // Never ReleaseComObject on _enumerator: CLSID_MMDeviceEnumerator is a singleton, and creating it by CLSID
+        // can hand back the same RCW that NAudio's MMDeviceEnumerator wraps (lesson 15); releasing it here would
+        // detach NAudio's wrapper.
         _enumerator = null;
     }
 

@@ -25,6 +25,8 @@ public static class ThemeManager
 
     private static Application? _app;
     private static AppTheme? _override;
+    private static UserPreferenceChangedEventHandler? _userPreferenceChanged;
+    private static System.ComponentModel.PropertyChangedEventHandler? _systemParametersChanged;
 
     public static AppTheme Current { get; private set; } = AppTheme.Dark;
 
@@ -42,10 +44,11 @@ public static class ThemeManager
 
     public static void Initialize(Application app, IEnumerable<string> args)
     {
+        Shutdown();
         _app = app;
         _override = ParseOverride(args);
         Apply();
-        SystemEvents.UserPreferenceChanged += (_, e) =>
+        _userPreferenceChanged = (_, e) =>
         {
             if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color
                 or UserPreferenceCategory.VisualStyle or UserPreferenceCategory.Accessibility)
@@ -53,10 +56,35 @@ public static class ThemeManager
                 app.Dispatcher.BeginInvoke(Apply);
             }
         };
-        SystemParameters.StaticPropertyChanged += (_, e) =>
+        _systemParametersChanged = (_, e) =>
         {
             if (e.PropertyName == nameof(SystemParameters.HighContrast)) app.Dispatcher.BeginInvoke(Apply);
         };
+        SystemEvents.UserPreferenceChanged += _userPreferenceChanged;
+        SystemParameters.StaticPropertyChanged += _systemParametersChanged;
+        app.Exit += OnApplicationExit;
+    }
+
+    private static void OnApplicationExit(object? sender, ExitEventArgs e) => Shutdown();
+
+    /// <summary>Unsubscribes the static Windows theme listeners (called automatically on <c>Application.Exit</c>).</summary>
+    public static void Shutdown()
+    {
+        if (_app is not null)
+        {
+            _app.Exit -= OnApplicationExit;
+            _app = null;
+        }
+        if (_userPreferenceChanged is not null)
+        {
+            SystemEvents.UserPreferenceChanged -= _userPreferenceChanged;
+            _userPreferenceChanged = null;
+        }
+        if (_systemParametersChanged is not null)
+        {
+            SystemParameters.StaticPropertyChanged -= _systemParametersChanged;
+            _systemParametersChanged = null;
+        }
     }
 
     /// <summary>"--theme=light" (or "--theme light") → Light; null when absent, "system" or unknown.</summary>

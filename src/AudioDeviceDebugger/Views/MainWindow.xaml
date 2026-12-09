@@ -468,6 +468,24 @@
                                     </Border.Style>
                                     <TextBlock Text="Raw" Style="{StaticResource ChipText}"/>
                                 </Border>
+                                <Border>
+                                    <Border.ToolTip>
+                                        <TextBlock TextWrapping="Wrap">
+                                            <Run Text="Live mic meter couldn't open this microphone:"/><LineBreak/>
+                                            <Run Text="{Binding SelectedMicCaptureError, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </Border.ToolTip>
+                                    <Border.Style>
+                                        <Style TargetType="Border" BasedOn="{StaticResource Chip}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedMicCaptureError, FallbackValue={x:Null}}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="Meter blocked" Style="{StaticResource ChipText}" Foreground="{DynamicResource Negative}"/>
+                                </Border>
                                 <Button Click="CopyIdButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
                                         Padding="8,2,8,3" Margin="0,0,6,4" AutomationProperties.Name="Copy endpoint ID">
                                     <Button.ToolTip>
@@ -1091,38 +1109,43 @@
                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
                             <DockPanel Margin="10,8,10,8">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Click="RecordAbButton_Click" Padding="10,3" Margin="8,0,0,0"
-                                            Style="{StaticResource FlatButton}" ToolTip="{Binding RecordAbToolTip}"
-                                            Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="Record A/B"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsSelectedDeviceTesting}" Value="True">
-                                                                <Setter Property="Text" Value="Stop"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="{StaticResource IconSmall}"
-                                                       FontFamily="{StaticResource IconFont}">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="&#xE7C8;"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsSelectedDeviceTesting}" Value="True">
-                                                                <Setter Property="Text" Value="&#xE71A;"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </Button>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"
+                                                Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
+                                        <Button Content="Clear" Click="ClearTakesButton_Click" Padding="10,3" Margin="0,0,6,0"
+                                                Style="{StaticResource FlatButton}" IsEnabled="{Binding CanClearSelectedTakes}"
+                                                ToolTip="Clear the in-memory recordings kept for this microphone"/>
+                                        <Button Click="RecordAbButton_Click" Padding="10,3"
+                                                Style="{StaticResource FlatButton}" ToolTip="{Binding RecordAbToolTip}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="Record A/B"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSelectedDeviceTesting}" Value="True">
+                                                                    <Setter Property="Text" Value="Stop"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="{StaticResource IconSmall}"
+                                                           FontFamily="{StaticResource IconFont}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="&#xE7C8;"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSelectedDeviceTesting}" Value="True">
+                                                                    <Setter Property="Text" Value="&#xE71A;"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
                                     <TextBlock FontSize="{StaticResource FontCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding RecordingsSummary}">
                                         <Run Text="{Binding RecordingsSummary, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>

@@ -1,112 +1,102 @@
 # TODO — Windows Audio Device Debugger
 
-Open work as one list of features, **highest priority first**. Finished
-features are in [planning/DONE-TODO.md](planning/DONE-TODO.md);
-implementation and verification notes for the larger ones are in
-[docs/design-notes.md](docs/design-notes.md).
+Open work as one prioritized list, **highest priority first**. Check off items (`[x]`) as they are implemented; once a feature or group is complete, move finished items to [planning/DONE-TODO.md](planning/DONE-TODO.md). Implementation and verification notes for the larger features live in [docs/design-notes.md](docs/design-notes.md).
 
-- **Features 1–4** are the directions the maintainer picked as the next focus
-  in the 2026-11-27 brainstorm, in that order. What a feature needs first is
-  listed under it (N3 and the latency numbers under the pre-call check).
-- **Features 5–11** are the open items from the 2026-11-23 brainstorm and
-  earlier lists. They are ordered by how close they are to that focus
-  (call quality and troubleshooting first, project chores last); the
-  brainstorm didn't rank them.
-- The N numbers (N1–N9) are the order features were planned in and are used
-  in cross-references, the code and docs/design-notes.md.
+- **Section 1** covers immediate code-level bugs and COM/runtime stability fixes to land first as a clean foundation.
+- **Sections 2–5** are the primary product focus in priority order, with the call-mode bandwidth analysis and latency metrics nested as prerequisites under Section 5 (Pre-call check), merged with closely related capability improvements.
+- **Sections 6–14** cover the diagnostic report, daily-use UX polish, hardware/privacy/testing additions, architecture/performance refactors, property naming, and release/engineering chores.
 
-Each feature needs a short spec (like N3 and N5 below) before it is built. If
-you'd like to work on one, please open an issue first to discuss it. Each
-feature lands as its own commit, with this file (and the README, if
-user-visible) updated in the same commit; once it is done, its items move to
-planning/DONE-TODO.md. Features that need administrator rights mark their
-controls with `AdminOnly.IsRequired` (see docs/design-notes.md,
-"Administrator rights").
+Each larger feature needs a short spec (like Section 5's bandwidth analysis and Section 6 below) before it is built. If you'd like to work on one, please open an issue first to discuss it. Each feature lands as its own commit, with this file (and `README.md`, if user-visible) updated in the same commit. Features that need administrator rights mark their controls with `AdminOnly.IsRequired` (see [docs/design-notes.md](docs/design-notes.md), "Administrator rights").
 
-## 1. Audio control centre (N6)
-Manage what Windows hides several menus deep. Per-app routing, per-app
-volume and mute, the endpoint settings (format, exclusive mode,
-enhancements: the Settings tab), communications ducking and the hardware
-controls (device topology) are done (see planning/DONE-TODO.md).
-- [ ] **Spatial sound mode** (Off / Windows Sonic / Dolby Atmos …) in the
-      Settings tab. Where Windows stores the choice is unknown: it isn't in
-      the endpoint's registry properties, and `ISpatialAudioClient` reported
-      128 dynamic objects on both laptop outputs (2026-11-30), so it can't
-      tell "off" from "on" either. Needs research before it can be shown.
-- [ ] **Hardware controls on more hardware.** A mic boost or AGC node was
-      never seen: the laptop's devices have only volume and mute nodes
-      (2026-11-30). Check a Realtek line-in / front-panel mic (desktop) and
-      a USB headset with AGC.
-- [ ] **Play on several outputs at once** (idea, 2026-11-30). Hear the
-      same sound on more than one device, e.g. the laptop speakers *and*
-      the Jabra.
-      - **Everything:** all apps (Webex, the browser, …) on both devices.
-      - **Bonus, one app only:** only that app plays on both, and the others
-        stay on their own device. For example, Brave plays on the speakers
-        and the Jabra, and Webex only on the Jabra.
+---
 
-      Windows can't do this itself, so the app would have to copy the
-      sound while it runs:
-      - **Everything:** record what the default output plays (WASAPI
-        loopback) and play it again on the extra device.
-      - **One app:** record just that app (process loopback), together
-        with per-app routing (done).
+## 1. Bug fixes & COM / runtime stability
+Immediate correctness and safety fixes found in the current codebase.
 
-      Both use N8's capture (feature 3). Open questions for a spec:
-      - **Sync:** Bluetooth plays ~150–250 ms late and the devices' clocks
-        drift. A delay setting and resampling are needed.
-      - **Echo:** a call's far end heard on the speakers reaches the
-        headset mic, so the other side hears an echo. Warn when the app is
-        a call app.
-      - **Running all day:** the copy only runs while the app does, so it
-        needs tray mode (feature 2).
-      - **Where it goes in the UI:** probably the Processes tab's device
-        menu ("also play on …").
+- [x] **Stop releasing the `MMDeviceEnumerator` COM singleton RCW.** Remove `Marshal.ReleaseComObject` on the `CLSID_MMDeviceEnumerator` singleton in `Interop/AudioClient2.cs` (`AudioClient2Activator.Activate`) and `Interop/EndpointPropertyReader.cs` (`Dispose`) — matching `BluetoothAudioControl.cs` and `DeviceTopology.cs` — so releasing a transient helper can never detach NAudio's shared RCW.
+- [x] **Dispose `device.AudioClient` in `DeviceDetailsService`.** Wrap `device.AudioClient` in `using` inside `TryGetSharedModeFormat` and `TryGetExclusiveModeFormat` (currently 3 `AudioClient` COM wrappers leak to GC on every device selection).
+- [x] **Report mid-recording disconnects in `ModeCapture` (A/B recordings).** Propagate failing `HRESULT`s (e.g., `AUDCLNT_E_DEVICE_INVALIDATED`, `AUDCLNT_E_RESOURCES_INVALIDATED`) from `ModeCapture.Drain()` instead of returning silently, so dropped Bluetooth/USB mics fail with a clear reason via `AudioErrorText.Describe` just like the plain mic test.
+- [x] **Surface failed mic-meter capture opens.** Instead of swallowing exceptions in `LevelMeterService.Monitor.SetCaptureStreamOpen` (exclusive-mode lock, Windows mic privacy denial), surface the failure in the header card/status bar and log it so a flat 0 dB meter explains *why* it cannot open the mic.
+- [x] **Fix shutdown, timer, and threading edge cases.**
+  - Stop `_settingsReread` in `MainViewModel.Dispose()` and cancel in-flight `PrimeMicAfterConnectAsync` and `LoadSelectedDevice*` tasks on exit (so background tasks don't touch a disposed `DeviceDetailsService._enumerator`).
+  - Make `_openSidePanel` thread-safe (or pass state safely) where `MainViewModel.OnEndpointNotified` reads it on the Core Audio notification thread.
+  - Dispose `_wake` (`AutoResetEvent`) in `AudioSessionService.Dispose()`, and ensure `AudioSessionService.SetVolume` refreshes sessions if a newly created session isn't in the cached collection yet.
+  - Unsubscribe `SystemEvents.UserPreferenceChanged` on `Application.Exit` in `ThemeManager`.
+- [x] **Bound long-running memory growth.**
+  - Prune stale entries from `EventLogViewModel._mergeTargets` (e.g., older than the max merge window) so long sessions with property logging enabled don't accumulate keys indefinitely.
+  - Cap or offer a "Clear recordings" action for `MainViewModel._takes` (uncompressed 32-bit float buffers kept per device/mode until exit).
+- [x] **Multi-instance safety & crash logging.**
+  - Enforce single-instance (focusing the running window on second launch, with an optional `--new-instance` flag) and/or resilient file locking in `EventLogFile` so two copies can't collide writing the same daily `events-YYYY-MM-DD.log` or fight over mic priming.
+  - Hook `AppDomain.CurrentDomain.UnhandledException` and `TaskScheduler.UnobservedTaskException` in `App.xaml.cs` and write crash details to `%LOCALAPPDATA%\AudioDeviceDebugger`.
 
-## 2. Reliability monitoring (N7)
+---
+
+## 2. Audio control centre
+Manage what Windows hides several menus deep. Per-app routing, per-app volume and mute, endpoint settings (format, exclusive mode, enhancements: the Settings tab), communications ducking, and hardware controls (device topology) are done (see [planning/DONE-TODO.md](planning/DONE-TODO.md)).
+
+- [ ] **Cross-device "All apps" mixer & routing view.** Add an **All devices** toggle in the Processes tab so you can immediately see every app streaming or holding a mic across *all* endpoints (with volume, mute, live peak, and per-app output/input routing in one place).
+- [ ] **Log per-app volume and mute changes.** Record Processes-tab volume/mute edits in the Events timeline with the same burst-merging as device volume drags.
+- [ ] **Surface Console vs. Multimedia default role divergence.** Check `Role.Console` alongside `Role.Multimedia` in `DeviceEnumerationService` so the UI shows when Windows has different devices assigned to Console and Multimedia.
+- [ ] **Per-channel volume balance & imbalance warning.** Expose per-channel levels (`IAudioEndpointVolume::GetChannelVolumeLevelScalar` / `SetChannelVolumeLevelScalar`) in the Settings tab and flag accidental L/R channel imbalances.
+- [ ] **Windows Audio Services health & restart (`AdminOnly`).** Show `Audiosrv` and `AudioEndpointBuilder` service status and offer a **Restart Windows Audio Services** button marked with `AdminOnly.IsRequired` (the first `AdminOnly` control).
+- [ ] **Remove stale "Not present" ghost endpoints (`AdminOnly`).** Allow uninstalling dead/phantom audio endpoints when dozens of old USB headsets clutter Windows.
+- [ ] **Quick Windows settings shortcuts.** Add menu/toolbar shortcuts to open `mmsys.cpl` (Sound control panel), `ms-settings:sound`, `ms-settings:privacy-microphone`, `ms-settings:bluetooth`, and Device Manager for the selected device.
+- [ ] **Spatial sound mode** (Off / Windows Sonic / Dolby Atmos …) in the Settings tab. Where Windows stores the choice is unknown: it isn't in the endpoint's registry properties, and `ISpatialAudioClient` reported 128 dynamic objects on both laptop outputs (2026-11-30), so it can't tell "off" from "on" either. Needs research before it can be shown.
+- [ ] **Hardware controls on more hardware.** A mic boost or AGC node was never seen: the laptop's devices have only volume and mute nodes (2026-11-30). Check a Realtek line-in / front-panel mic (desktop) and a USB headset with AGC.
+- [ ] **Play on several outputs at once** (idea, 2026-11-30). Hear the same sound on more than one device, e.g., the laptop speakers *and* the Jabra.
+  - **Everything:** all apps (Webex, the browser, …) on both devices via WASAPI loopback (Section 4).
+  - **Bonus, one app only:** only that app plays on both, while others stay on their own device (process loopback + per-app routing).
+  - Open questions for a spec:
+    - **Sync:** Bluetooth plays ~150–250 ms late and clocks drift — a delay setting and resampling are needed.
+    - **Echo:** a call's far end heard on speakers reaches the headset mic — warn when the app is a call app.
+    - **Running all day:** depends on tray mode (Section 3).
+    - **UI placement:** probably the Processes tab's device menu ("Also play on …").
+
+---
+
+## 3. Reliability monitoring & background watchdog
 "Why did my audio break?"
-- [ ] **Glitch detection.** Count dropouts per device and app from the audio
-      engine's ETW events (what WPA uses for glitch analysis) and show them
-      on the event timeline. ETW real-time sessions usually need
-      administrator rights: likely the first `AdminOnly` feature.
-- [ ] **Correlate with the system logs.** Bluetooth disconnects, USB resets
-      and power events from the Windows System event log on the same
-      timeline ("the headset dropped 3 s after a USB selective suspend").
-- [ ] **Tray mode**, so events are recorded all day without the window open
-      (N2).
-- [ ] **Long-term stats per device:** disconnects per day, time spent in call
-      mode, how often the default changed. Builds on N2's daily log files and
-      tray mode.
 
-## 3. Seeing the signal: loopback and analysis (N8)
-- [ ] **Loopback capture of outputs** (WASAPI loopback): record what an
-      output plays, to show its spectrum and check what render effects (APOs)
-      change. Today the app can't record an output at all (see N3).
-- [ ] **Per-app capture** (process loopback, Windows 10 2004+): record only
-      one app's audio, e.g. what Teams sends to the speakers.
-- [ ] **Raw playback path.** Play through an output with its render
-      processing bypassed, the counterpart of N4's raw mic capture.
-- [ ] **Live spectrum / spectrogram** for any device, generalising N3's
-      planned `SpectrumView`.
+- [ ] **System tray mode & background operation.**
+  - Optional **Minimize to tray** / **Close to tray** and optional **Start with Windows**, so the event timeline and **Prime mic on connect** work all day without keeping the window open.
+  - Tray context menu for quick Default / Comms switching and Mute.
+  - Optional toast notifications for anomalies (e.g., unexpected default-device hijack by an HDMI monitor waking from sleep, or a headset mic dropping mid-stream).
+- [ ] **In-app historical event log browser.** Add a date picker / "Load previous days…" and "Open log folder" button in the Events tab to view and search the 14 days of persisted `events-YYYY-MM-DD.log` files directly in the UI.
+- [ ] **Glitch detection (`AdminOnly`).** Count dropouts per device and app from the audio engine's ETW events (what WPA uses for glitch analysis) and show them on the event timeline. ETW real-time sessions usually require administrator rights (`AdminOnly.IsRequired`).
+- [ ] **Correlate with Windows system logs.** Pull Bluetooth disconnects, USB resets, and power/sleep events from the Windows System event log onto the same timeline ("the headset dropped 3 s after a USB selective suspend").
+- [ ] **Long-term reliability stats per device.** Summarize disconnects per day, stream resets, time spent in call mode, and how often the default changed, built on the daily event log files and tray mode.
 
-## 4. Pre-call check (N9)
-One button that answers "am I ready for this meeting?" with a short green /
-yellow / red list, for people who aren't audio experts.
-- [ ] Is the right mic the comms default, and is it unmuted?
-- [ ] Is the level OK, and is the bandwidth wideband or better (N3, below)?
-- [ ] Is there an echo path? Play a short chirp and check whether the mic
-      picks it up (acoustic coupling).
-- [ ] Is the headset in call mode (N1), and what is the round-trip latency
-      (below)?
-- [ ] **Mic quality.** After a mic test: noise floor, signal-to-noise ratio,
-      clipped samples and DC offset, next to N3's bandwidth verdict.
+---
 
-### Needs first: call-mode detection from a recording (N3, specified)
-Goal: after a mic test, report the *audio bandwidth* actually reaching
-Windows, which shows the Bluetooth codec in use even through a USB dongle,
-where Windows sees no format change.
+## 4. Seeing the signal: loopback, analysis & richer testing
 
-- **Background.**
+- [ ] **Selectable playback output for mic tests & A/B playback.** Expose `AudioTestService`'s existing `outputDeviceId` parameter in the UI (currently hardcoded to `null` / default Multimedia output) so users can hear mic recordings even when their default output is broken, muted, or the Bluetooth headset being tested.
+- [ ] **Export A/B recordings as WAV.** Allow saving Raw / Call / Standard takes to `.wav` files for sharing in IT/vendor bug reports, plus configurable recording duration (3 s / 5 s / 10 s / manual stop) and a **"Record only"** option (skip automatic playback).
+- [ ] **Waveform view & glitch/clip markers for takes.** Visually compare Raw vs. Call takes (noise floor, clipping spikes, silence gaps, WASAPI discontinuity markers).
+- [ ] **Live mic monitoring ("Listen to this device" / sidetone).** Low-latency toggle routing the selected mic to a chosen output so you can hear the immediate effect of toggling Enhancements, AGC, Boost, or Format.
+- [ ] **Exclusive-mode playback test.** Verify an output actually opens and plays in exclusive mode at a selected format (not just `IsFormatSupported`).
+- [ ] **Loopback capture of outputs** (WASAPI loopback): record what an output plays, to show its spectrum and check what render effects (APOs) change.
+- [ ] **Per-app capture** (process loopback, Windows 10 2004+): record only one app's audio, e.g., what Teams sends to the speakers.
+- [ ] **Raw playback path.** Play through an output with its render processing bypassed, the counterpart of raw mic capture.
+- [ ] **Live spectrum / spectrogram** for any device, generalizing Section 5's planned `SpectrumView` (with live narrowband / wideband / fullband call-mode badge).
+
+---
+
+## 5. Pre-call check
+One button that answers "am I ready for this meeting?" with a short green / yellow / red checklist for non-experts.
+
+- [ ] **Default & mute check:** Is the right mic/speaker the comms default, active, unmuted (both endpoint and hardware mute node), and at a sensible volume?
+- [ ] **Windows Microphone Privacy check:** Read `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone` (and `NonPackaged`) to immediately warn if Windows privacy settings block desktop apps.
+- [ ] **Dead-mic / hardware-mute detection:** Distinguish all-zero digital buffers (boom-up mute, inline hardware mute, privacy block) from real room noise.
+- [ ] **Level & bandwidth check:** Is the speech level healthy, and is the bandwidth wideband or better (bandwidth analysis, below)?
+- [ ] **Acoustic echo path check:** Play a short chirp and check whether the mic picks it up (acoustic coupling).
+- [ ] **Call-mode, exclusive-lock & latency check:** Is the headset already in call mode (via active mic sessions), is another app holding an exclusive lock, and what is the round-trip latency (below)?
+- [ ] **Mic quality metrics:** After a mic test, report noise floor, signal-to-noise ratio (SNR), clipped sample count, and DC offset alongside the bandwidth verdict.
+
+### Needs first: call-mode detection from a recording (specified)
+Goal: after a mic test, report the *audio bandwidth* actually reaching Windows, which shows the Bluetooth codec in use even through a USB dongle, where Windows sees no format change.
+
+- **Background:**
   - Typical bandwidth limits:
 
     | Mode | Sample rate | Bandwidth |
@@ -116,193 +106,137 @@ where Windows sees no format change.
     | Super-wideband (LE Audio LC3 at 32 kHz) | 32 kHz | ≈ 16 kHz |
     | Full band (wired/USB mics, laptop arrays) | — | ≈ 20 kHz |
 
-  - A Bluetooth headset *mic* only works in a call codec, so for headset
-    mics this tells narrowband from wideband or better call quality.
-  - The headset's *playback* degradation can't be measured: we can't record
-    what the headset plays. It is inferred from N1 instead (mic open ⇒ the
-    dongle switches to call mode).
-  - The endpoint's own sample rate caps the result (Nyquist = rate / 2). A
-    16 kHz endpoint can never show more than 8 kHz, so the report has to say
-    "limited by the device format" rather than "call mode" in that case.
-- [ ] **Analysis** `Services/BandwidthAnalyzer.cs`. A pure function, unit
-      testable: `Analyze(RecordedTake take) → BandwidthResult`.
-  - Mix the channels to mono, or analyse the loudest channel.
-  - Average the power spectrum over the recording (Welch's method). Use
-    4,096-point FFT frames (NAudio `NAudio.Dsp.FastFourierTransform`), a Hann
-    window and 50 % overlap.
-  - **Only use frames with signal.** Skip frames whose RMS is below the
-    median frame + 10 dB (silence and room noise). Require at least about
-    1 s of such frames; otherwise return "not enough signal — speak during
-    the test".
-  - Smooth the spectrum into 1/6-octave bands. As the reference, take the
-    level of the 300 Hz–3 kHz speech band.
-  - **Find the cutoff.** It is the highest band that is within 45 dB of the
-    reference and above the noise floor, where the noise floor is measured
-    from the quiet frames in the same band. A *steep* drop (≥ 25 dB within
-    one 1/6-octave step) marks a codec low-pass ("brick wall") rather than
-    natural roll-off; report which of the two it was.
-  - **Classify:** ≤ 4.5 kHz narrowband; ≤ 8.5 kHz wideband; ≤ 16.5 kHz
-    super-wideband; else full band. Treat a cutoff within 10 % of Nyquist as
-    "limited by device format".
-  - The thresholds above are starting values, to be tuned on real recordings
-    from real headsets, laptop mic arrays and USB mics.
-- [ ] **Hook-up.** Run the analysis in `RunTestAsync` when an input test
-      completes, using the kept `RecordedTake`. Run it on a pool thread (it's
-      pure math), and store the result per device next to the kept takes (`_takes`).
-- [ ] **UI.**
-  - Details panel line, e.g. "Bandwidth: ≈ 7.9 kHz (sharp cutoff) — wideband
-    call quality (e.g. HFP mSBC). Format 16 kHz." The status bar gets a short
-    form.
-  - New `Views/SpectrumView` control: the averaged spectrum on a log
-    frequency axis from 50 Hz to Nyquist and a dB scale, with markers at 4, 8
-    and 16 kHz and the detected cutoff. Draw it like `LevelGraph` (flat
-    theme, no chrome).
-- [ ] **Optional: analyse without playback.** Add a "Record only" option to
-      the mic test, so the analysis can run without the audible playback.
-- **Verification.**
-  - Unit tests and an offline harness: white noise and speech-like noise,
-    low-passed at 3.4, 7, 14 and 20 kHz, classified correctly. Plus a
-    silence case and a too-short-signal case.
-  - On hardware (someone has to speak during a mic test): the Intel
-    array should read full band, and the Jabra headset mic presumably
-    wideband. Record the measured values in docs/design-notes.md.
-- **Open questions:**
-  - Is the spectrum plot wanted, or only the one-line verdict?
-  - Should "Record only" be added?
+  - A Bluetooth headset *mic* only works in a call codec, so for headset mics this tells narrowband from wideband or better call quality.
+  - The headset's *playback* degradation can't be measured directly (we can't record what the headset plays); it is inferred from active mic sessions instead (mic open ⇒ dongle switches to call mode).
+  - The endpoint's own sample rate caps the result (Nyquist = rate / 2). A 16 kHz endpoint can never show more than 8 kHz, so the report must say "limited by the device format" rather than "call mode".
+- [ ] **Analysis (`Services/BandwidthAnalyzer.cs`).** Pure, unit-testable function: `Analyze(RecordedTake take) → BandwidthResult`.
+  - Mix channels to mono or analyse the loudest channel.
+  - Average the power spectrum over the recording (Welch's method): 4,096-point FFT frames (`NAudio.Dsp.FastFourierTransform`), Hann window, 50% overlap.
+  - **Signal frames only:** skip frames whose RMS is below `median frame + 10 dB` (silence / room noise); require ≥ ~1 s of active frames, else return "not enough signal — speak during the test".
+  - Smooth into 1/6-octave bands; take the 300 Hz–3 kHz speech band level as reference.
+  - **Find the cutoff:** highest band within 45 dB of reference and above the quiet-frame noise floor in that band. A steep drop (≥ 25 dB within one 1/6-octave step) marks a codec "brick wall" vs. natural roll-off; report which it was.
+  - **Classify:** ≤ 4.5 kHz narrowband; ≤ 8.5 kHz wideband; ≤ 16.5 kHz super-wideband; else full band. Treat a cutoff within 10% of Nyquist as "limited by device format".
+  - Tune starting thresholds on real recordings (headsets, laptop mic arrays, USB mics).
+- [ ] **Hook-up.** Run analysis on a pool thread in `RunTestAsync` when an input test completes using the kept `RecordedTake`, and store the result next to `_takes`.
+- [ ] **UI & `Views/SpectrumView`.**
+  - Details panel summary line (e.g., *"Bandwidth: ≈ 7.9 kHz (sharp cutoff) — wideband call quality (e.g. HFP mSBC). Format 16 kHz."*) plus short form in the status bar.
+  - `Views/SpectrumView`: averaged spectrum on a log frequency axis (50 Hz to Nyquist) and dB scale, markers at 4 / 8 / 16 kHz and detected cutoff, styled like `LevelGraph`.
+- [ ] **Verification & tuning.**
+  - Unit tests: white noise and speech-like noise low-passed at 3.4, 7, 14, and 20 kHz, plus silence and too-short-signal cases.
+  - Hardware verification (Intel array → full band, Jabra headset mic → wideband); record measured values in [docs/design-notes.md](docs/design-notes.md).
+- *Open questions:* Is the spectrum plot wanted or only the one-line verdict? Should "Record only" be added?
 
 ### Needs first: latency numbers
-- [ ] Show the device period and the engine period (`IAudioClient` /
-      `IAudioClient3`), and add a round-trip test: play a click on an
-      output, detect it on a mic, report the delay in ms. Explain what the
-      number means for people, for example:
-  - under ~10 ms: not noticeable, even when you hear yourself (monitoring);
-  - ~20–30 ms: hearing yourself starts to sound like an echo; musicians
-    playing along feel it;
-  - audio more than ~45 ms behind the picture: lip-sync errors become
-    noticeable (ITU-R BT.1359);
-  - one-way delay in a call: up to ~150 ms is fine, beyond ~400 ms
-    conversation breaks down (ITU-T G.114).
+- [ ] **Surface WASAPI period & latency metrics.** Display default/minimum device period (`GetDevicePeriod`), stream latency (`GetStreamLatency`), buffer limits (`GetBufferSizeLimits` — already declared on `IAudioClient2Native`), and `IAudioClient3` low-latency engine period in the details/Driver view.
+- [ ] **Acoustic round-trip latency test.** Play a click/chirp on a chosen output, detect it on a mic, report the round-trip delay in ms, and explain what the number means:
+  - under ~10 ms: not noticeable, even when monitoring yourself;
+  - ~20–30 ms: hearing yourself starts to sound like an echo; musicians feel it;
+  - > ~45 ms behind video: lip-sync errors become noticeable (ITU-R BT.1359);
+  - one-way call delay: up to ~150 ms is fine; beyond ~400 ms conversation breaks down (ITU-T G.114).
 
-## 5. Diagnostic report and setup snapshots (N5, specified)
-Goal: one file describing the complete audio setup and its recent history.
-Useful for IT support or a vendor ticket, or to compare a "working" with a
-"broken" state.
+---
 
-- [ ] **Toolbar.** A "Report" button opens a menu: Save as Markdown…, Save as
-      JSON…, Copy as Markdown. The file goes through a `SaveFileDialog`
-      with a default name `audio-report-YYYYMMDD-HHmmss`.
-- [ ] **Service** `Services/DiagnosticReportService.cs` builds the report
-      data, a plain DTO tree, *not* NAudio objects (`Models/Report/*`).
-      Writers:
-  - `MarkdownReportWriter`: headings per device, and tables for formats,
-    sessions and properties.
-  - JSON through `System.Text.Json`, indented, with enums as strings.
+## 6. Diagnostic report and setup snapshots (specified)
+Goal: one file describing the complete audio setup and its recent history—useful for IT support, vendor tickets, or comparing a "working" vs. "broken" state.
+
+- [ ] **Toolbar "Report" menu.** Save as Markdown…, Save as JSON…, Copy as Markdown (`SaveFileDialog` default `audio-report-YYYYMMDD-HHmmss`).
+- [ ] **Service (`Services/DiagnosticReportService.cs`) & writers.**
+  - Build a plain DTO tree (`Models/Report/*`), never NAudio objects.
+  - `MarkdownReportWriter` (headings per device, tables for formats, sessions, properties) and indented `System.Text.Json` writer (enums as strings).
 - [ ] **Contents.**
-  - **Header:** app version, report time with time zone, Windows edition,
-    version, display version (e.g. 24H2) and build.UBR (from
-    `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`), .NET runtime
-    version.
-  - **Defaults:** all four roles (render/capture × multimedia/communications),
-    with device names.
-  - **Per device:** every endpoint including disabled, not-present and
-    unplugged, regardless of the UI filters.
-    - Name, ID, direction, state, roles.
-    - Volume % and dB plus mute (active devices only).
-    - Shared-mode mix format with channel layout, and exclusive formats.
-    - Raw-capture support (N4).
-    - Sessions using the device (N1).
-    - Last test outcome and the last bandwidth analysis (N3), if any.
-  - **Property stores:** the full dump with readable names, behind an
-    "Include all properties" option (large: ~150 keys × ~29 endpoints).
-  - **Event timeline:** the last 500 entries, or everything since the app
-    started (N2).
-- [ ] **Performance and threading.**
-  - Gather on a background thread: names via `EndpointPropertyReader`, never
-    `MMDevice.FriendlyName` (lesson 1, ~450 ms per device). Create the COM
-    objects on the thread that uses them (lesson 3). Sessions come from N1's
-    thread.
-  - Show progress in the status bar ("Collecting device 12/29…") and keep
-    the UI responsive. Target under 5 s with properties included.
-- [ ] **Privacy option.** "Redact identifiers", on by default. It masks:
-  - USB serial numbers inside endpoint and instance IDs, such as the trailing
-    serial in `USB\VID_0B0E&PID_2E56\…`;
-  - the machine and user names;
-  - Bluetooth addresses.
+  - **Header:** app version, timestamp with timezone, Windows edition/version/display version (e.g., 24H2) and build.UBR (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`), .NET runtime version, `Audiosrv` / `AudioEndpointBuilder` status.
+  - **Defaults:** all roles (render/capture × console/multimedia/communications) with device names.
+  - **Per device:** every endpoint (including disabled, not-present, unplugged) regardless of UI filters — name, ID, direction, state, roles, volume %/dB + mute, shared & exclusive formats with channel layout, endpoint settings, driver/USB/APO/topology inventory, raw-capture support, active sessions & per-app routes, last test outcome & bandwidth analysis (Section 5).
+  - **Property stores:** full readable dump behind an "Include all properties" option (~150 keys × ~29 endpoints).
+  - **Event timeline:** last 500 entries or everything since startup.
+- [ ] **Performance & threading.** Gather on a background MTA thread using `EndpointPropertyReader` (never `MMDevice.FriendlyName`, lesson 1), report progress in the status bar ("Collecting device 12/29…"), target < 5 s with properties included.
+- [ ] **Privacy redaction ("Redact identifiers", on by default).** Mask USB serial numbers inside endpoint/instance IDs (e.g., trailing serial in `USB\VID_0B0E&PID_2E56\…`), machine/user names and user paths, and Bluetooth addresses while keeping devices distinguishable.
+- [ ] **Verification.** Verify both formats include all endpoints matching filter totals, JSON round-trips cleanly, redaction strips serials/usernames, measure runtime with/without properties, and verify UI stays responsive during generation.
+- *Open questions:* Default format (Markdown or JSON)? Include all properties by default? Redaction on by default? Include full driver/topology inventory now or behind a toggle?
+- [ ] **Setup snapshots & diff.** Save the whole audio setup (defaults, volumes, mute, formats, enhancements, per-app routes) as JSON, restore a saved snapshot, and diff two snapshots ("what changed between working and broken?").
 
-  This lets the report be shared without leaking hardware serials.
-- **Verification.**
-  - Generate both formats on the dev machine and check every endpoint is
-    present: the counts must match the "Show:" checkbox totals.
-  - Check the JSON round-trips (deserialises back), and that redaction
-    removes serials while keeping devices distinguishable.
-  - Time the run with and without properties.
-  - Check the UI never freezes, for example with a UI Automation ping during
-    generation.
-- **Open questions:**
-  - Default format (Markdown or JSON)?
-  - Should "Include all properties" be on by default?
-  - Should redaction be on by default?
-  - Include driver details (driver version/date, USB VID/PID)
-    now, or later?
-- [ ] **Setup snapshots.** Save the whole audio setup (defaults, volumes,
-      mute, formats, enhancements) as JSON, restore it, and diff two
-      snapshots ("what differs between the working and the broken state?").
-      Shares the data gathering with the report.
+---
 
-## 6. Headsets and Bluetooth
-- [ ] **Bluetooth Connect / Disconnect on LE Audio.** The button (see
-      planning/DONE-TODO.md) is enabled for LE Audio headsets too, but was
-      only tried over Bluetooth Classic; check on the desktop's Evolve3 75.
-- [ ] **Disabling a USB dongle's mic.** Check that disabling the Jabra Link
-      390's mic keeps the headset out of call mode. Disable / Enable itself
-      is done; it needs no elevation, and a disabled Bluetooth Hands-Free mic
-      leaves the headphones working.
-- [ ] **Battery level** for headsets paired directly with Windows (from the
-      Bluetooth device's PnP properties). Doesn't apply to headsets behind a
-      USB dongle.
-- [ ] **A/B listening test** for headsets in media vs call mode (pair speaker
-      and mic by `DEVPKEY_Device_ContainerId`).
+## 7. UX, search, graph & workflow polish
 
-## 7. Microphone privacy
-- [ ] **Mic and camera access history.** Which apps used the microphone (and
-      camera) and when, from the `CapabilityAccessManager\ConsentStore`
-      registry data Windows keeps, shown as a per-app timeline.
-- [ ] **Live alert when an app opens the mic.** A notification (tray) when an
-      app starts capturing, built on N1's session tracking.
+- [ ] **Optional "Auto-monitor selected mic" toggle.** Add a header badge (*"Mic open for metering · [Pause]"*) and a toggle so clicking a Bluetooth/USB headset mic to inspect Driver, Properties, or Settings doesn't automatically open a capture stream and switch the headset into call mode.
+- [ ] **Search, filter & copy in Properties, Events, and Device list.**
+  - **Properties tab:** add a search box (name / value / raw key), a "Known keys only" toggle, `Ctrl+C` row copy (remove `ClipboardCopyMode="None"`), and a "Copy all" button.
+  - **Events tab:** add a text search box, a **Pause** toggle, and double-click to select the event's device in the device list.
+  - **Device list:** add a search/filter box (especially helpful with 30+ `Not present` endpoints) and a right-click context menu on rows (Set Default / Comms / Both, Mute, Test, Disable/Enable, Bluetooth Connect/Disconnect, Copy ID).
+- [ ] **Persist window layout & user preferences.** Save and restore window size/position/maximized state, splitter positions, last open side panel, `Also show` chips, `By device` grouping, Event log filter checkboxes, and theme override across restarts.
+- [ ] **Enhanced `LevelGraph`.**
+  - Persistent **clipping indicator** (`CLIP` badge when peak hits ≥ −0.5 dBFS, click to reset).
+  - Selectable floor (**−60 dB** vs **−90 dB** for quiet mics).
+  - **Pause / Freeze** toggle, mouse-hover crosshair readout (time & dB), and subtle vertical event tick markers synced with the timeline.
+- [ ] **Keyboard shortcuts.** `F5` (Refresh), `Ctrl+F` (focus search), `Ctrl+C` (copy selected row), `Esc` (stop running test), `M` (toggle mute on selected device), `Ctrl+1`…`Ctrl+6` (switch side panel tabs).
+- [ ] **In-UI theme picker & status-bar severity.** Allow picking System / Dark / Light in the UI (not only via `--theme=`), and visually distinguish error vs. confirmation vs. info messages in the status bar.
 
-## 8. Mini meter window
-- [ ] A small, always-on-top window with one level bar per active device,
-      for watching during a call.
+---
 
-## 9. Signal generator
-- [ ] Sine, sine sweep, pink noise, a polarity test and spoken "left" /
-      "right" channel labels, per output and per channel.
+## 8. Headsets and Bluetooth
 
-## 10. Property names
-- [ ] Name more undocumented keys: ~170 still show as raw `{fmtid},pid`; no
-      public source documents them, so each needs its own confirmation.
+- [ ] **Bluetooth Connect / Disconnect on LE Audio.** The button is enabled for LE Audio headsets too, but was only verified over Bluetooth Classic — test on the desktop's Jabra Evolve3 75 over LE Audio.
+- [ ] **Disabling a USB dongle's mic.** Verify that disabling the Jabra Link 390's mic keeps the headset out of call mode while leaving playback working.
+- [ ] **Battery level** for headsets paired directly with Windows (from Bluetooth PnP properties; doesn't apply behind USB dongles).
+- [ ] **A/B listening test** for headsets in media vs. call mode (pair speaker and mic by `DEVPKEY_Device_ContainerId`).
 
-## 11. Project, release and code
-- [ ] **License file.**
-- [ ] **Code signing** of the published executable (releases are unsigned,
-      so SmartScreen warns).
-- [ ] **Release hardening.** GitHub build-provenance attestation for the
-      exe, GitHub Actions pinned to commit SHAs, Dependabot, CodeQL for C#.
-- [ ] **CsWin32 source generator** for new Win32/COM interop: declarations
-      generated from the Win32 metadata instead of written by hand.
-      Undocumented interfaces (`IPolicyConfig`) stay hand-written, and
-      existing working interop is only converted when it is touched anyway.
+---
+
+## 9. Microphone privacy
+
+- [ ] **Mic and camera access history.** Show which apps used the microphone (and camera) and when, from Windows' `CapabilityAccessManager\ConsentStore` registry data, as a per-app timeline.
+- [ ] **Live alert when an app opens a mic.** Optional tray notification when an app starts capturing, built on session tracking and tray mode (Section 3).
+
+---
+
+## 10. Mini meter window
+
+- [ ] **Always-on-top mini meter window.** A compact floating window with one live dB level bar per active device (plus mute status) for watching during a call.
+
+---
+
+## 11. Signal generator
+
+- [ ] **Additional output test signals.** Sine (e.g., 1 kHz), frequency sweep (20 Hz–20 kHz), pink noise, stereo polarity/phase test, and spoken "Left" / "Right" channel labels — selectable per output and per channel.
+
+---
+
+## 12. Architecture, performance & testability
+
+- [ ] **Consolidate duplicated Core Audio COM interop.** Extract duplicated `IMMDeviceEnumeratorRaw`, `IMMDeviceRaw`, `IDeviceTopology`, `IConnector`, and `IPart` declarations from `AudioClient2.cs`, `EndpointPropertyReader.cs`, `DeviceTopology.cs`, and `BluetoothAudioControl.cs` into a shared `Interop/CoreAudioNative.cs` with one safe singleton enumerator activator.
+- [ ] **Decompose `MainViewModel` (2,193 lines) and `MainWindow.xaml` (1,447 lines).**
+  - Split each side panel into its own ViewModel + `UserControl` (`Properties`, `Events`, `Processes`, `Recordings`, `Driver`, `Settings`) plus focused `AudioTestCoordinator` and `MicPrimingController` classes.
+  - Replace code-behind `*_Click` handlers and `async void` event handlers with `ICommand` / async commands (e.g., `RelayCommand` or `CommunityToolkit.Mvvm` source generators).
+- [ ] **Update `Devices` in place on `Refresh()`.** Diff/update `DeviceRowViewModel` instances by `Device.Id` instead of `Devices.Clear()` full rebuilds — eliminating flicker, preserving DataGrid scroll/focus, and removing the `_isRebuildingRows` workaround.
+- [ ] **Reduce metering & UI-thread overhead.**
+  - Batch `LevelMeterService` updates into one `LevelSnapshot` per poll tick (one `Dispatcher.BeginInvoke` instead of one per device) and index rows by `Dictionary<string, DeviceRowViewModel>` instead of linear `FirstOrDefault`.
+  - Coalesce/throttle device volume slider COM writes in `MainViewModel.OnRowVolumeEdited` instead of calling COM synchronously on every mouse-move tick.
+  - Key `AudioSessionService`'s `processCache` by `(pid, processStartTime)` to avoid stale app names if Windows recycles a PID.
+  - Optimize `LevelGraph.Redraw()` (reuse geometry/buffers or `DrawingVisual` / `StreamGeometry`) to avoid allocating two `PointCollection`s every 100 ms.
+- [ ] **Expand unit test coverage to ViewModel & orchestration logic.** Introduce thin `IUiDispatcher` / `ITimerFactory` abstractions so debounced refresh, selection preservation, mic priming, session event diffing, and test lifecycle can be unit-tested without audio hardware.
+
+---
+
+## 13. Property names
+
+- [ ] **Name more undocumented property keys.** ~170 endpoint keys still show as raw `{fmtid},pid`; confirm and add verified entries to `PropertyKeyNames.Undocumented` as they are proven.
+
+---
+
+## 14. Project, release and code
+
+- [ ] **License file.** Add a `LICENSE` file to the repository.
+- [ ] **Code signing.** Sign the published executable (e.g., SignPath.io or Azure Trusted Signing) to remove SmartScreen warnings and unblock corporate-managed PCs.
+- [ ] **Release hardening.** Add GitHub build-provenance attestation for the exe, pin GitHub Actions to commit SHAs, enable Dependabot and CodeQL for C#.
+- [ ] **ARM64 release & WinGet package.** Publish a `win-arm64` self-contained binary alongside `win-x64` in CI and create a WinGet manifest.
+- [ ] **Build & quality guardrails.** Add `.editorconfig` and `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` for Release/CI builds; add an in-app **About / Version** popover with an opt-in manual *"Check for updates"* button.
+- [ ] **CsWin32 source generator** for new Win32/COM interop: generate declarations from Win32 metadata instead of hand-writing them (undocumented interfaces like `IPolicyConfig` stay hand-written; convert existing working interop only when touched).
+
+---
 
 ## Nice to have (not the focus)
-Ideas from the 2026-11-27 brainstorm that the maintainer judged useful but
-outside the tool's focus; not planned.
-- **Automation and CLI:** a command-line mode (`set-default "Jabra*" --role
-  comms`, `list --json`) for scripts and Intune; rules ("when the headset
-  connects, make it the comms default"); hotkeys to cycle outputs or mute the
-  default mic.
-- **Wider hardware coverage:** what an HDMI / DisplayPort sink claims to
-  support (channels, rates, passthrough), a 5.1 / 7.1 speaker check with
-  level and delay measured through a mic, the active Bluetooth codec (if
-  Windows exposes it), virtual devices (Voicemeeter, VB-Cable, NVIDIA
-  Broadcast) and the chain through them, MIDI devices through Windows MIDI
-  Services.
+Ideas from the 2026-11-27 brainstorm judged useful but outside the tool's core focus; not planned unless priorities change.
+
+- **Automation and CLI:** a command-line mode (`set-default "Jabra*" --role comms`, `list --json`) for scripts and Intune; rules ("when the headset connects, make it the comms default"); global hotkeys to cycle outputs or mute the default mic.
+- **Wider hardware coverage:** what an HDMI / DisplayPort sink claims to support (channels, rates, passthrough), a 5.1 / 7.1 speaker check with level and delay measured through a mic, the active Bluetooth codec (if Windows exposes it), virtual devices (Voicemeeter, VB-Cable, NVIDIA Broadcast) and the chain through them, MIDI devices through Windows MIDI Services.

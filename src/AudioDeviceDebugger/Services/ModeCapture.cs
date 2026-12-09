@@ -97,32 +97,47 @@ internal sealed class ModeCapture : IDisposable
 
     public void Start() => Marshal.ThrowExceptionForHR(_client!.Start());
 
-    /// <summary>Copies every packet the engine has ready into the recording.</summary>
+    /// <summary>Copies every packet the engine has ready into the recording. Throws on a stream error (such as
+    /// AUDCLNT_E_DEVICE_INVALIDATED when a headset drops mid-recording).</summary>
     public void Drain()
     {
         var capture = _capture!;
-        while (capture.GetNextPacketSize(out uint pending) >= 0 && pending > 0)
+        while (true)
         {
-            if (capture.GetBuffer(out var data, out uint frames, out uint flags, out _, out _) < 0) return;
-            int bytes = (int)frames * Format.BlockAlign;
-            if (_scratch.Length < bytes) _scratch = new byte[bytes];
-            if ((flags & FlagSilent) != 0)
+            Marshal.ThrowExceptionForHR(capture.GetNextPacketSize(out uint pending));
+            if (pending == 0) break;
+
+            Marshal.ThrowExceptionForHR(capture.GetBuffer(out var data, out uint frames, out uint flags, out _, out _));
+            try
             {
-                Array.Clear(_scratch, 0, bytes);
+                int bytes = (int)frames * Format.BlockAlign;
+                if (_scratch.Length < bytes) _scratch = new byte[bytes];
+                if ((flags & FlagSilent) != 0)
+                {
+                    Array.Clear(_scratch, 0, bytes);
+                }
+                else
+                {
+                    Marshal.Copy(data, _scratch, 0, bytes);
+                }
+                if ((flags & FlagDiscontinuity) != 0 && _data.Length > 0) Glitches++;
+                _data.Write(_scratch, 0, bytes);
             }
-            else
+            finally
             {
-                Marshal.Copy(data, _scratch, 0, bytes);
+                int releaseHr = capture.ReleaseBuffer(frames);
+                if (releaseHr < 0) Marshal.ThrowExceptionForHR(releaseHr);
             }
-            if ((flags & FlagDiscontinuity) != 0 && _data.Length > 0) Glitches++;
-            _data.Write(_scratch, 0, bytes);
-            capture.ReleaseBuffer(frames);
         }
     }
 
     public void Stop()
     {
-        _client?.Stop();
+        if (_client is not null)
+        {
+            int hr = _client.Stop();
+            if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+        }
         Drain();
     }
 

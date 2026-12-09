@@ -92,4 +92,25 @@ public sealed class EventLogFileTests : IDisposable
 
         Assert.False(Directory.Exists(_directory));
     }
+
+    [Fact]
+    public void Concurrent_writers_can_append_to_the_same_daily_file()
+    {
+        var today = DateTime.Today;
+        var errors = new List<string>();
+        var a = new EventLogFile(errors.Add, _directory);
+        var b = new EventLogFile(errors.Add, _directory);
+
+        for (int i = 0; i < 20; i++)
+        {
+            a.Append(new[] { Make(detail: $"a-{i}") with { Timestamp = new DateTimeOffset(today.AddSeconds(i)) } });
+            b.Append(new[] { Make(detail: $"b-{i}") with { Timestamp = new DateTimeOffset(today.AddSeconds(i)) } });
+        }
+        a.Flush(FlushTimeout);
+        b.Flush(FlushTimeout);
+
+        Assert.Empty(errors);
+        var lines = File.ReadAllLines(Path.Combine(_directory, DayFile(today)));
+        Assert.Equal(40, lines.Length);
+    }
 }

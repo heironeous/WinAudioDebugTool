@@ -49,7 +49,7 @@ public sealed class AudioSessionService : IAudioSessionService
             _deviceIds = new HashSet<string>(deviceIds);
         }
         _scanRequested = true;
-        _wake.Set();
+        SignalWake();
     }
 
     public void SetPeakDevice(string? deviceId)
@@ -58,7 +58,20 @@ public sealed class AudioSessionService : IAudioSessionService
         {
             _peakDeviceId = deviceId;
         }
-        _wake.Set();
+        SignalWake();
+    }
+
+    private void SignalWake()
+    {
+        if (_disposed) return;
+        try
+        {
+            _wake.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shutdown raced with a wake request.
+        }
     }
 
     private sealed record VolumeRequest(string DeviceId, string SessionKey, float? Volume, bool? Mute,
@@ -75,7 +88,7 @@ public sealed class AudioSessionService : IAudioSessionService
             return done.Task;
         }
         _volumeRequests.Enqueue(new VolumeRequest(deviceId, sessionKey, volume, mute, done));
-        _wake.Set();
+        SignalWake();
         return done.Task;
     }
 
@@ -103,21 +116,29 @@ public sealed class AudioSessionService : IAudioSessionService
     {
         try
         {
-            var sessions = endpoint.Manager.Sessions;
-            for (int i = 0; i < sessions.Count; i++)
-            {
-                using var control = sessions[i];
-                if (control.GetSessionInstanceIdentifier != sessionKey) continue;
-                if (volume is { } v) control.SimpleAudioVolume.Volume = Math.Clamp(v, 0f, 1f);
-                if (mute is { } m) control.SimpleAudioVolume.Mute = m;
-                return null;
-            }
+            if (TryApplyVolume(endpoint.Manager.Sessions, sessionKey, volume, mute)) return null;
+            // A brand-new session may not be in the cached collection yet: refresh once and retry.
+            endpoint.Manager.RefreshSessions();
+            if (TryApplyVolume(endpoint.Manager.Sessions, sessionKey, volume, mute)) return null;
             return "the app's session has closed";
         }
         catch (Exception ex)
         {
             return ex.Message;
         }
+    }
+
+    private static bool TryApplyVolume(SessionCollection sessions, string sessionKey, float? volume, bool? mute)
+    {
+        for (int i = 0; i < sessions.Count; i++)
+        {
+            using var control = sessions[i];
+            if (control.GetSessionInstanceIdentifier != sessionKey) continue;
+            if (volume is { } v) control.SimpleAudioVolume.Volume = Math.Clamp(v, 0f, 1f);
+            if (mute is { } m) control.SimpleAudioVolume.Mute = m;
+            return true;
+        }
+        return false;
     }
 
     private void Run()
@@ -223,7 +244,7 @@ public sealed class AudioSessionService : IAudioSessionService
     private void OnSessionCreated(object sender, IAudioSessionControl newSession)
     {
         _scanRequested = true;
-        _wake.Set();
+        SignalWake();
     }
 
     /// <summary>Reads every session on one endpoint. For the peak device, the session controls are kept (added to
@@ -324,8 +345,11 @@ public sealed class AudioSessionService : IAudioSessionService
     {
         if (_disposed) return;
         _disposed = true;
-        _wake.Set();
-        _thread.Join(TimeSpan.FromSeconds(1));
+        try { _wake.Set(); } catch (ObjectDisposedException) { }
+        if (_thread.Join(TimeSpan.FromSeconds(1)))
+        {
+            _wake.Dispose();
+        }
     }
 
     private sealed class Endpoint : IDisposable

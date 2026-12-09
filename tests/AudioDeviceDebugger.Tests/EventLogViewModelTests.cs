@@ -162,4 +162,20 @@ public class EventLogViewModelTests
         Assert.Equal("0", log.CountText);
         Assert.Single(log.TakeUnsaved(null)); // the file is the full record
     }
+
+    [Fact]
+    public void Stale_merge_targets_are_pruned_once_past_the_threshold()
+    {
+        var log = new EventLogViewModel();
+        int count = EventLogViewModel.MergeTargetPruneThreshold + 10;
+        for (int i = 0; i < count; i++)
+        {
+            log.AddOrMerge(Make(seconds: 0, detail: $"old-{i}"), $"prop:old-{i}", Window, KeepFirstDetail);
+        }
+
+        // Adding one entry well past the max age triggers pruning of all old targets.
+        log.AddOrMerge(Make(seconds: 30, detail: "fresh"), "prop:fresh", Window, KeepFirstDetail);
+
+        Assert.Equal(1, log.MergeTargetCount);
+    }
 }

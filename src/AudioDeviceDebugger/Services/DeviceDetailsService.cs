@@ -7,11 +7,12 @@ namespace AudioDeviceDebugger.Services;
 
 public sealed class DeviceDetailsService : IDeviceDetailsService, IDisposable
 {
-    private readonly MMDeviceEnumerator _enumerator = new();
-
     public DeviceDetails GetDetails(string deviceId)
     {
-        using var device = _enumerator.GetDevice(deviceId);
+        // Create the enumerator on the calling (MTA) worker thread so every COM object lives and is disposed on the
+        // same thread, and never races with Dispose() during shutdown.
+        using var enumerator = new MMDeviceEnumerator();
+        using var device = enumerator.GetDevice(deviceId);
         using var reader = new EndpointPropertyReader(); // not device.FriendlyName — see EndpointPropertyReader
 
         return new DeviceDetails
@@ -30,7 +31,8 @@ public sealed class DeviceDetailsService : IDeviceDetailsService, IDisposable
 
     public IReadOnlyList<PropertyEntry> GetProperties(string deviceId)
     {
-        using var device = _enumerator.GetDevice(deviceId);
+        using var enumerator = new MMDeviceEnumerator();
+        using var device = enumerator.GetDevice(deviceId);
         return DumpProperties(device);
     }
 
@@ -38,7 +40,8 @@ public sealed class DeviceDetailsService : IDeviceDetailsService, IDisposable
     {
         try
         {
-            var mix = device.AudioClient.MixFormat;
+            using var client = device.AudioClient; // NAudio creates a fresh IAudioClient per access
+            var mix = client.MixFormat;
             return ToFormatInfo(mix, device.DataFlow == DataFlow.Render);
         }
         catch
@@ -52,8 +55,9 @@ public sealed class DeviceDetailsService : IDeviceDetailsService, IDisposable
     {
         try
         {
-            var mix = device.AudioClient.MixFormat;
-            bool supported = device.AudioClient.IsFormatSupported(
+            using var client = device.AudioClient; // NAudio creates a fresh IAudioClient per access
+            var mix = client.MixFormat;
+            bool supported = client.IsFormatSupported(
                 AudioClientShareMode.Exclusive, mix, out WaveFormatExtensible? closestMatch);
 
             bool isOutput = device.DataFlow == DataFlow.Render;
@@ -150,5 +154,5 @@ public sealed class DeviceDetailsService : IDeviceDetailsService, IDisposable
         _ => DeviceConnectionState.NotPresent,
     };
 
-    public void Dispose() => _enumerator.Dispose();
+    public void Dispose() { }
 }

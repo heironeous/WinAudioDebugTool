@@ -30,6 +30,7 @@ public sealed class LevelMeterService : ILevelMeterService
     private volatile bool _disposed;
 
     public event EventHandler<DeviceLevelChangedEventArgs>? LevelChanged;
+    public event EventHandler<CaptureStreamStatusEventArgs>? CaptureStreamStatusChanged;
 
     public LevelMeterService()
     {
@@ -102,7 +103,8 @@ public sealed class LevelMeterService : ILevelMeterService
                     if (monitors.ContainsKey(id)) continue;
                     if (retryAfter.TryGetValue(id, out var notBefore) && now < notBefore) continue;
 
-                    var monitor = Monitor.TryOpen(enumerator, id);
+                    var monitor = Monitor.TryOpen(enumerator, id,
+                        error => CaptureStreamStatusChanged?.Invoke(this, new CaptureStreamStatusEventArgs(id, error)));
                     if (monitor is null)
                     {
                         retryAfter[id] = now + RetryOpenAfter;
@@ -188,19 +190,23 @@ public sealed class LevelMeterService : ILevelMeterService
 
         private readonly MMDevice _device;
         private readonly bool _isCapture;
+        private readonly Action<string?> _onCaptureStatusChanged;
         private WasapiCapture? _capture;
         private DateTime _nextCaptureAttempt;
+        private string? _lastCaptureError;
+        private volatile Exception? _captureStoppedError;
 
-        private Monitor(MMDevice device, AudioMeterInformation meter)
+        private Monitor(MMDevice device, AudioMeterInformation meter, Action<string?> onCaptureStatusChanged)
         {
             _device = device;
             _isCapture = device.DataFlow == DataFlow.Capture;
+            _onCaptureStatusChanged = onCaptureStatusChanged;
             Meter = meter;
         }
 
         public AudioMeterInformation Meter { get; }
 
-        public static Monitor? TryOpen(MMDeviceEnumerator enumerator, string deviceId)
+        public static Monitor? TryOpen(MMDeviceEnumerator enumerator, string deviceId, Action<string?> onCaptureStatusChanged)
         {
             MMDevice? device = null;
             try
@@ -211,7 +217,7 @@ public sealed class LevelMeterService : ILevelMeterService
                     device.Dispose();
                     return null;
                 }
-                return new Monitor(device, device.AudioMeterInformation);
+                return new Monitor(device, device.AudioMeterInformation, onCaptureStatusChanged);
             }
             catch
             {
@@ -222,7 +228,7 @@ public sealed class LevelMeterService : ILevelMeterService
 
         /// <summary>Opens or closes the silent capture stream (inputs only; no-op for outputs). A failed open — e.g.
         /// another app holds the mic in exclusive mode, or mic access is blocked in Windows privacy settings — is
-        /// retried every couple of seconds while still wanted; the meter just reads 0 meanwhile.</summary>
+        /// reported once and retried every couple of seconds while still wanted; the meter reads 0 meanwhile.</summary>
         public void SetCaptureStreamOpen(bool open)
         {
             if (!_isCapture) return;
@@ -230,8 +236,19 @@ public sealed class LevelMeterService : ILevelMeterService
             if (!open)
             {
                 CloseCapture();
+                ReportCaptureError(null);
                 return;
             }
+
+            if (_captureStoppedError is { } stoppedError)
+            {
+                _captureStoppedError = null;
+                CloseCapture();
+                _nextCaptureAttempt = DateTime.UtcNow + RetryCaptureAfter;
+                ReportCaptureError(AudioErrorText.Describe(stoppedError));
+                return;
+            }
+
             if (_capture is not null || DateTime.UtcNow < _nextCaptureAttempt) return;
 
             WasapiCapture? capture = null;
@@ -239,18 +256,32 @@ public sealed class LevelMeterService : ILevelMeterService
             {
                 capture = new WasapiCapture(_device);
                 capture.DataAvailable += (_, _) => { }; // data discarded; the stream only feeds the endpoint meter
+                capture.RecordingStopped += (_, e) =>
+                {
+                    if (e.Exception is not null) _captureStoppedError = e.Exception;
+                };
                 capture.StartRecording();
                 _capture = capture;
+                ReportCaptureError(null);
             }
-            catch
+            catch (Exception ex)
             {
                 capture?.Dispose();
                 _nextCaptureAttempt = DateTime.UtcNow + RetryCaptureAfter;
+                ReportCaptureError(AudioErrorText.Describe(ex));
             }
+        }
+
+        private void ReportCaptureError(string? error)
+        {
+            if (_lastCaptureError == error) return;
+            _lastCaptureError = error;
+            _onCaptureStatusChanged(error);
         }
 
         private void CloseCapture()
         {
+            _captureStoppedError = null;
             if (_capture is null) return;
             try
             {
@@ -266,6 +297,7 @@ public sealed class LevelMeterService : ILevelMeterService
         public void Dispose()
         {
             CloseCapture();
+            ReportCaptureError(null);
             _device.Dispose();
         }
     }
