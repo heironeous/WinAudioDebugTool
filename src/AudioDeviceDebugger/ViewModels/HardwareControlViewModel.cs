@@ -33,7 +33,10 @@ public sealed class HardwareControlViewModel : INotifyPropertyChanged
 
     public double MinDb => _control.MinDb;
     public double MaxDb => _control.MaxDb;
-    public double StepDb => _control.StepDb;
+    public double StepDb => _control.StepDb > 0 ? _control.StepDb : 0.5;
+    public double LargeStepDb => Math.Max(3.0, StepDb);
+    /// <summary>True for coarse discrete-step sliders such as Realtek Mic Boost (0 / +10 / +20 / +30 dB).</summary>
+    public bool HasCoarseStep => _control.StepDb >= 1.0;
 
     /// <summary>The node's level in dB (all channels), snapped to the driver's step.</summary>
     public double LevelDb

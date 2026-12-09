@@ -92,6 +92,23 @@ public class DeviceTopologyTests
         Assert.Equal(30, row.LevelDb);
         Assert.Equal(2, edits);
         Assert.Equal("+30.0 dB", row.LevelText);
+        Assert.True(row.HasCoarseStep);
+        Assert.Equal(10, row.LargeStepDb);
+
+        var fine = new HardwareControlViewModel(new HardwareControl("v2", TopologyControlKind.Volume, "Speakers", -10, -65.25f, 0, 0.03125f, false));
+        Assert.False(fine.HasCoarseStep);
+        Assert.Equal(3, fine.LargeStepDb);
+    }
+
+    [Fact]
+    public void Loudness_and_agc_switch_labels_and_toggles()
+    {
+        var loudness = new HardwareControlViewModel(new HardwareControl("l", TopologyControlKind.Loudness, "Headphones", 0, 0, 0, 0, false));
+        Assert.Equal("Headphones: loudness", loudness.SwitchLabel);
+        Assert.True(loudness.IsSwitch);
+        Assert.False(loudness.IsLevel);
+        loudness.IsOn = true;
+        Assert.True(loudness.Current.Enabled);
     }
 
     [Fact]

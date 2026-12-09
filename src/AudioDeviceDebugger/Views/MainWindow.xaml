@@ -1535,7 +1535,8 @@
                                                             <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
                                                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                             <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" VerticalAlignment="Center"
-                                                                    Minimum="{Binding MinDb}" Maximum="{Binding MaxDb}" SmallChange="{Binding StepDb}" LargeChange="3"
+                                                                    Minimum="{Binding MinDb}" Maximum="{Binding MaxDb}" SmallChange="{Binding StepDb}" LargeChange="{Binding LargeStepDb}"
+                                                                    TickFrequency="{Binding StepDb}" IsSnapToTickEnabled="{Binding HasCoarseStep}"
                                                                     Value="{Binding LevelDb, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                                     AutomationProperties.Name="{Binding Name}"/>
                                                             <TextBlock Grid.Column="2" Text="{Binding LevelText}" FontSize="{StaticResource FontLabel}"

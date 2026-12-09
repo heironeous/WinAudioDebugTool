@@ -40,8 +40,19 @@ internal static class DeviceTopologyReader
     public static void SetLevel(string endpointId, bool isOutput, string globalId, float levelDb) =>
         WithControl(endpointId, isOutput, globalId, IidAudioVolumeLevel, control =>
         {
+            var volume = (IAudioVolumeLevel)control;
             var guid = Guid.Empty;
-            Check(((IAudioVolumeLevel)control).SetLevelUniform(levelDb, ref guid));
+            int hr = volume.SetLevelUniform(levelDb, ref guid);
+            if (hr < 0 && volume.GetChannelCount(out uint channels) >= 0 && channels > 0)
+            {
+                // Some Realtek mic-boost and USB headset drivers fail SetLevelUniform; fall back to per-channel SetLevel.
+                for (uint c = 0; c < channels; c++)
+                {
+                    hr = volume.SetLevel(c, levelDb, ref guid);
+                    if (hr < 0) break;
+                }
+            }
+            Check(hr);
         });
 
     /// <summary>Switches the AGC, mute or loudness node <paramref name="globalId"/> on or off.</summary>
