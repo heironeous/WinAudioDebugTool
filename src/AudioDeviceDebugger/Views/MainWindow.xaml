@@ -545,6 +545,23 @@
                                     <TextBlock Text="{Binding SelectedDeviceBandwidth.BadgeText, Mode=OneWay}"
                                                Style="{StaticResource ChipText}" Foreground="{DynamicResource Accent}"/>
                                 </Border>
+                                <ToggleButton IsChecked="{Binding IsLiveSpectrumEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleLiveSpectrum}"
+                                              Margin="0,0,6,4" Padding="8,2,8,3" AutomationProperties.Name="Live spectrum"
+                                              ToolTip="Toggle real-time FFT spectrum analyzer with live Narrowband / Wideband / Full-band call-mode badge (works for both outputs and mics)">
+                                    <ToggleButton.Style>
+                                        <Style TargetType="ToggleButton" BasedOn="{StaticResource FlatIconToggle}">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ControlOutline}"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Style.Triggers>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ToggleButton.Style>
+                                    <TextBlock Text="Spectrum" FontSize="{StaticResource FontCaption}"/>
+                                </ToggleButton>
                                 <Button Click="CopyIdButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
                                         Padding="8,2,8,3" Margin="0,0,6,4" AutomationProperties.Name="Copy endpoint ID">
                                     <Button.ToolTip>
@@ -568,6 +585,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" MinHeight="60"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Margin="0,0,0,8" CornerRadius="6" BorderThickness="1"
@@ -575,8 +593,15 @@
                         <local:LevelGraph x:Name="DetailGraph" Background="Transparent" Margin="1"/>
                     </Border>
 
+                    <!-- Collapsible live spectrum analyzer (outputs via WASAPI loopback, inputs via WASAPI capture). -->
+                    <Border Grid.Row="1" Margin="0,0,0,8" Height="96" CornerRadius="6" BorderThickness="1"
+                            Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource BorderSubtle}"
+                            Visibility="{Binding IsLiveSpectrumEnabled, Converter={StaticResource BoolToVisibility}}">
+                        <local:SpectrumView Result="{Binding LiveSpectrum}" Margin="2"/>
+                    </Border>
+
                     <!-- Channel strip: per-channel meter + dB readout + play button; "Cycle all" plays each in turn. -->
-                    <DockPanel Grid.Row="1"
+                    <DockPanel Grid.Row="2"
                                Visibility="{Binding HasChannels, Converter={StaticResource BoolToVisibility}}">
                         <StackPanel DockPanel.Dock="Left" Width="104" Margin="0,0,12,0" VerticalAlignment="Top">
                             <TextBlock Text="CHANNELS" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"/>

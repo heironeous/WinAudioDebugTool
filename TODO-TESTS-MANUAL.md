@@ -79,6 +79,10 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Raw playback path (Device Settings tab):**
   - Select an active output (e.g. laptop Realtek speakers with vendor EQ/enhancements enabled), click normal **Test** in the device list, then open **Device Settings → Audio enhancements** and click **Test raw playback**.
   - Verify the raw playback test plays cleanly (bypassing render APO processing) or reports `AUDCLNT_E_RAW_MODE_UNSUPPORTED` on drivers without raw render support, and logs active render effects (if any) in **Events**.
+- [ ] **Live spectrum analyzer (header card Spectrum toggle):**
+  - Select an active output playing music, click **Spectrum** in the header card, and verify the real-time log-frequency `SpectrumView` appears below the level graph showing live frequency response and a **Full band** (or call-mode) badge.
+  - Switch to an active microphone while **Spectrum** is toggled on and speak; verify the live spectrum tracks your voice and switches badge between **Quiet / idle** and **Full band / Wideband / Narrowband**.
+  - Toggle **Spectrum** off and verify the panel collapses cleanly and closes its loopback/capture stream.
 
 ---
 

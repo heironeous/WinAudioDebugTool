@@ -40,6 +40,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IGhostEndpointService _ghostEndpointService;
     private readonly IMultiOutputService _multiOutputService;
     private readonly IMicMonitorService _micMonitorService;
+    private readonly ILiveSpectrumService _liveSpectrumService;
     private readonly IBackgroundPreferences _backgroundPreferences;
     private readonly IAudioGlitchMonitor _glitchMonitor;
     private readonly IWindowsSystemLogService _systemLogService;
@@ -74,6 +75,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IGhostEndpointService? ghostEndpointService = null,
         IMultiOutputService? multiOutputService = null,
         IMicMonitorService? micMonitorService = null,
+        ILiveSpectrumService? liveSpectrumService = null,
         IBackgroundPreferences? backgroundPreferences = null,
         IAudioGlitchMonitor? glitchMonitor = null,
         IWindowsSystemLogService? systemLogService = null)
@@ -95,6 +97,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _ghostEndpointService = ghostEndpointService ?? new GhostEndpointService();
         _multiOutputService = multiOutputService ?? new MultiOutputService();
         _micMonitorService = micMonitorService ?? new MicMonitorService();
+        _liveSpectrumService = liveSpectrumService ?? new LiveSpectrumService();
         _backgroundPreferences = backgroundPreferences ?? new BackgroundPreferences();
         _glitchMonitor = glitchMonitor ?? new AudioGlitchMonitor();
         _systemLogService = systemLogService ?? new WindowsSystemLogService();
@@ -142,6 +145,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _multiOutputService.ErrorOccurred += OnMultiOutputError;
         _micMonitorService.SessionChanged += OnMicMonitorSessionChanged;
         _micMonitorService.ErrorOccurred += OnMicMonitorError;
+        _liveSpectrumService.SpectrumUpdated += OnLiveSpectrumUpdated;
+        _liveSpectrumService.ErrorOccurred += OnLiveSpectrumError;
         _glitchMonitor.GlitchDetected += OnGlitchDetected;
         _glitchMonitor.ErrorOccurred += OnGlitchMonitorError;
 
@@ -385,6 +390,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(MicMonitorButtonText));
             OnPropertyChanged(nameof(SelectedMicCaptureError));
             NotifySelectedBandwidthChanged();
+            SyncLiveSpectrumToSelection();
             if (!CanOpenRecordingsPanel && OpenSidePanel == SidePanel.Recordings)
             {
                 OpenSidePanel = SidePanel.None;
@@ -405,7 +411,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         get => _isWindowMinimized;
         set
         {
-            if (SetField(ref _isWindowMinimized, value)) UpdateCaptureStream();
+            if (SetField(ref _isWindowMinimized, value))
+            {
+                UpdateCaptureStream();
+                SyncLiveSpectrumToSelection();
+            }
         }
     }
 
@@ -3312,6 +3322,73 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             LogForDevice(null, AudioEventKind.Error, AudioEventSource.ThisApp, message);
         });
 
+    // ---- Live spectrum analyzer (any active input or output) -------------------------------------------------------
+
+    private bool _isLiveSpectrumEnabled;
+    private BandwidthResult? _liveSpectrum;
+
+    public bool IsLiveSpectrumEnabled
+    {
+        get => _isLiveSpectrumEnabled;
+        set
+        {
+            if (_isLiveSpectrumEnabled == value) return;
+            _isLiveSpectrumEnabled = value;
+            OnPropertyChanged(nameof(IsLiveSpectrumEnabled));
+            SyncLiveSpectrumToSelection();
+        }
+    }
+
+    public BandwidthResult? LiveSpectrum
+    {
+        get => _liveSpectrum;
+        private set => SetField(ref _liveSpectrum, value);
+    }
+
+    public bool CanToggleLiveSpectrum => SelectedDevice?.IsActive == true;
+
+    private void SyncLiveSpectrumToSelection()
+    {
+        OnPropertyChanged(nameof(CanToggleLiveSpectrum));
+        if (!_isLiveSpectrumEnabled || _isWindowMinimized || SelectedDevice is not { IsActive: true } row)
+        {
+            _liveSpectrumService.Stop();
+            LiveSpectrum = null;
+            return;
+        }
+        if (string.Equals(_liveSpectrumService.DeviceId, row.Device.Id, StringComparison.OrdinalIgnoreCase)
+            && _liveSpectrumService.IsRunning)
+        {
+            return;
+        }
+        LiveSpectrum = null;
+        try
+        {
+            _liveSpectrumService.Start(row.Device.Id, row.IsOutput);
+        }
+        catch (Exception ex)
+        {
+            _isLiveSpectrumEnabled = false;
+            OnPropertyChanged(nameof(IsLiveSpectrumEnabled));
+            SetStatus($"Couldn't start live spectrum on \"{row.Device.FriendlyName}\": {AudioErrorText.Describe(ex)}");
+        }
+    }
+
+    private void OnLiveSpectrumUpdated(object? sender, BandwidthResult result) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed && _isLiveSpectrumEnabled) LiveSpectrum = result;
+        });
+
+    private void OnLiveSpectrumError(object? sender, string message) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            _isLiveSpectrumEnabled = false;
+            LiveSpectrum = null;
+            OnPropertyChanged(nameof(IsLiveSpectrumEnabled));
+            SetStatus(message);
+        });
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
@@ -3511,6 +3588,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _micMonitorService.SessionChanged -= OnMicMonitorSessionChanged;
         _micMonitorService.ErrorOccurred -= OnMicMonitorError;
         _micMonitorService.Dispose();
+        _liveSpectrumService.SpectrumUpdated -= OnLiveSpectrumUpdated;
+        _liveSpectrumService.ErrorOccurred -= OnLiveSpectrumError;
+        _liveSpectrumService.Dispose();
         _glitchMonitor.GlitchDetected -= OnGlitchDetected;
         _glitchMonitor.ErrorOccurred -= OnGlitchMonitorError;
         _glitchMonitor.Dispose();

@@ -74,7 +74,7 @@ Manage what Windows hides several menus deep. Per-app routing, per-app volume an
 - [x] **Loopback capture of outputs** (WASAPI loopback): added `CaptureMode.Loopback` and `AudioTestService.StartOutputLoopbackCapture` in the **Capture** tab (formerly **Raw recording**, now enabled for active outputs too) with waveform view, WAV export, configurable duration, Record only, and playback.
 - [x] **Per-app capture** (process loopback, Windows 10 2004+): added `CaptureMode.AppLoopback`, `AudioTestService.StartAppLoopbackCapture` (via `ProcessLoopbackCapture`), and **Record \<app\> only…** in the Processes tab's per-app route menu, landing in the **Capture** tab's **App capture** row with waveform, playback, and WAV export.
 - [x] **Raw playback path.** Added `AudioTestService.StartRawTestSound` (`IAudioClient2::SetClientProperties` with `AUDCLNT_STREAMOPTIONS_RAW`, plus `IAudioEffectsManager` active-effect readback on Windows 11), exposed via **Test raw playback** in **Device Settings → Audio enhancements** for active outputs.
-- [ ] **Live spectrum / spectrogram** for any device, generalizing Section 5's planned `SpectrumView` (with live narrowband / wideband / fullband call-mode badge).
+- [x] **Live spectrum / spectrogram** for any device, generalizing Section 5's `Views/SpectrumView`: added `Services/LiveSpectrumService.cs` (`LiveSpectrumAccumulator` + WASAPI loopback for outputs / capture for inputs) toggled via the **Spectrum** button in the device header card with a live Narrowband / Wideband / Super-wideband / Full-band call-mode badge.
 
 ---
 

@@ -111,4 +111,23 @@ public class BandwidthAnalyzerTests
         Assert.Contains("clipped", result.Quality.ShortSummary);
         Assert.Contains("DC", result.Quality.ShortSummary);
     }
+
+    [Fact]
+    public void LiveSpectrumAccumulator_emits_frames_for_active_and_quiet_streams()
+    {
+        var acc = new LiveSpectrumAccumulator(48000);
+        // Push silence: should emit a quiet/idle frame once 4096 samples arrive.
+        var silence = new float[4096];
+        var quiet = acc.PushInterleaved(silence, channels: 1);
+        Assert.NotNull(quiet);
+        Assert.Equal("Quiet / idle", quiet!.BadgeText);
+        Assert.NotEmpty(quiet.Bands);
+
+        // Push broadband noise for several hops: should classify as FullBand.
+        var noiseTake = MakeFilteredNoise(48000, 0.5, null, amplitude: 0.3f);
+        var active = acc.PushInterleaved(noiseTake.Interleaved, channels: 1);
+        Assert.NotNull(active);
+        Assert.Equal(BandwidthClass.FullBand, active!.Classification);
+        Assert.Contains("Full band", active.BadgeText);
+    }
 }

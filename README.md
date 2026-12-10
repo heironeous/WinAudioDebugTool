@@ -64,7 +64,7 @@ selected, even with the **Disabled** chip off.
   the moment it happened.
 
 **Details** for the selected device: a header card (roles, state, shared- and exclusive-mode formats, whether the driver
-supports raw (unprocessed) capture, a button that copies the endpoint ID), a rolling dB level graph with peak hold and
+supports raw (unprocessed) capture, a bandwidth badge after recordings, a **Spectrum** toggle for a live log-frequency FFT spectrum with Narrowband / Wideband / Full-band badge, and a button that copies the endpoint ID), a rolling dB level graph with peak hold and
 colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
 
 **Side panel tabs** (beside the header card; one open at a time — click the open tab to close it)
