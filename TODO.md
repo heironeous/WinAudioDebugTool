@@ -87,7 +87,7 @@ One button that answers "am I ready for this meeting?" with a short green / yell
 - [ ] **Level & bandwidth check:** Is the speech level healthy, and is the bandwidth wideband or better (bandwidth analysis, below)?
 - [ ] **Acoustic echo path check:** Play a short chirp and check whether the mic picks it up (acoustic coupling).
 - [ ] **Call-mode, exclusive-lock & latency check:** Is the headset already in call mode (via active mic sessions), is another app holding an exclusive lock, and what is the round-trip latency (below)?
-- [ ] **Mic quality metrics:** After a mic test, report noise floor, signal-to-noise ratio (SNR), clipped sample count, and DC offset alongside the bandwidth verdict.
+- [x] **Mic quality metrics:** Extracted alongside bandwidth analysis in `Services/BandwidthAnalyzer.cs` (`MicQualityMetrics`: noise floor, signal RMS, SNR, clipped sample count, DC offset, and all-zero dead-mic detection) and shown in the Capture panel and status bar after every recording.
 
 ### Needs first: call-mode detection from a recording (specified)
 Goal: after a mic test, report the *audio bandwidth* actually reaching Windows, which shows the Bluetooth codec in use even through a USB dongle, where Windows sees no format change.
@@ -105,21 +105,10 @@ Goal: after a mic test, report the *audio bandwidth* actually reaching Windows, 
   - A Bluetooth headset *mic* only works in a call codec, so for headset mics this tells narrowband from wideband or better call quality.
   - The headset's *playback* degradation can't be measured directly (we can't record what the headset plays); it is inferred from active mic sessions instead (mic open ⇒ dongle switches to call mode).
   - The endpoint's own sample rate caps the result (Nyquist = rate / 2). A 16 kHz endpoint can never show more than 8 kHz, so the report must say "limited by the device format" rather than "call mode".
-- [ ] **Analysis (`Services/BandwidthAnalyzer.cs`).** Pure, unit-testable function: `Analyze(RecordedTake take) → BandwidthResult`.
-  - Mix channels to mono or analyse the loudest channel.
-  - Average the power spectrum over the recording (Welch's method): 4,096-point FFT frames (`NAudio.Dsp.FastFourierTransform`), Hann window, 50% overlap.
-  - **Signal frames only:** skip frames whose RMS is below `median frame + 10 dB` (silence / room noise); require ≥ ~1 s of active frames, else return "not enough signal — speak during the test".
-  - Smooth into 1/6-octave bands; take the 300 Hz–3 kHz speech band level as reference.
-  - **Find the cutoff:** highest band within 45 dB of reference and above the quiet-frame noise floor in that band. A steep drop (≥ 25 dB within one 1/6-octave step) marks a codec "brick wall" vs. natural roll-off; report which it was.
-  - **Classify:** ≤ 4.5 kHz narrowband; ≤ 8.5 kHz wideband; ≤ 16.5 kHz super-wideband; else full band. Treat a cutoff within 10% of Nyquist as "limited by device format".
-  - Tune starting thresholds on real recordings (headsets, laptop mic arrays, USB mics).
-- [ ] **Hook-up.** Run analysis on a pool thread in `RunTestAsync` when an input test completes using the kept `RecordedTake`, and store the result next to `_takes`.
-- [ ] **UI & `Views/SpectrumView`.**
-  - Details panel summary line (e.g., *"Bandwidth: ≈ 7.9 kHz (sharp cutoff) — wideband call quality (e.g. HFP mSBC). Format 16 kHz."*) plus short form in the status bar.
-  - `Views/SpectrumView`: averaged spectrum on a log frequency axis (50 Hz to Nyquist) and dB scale, markers at 4 / 8 / 16 kHz and detected cutoff, styled like `LevelGraph`.
-- [ ] **Verification & tuning.**
-  - Unit tests: white noise and speech-like noise low-passed at 3.4, 7, 14, and 20 kHz, plus silence and too-short-signal cases.
-  - Hardware verification (Intel array → full band, Jabra headset mic → wideband); record measured values in [docs/design-notes.md](docs/design-notes.md).
+- [x] **Analysis (`Services/BandwidthAnalyzer.cs`).** Pure, unit-testable `BandwidthAnalyzer.Analyze(RecordedTake)` implementing Welch's 4,096-point Hann FFT (50% overlap), active-frame selection, 1/6-octave smoothing, 300 Hz–3 kHz reference, cutoff & sharp brick-wall detection, Narrowband/Wideband/SuperWideband/FullBand classification, and format-limited detection.
+- [x] **Hook-up.** Runs on a pool thread in `RunTestAsync` when any mic/loopback capture completes (and when picking a take row in Capture), storing the result next to `_takes` and logging to Events.
+- [x] **UI & `Views/SpectrumView`.** Added `Views/SpectrumView.cs` (log-frequency 50 Hz–Nyquist dB spectrum with 100 Hz / 1 k / 4 k / 8 k / 16 kHz markers and cutoff line), displayed in the Capture panel with summary + mic quality metrics, plus a bandwidth badge in the header card and status bar.
+- [x] **Verification & tuning.** Unit tests in `tests/AudioDeviceDebugger.Tests/BandwidthAnalyzerTests.cs` cover low-passed noise at 3.4, 7, and 14 kHz, 48 kHz full-band, 16 kHz format-limited, dead mic, short/quiet signals, clipping, and DC offset; real-hardware tuning is tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
 - *Open questions:* Is the spectrum plot wanted or only the one-line verdict? Should "Record only" be added?
 
 ### Needs first: latency numbers

@@ -384,6 +384,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(IsMonitoringSelectedMic));
             OnPropertyChanged(nameof(MicMonitorButtonText));
             OnPropertyChanged(nameof(SelectedMicCaptureError));
+            NotifySelectedBandwidthChanged();
             if (!CanOpenRecordingsPanel && OpenSidePanel == SidePanel.Recordings)
             {
                 OpenSidePanel = SidePanel.None;
@@ -603,7 +604,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _takeErrors.Remove(id);
         _stripMode.Remove(id);
         _takeOrder.Remove(id);
+        _bandwidthByDevice.Remove(id);
         RefreshChannelControls();
+        NotifySelectedBandwidthChanged();
         SetStatus($"Cleared the stored recordings for \"{row.Device.FriendlyName}\".");
     }
 
@@ -897,6 +900,48 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             $"Playback of the {line.Name} recording");
     }
 
+    private readonly Dictionary<string, BandwidthResult> _bandwidthByDevice = new(StringComparer.OrdinalIgnoreCase);
+
+    public BandwidthResult? SelectedDeviceBandwidth =>
+        SelectedDevice is { } row && _bandwidthByDevice.TryGetValue(row.Device.Id, out var res) ? res : null;
+
+    public bool HasSelectedDeviceBandwidth => SelectedDeviceBandwidth is not null;
+
+    public string SelectedDeviceBandwidthText => SelectedDeviceBandwidth?.SummaryText ?? "";
+
+    public string SelectedDeviceQualityText => SelectedDeviceBandwidth?.Quality.ShortSummary ?? "";
+
+    private void NotifySelectedBandwidthChanged()
+    {
+        OnPropertyChanged(nameof(SelectedDeviceBandwidth));
+        OnPropertyChanged(nameof(HasSelectedDeviceBandwidth));
+        OnPropertyChanged(nameof(SelectedDeviceBandwidthText));
+        OnPropertyChanged(nameof(SelectedDeviceQualityText));
+    }
+
+    private async Task AnalyzeTakeBandwidthAsync(string deviceId, RecordedTake take, bool logEvent = false)
+    {
+        try
+        {
+            var result = await Task.Run(() => BandwidthAnalyzer.Analyze(take));
+            if (_disposed) return;
+            _bandwidthByDevice[deviceId] = result;
+            if (SelectedDevice?.Device.Id == deviceId)
+            {
+                NotifySelectedBandwidthChanged();
+            }
+            if (logEvent)
+            {
+                LogForDevice(deviceId, AudioEventKind.TestProgress, AudioEventSource.ThisApp,
+                    $"{result.SummaryText} ({result.Quality.ShortSummary})");
+            }
+        }
+        catch
+        {
+            // Non-fatal: keep UI responsive even on unexpected take shapes.
+        }
+    }
+
     /// <summary>Makes the channel strip play the channels of this recording.</summary>
     public void SelectStripTake(TakeRowViewModel line)
     {
@@ -904,6 +949,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null || line.Take is null) return;
         _stripMode[row.Device.Id] = line.Mode;
         RefreshChannelControls();
+        _ = AnalyzeTakeBandwidthAsync(row.Device.Id, line.Take);
     }
 
     /// <summary>Raised on the UI thread with a fresh sample whenever the *currently selected* device
@@ -1572,7 +1618,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 StoreTakes(id, session.ModeTakes, session.ModeErrors, CaptureMode.Raw);
             }
-            SetStatus(outcome.Message);
+            var analyzedTake = session.ModeTakes.FirstOrDefault(t => t.Mode == CaptureMode.Raw)
+                ?? session.ModeTakes.FirstOrDefault()
+                ?? session.Take;
+            if (analyzedTake is not null)
+            {
+                await AnalyzeTakeBandwidthAsync(id, analyzedTake, logEvent: true);
+            }
+            string statusLine = analyzedTake is not null && _bandwidthByDevice.TryGetValue(id, out var bw)
+                ? $"{outcome.Message} {bw.BadgeText} · {bw.Quality.ShortSummary}"
+                : outcome.Message;
+            SetStatus(statusLine);
             LogForDevice(id, outcome.Success ? AudioEventKind.TestFinished : AudioEventKind.Error,
                 AudioEventSource.ThisApp, outcome.Message);
         }

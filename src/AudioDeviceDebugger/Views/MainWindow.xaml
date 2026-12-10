@@ -539,6 +539,12 @@
                                     </Border.Style>
                                     <TextBlock Text="Unbalanced" Style="{StaticResource ChipText}" Foreground="{DynamicResource Caution}"/>
                                 </Border>
+                                <Border ToolTip="{Binding SelectedDeviceBandwidthText}"
+                                        Visibility="{Binding HasSelectedDeviceBandwidth, Converter={StaticResource BoolToVisibility}}"
+                                        Style="{StaticResource Chip}">
+                                    <TextBlock Text="{Binding SelectedDeviceBandwidth.BadgeText, Mode=OneWay}"
+                                               Style="{StaticResource ChipText}" Foreground="{DynamicResource Accent}"/>
+                                </Border>
                                 <Button Click="CopyIdButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
                                         Padding="8,2,8,3" Margin="0,0,6,4" AutomationProperties.Name="Copy endpoint ID">
                                     <Button.ToolTip>
@@ -1306,7 +1312,19 @@
                                     </TextBlock>
                                 </DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="{Binding RecordingsDescription}" FontSize="{StaticResource FontCaption}"
-                                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <!-- Recorded bandwidth analysis & mic quality metrics + log-frequency SpectrumView. -->
+                                <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="8,6" CornerRadius="4"
+                                        Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                        Visibility="{Binding HasSelectedDeviceBandwidth, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding SelectedDeviceBandwidthText}" FontSize="{StaticResource FontCaption}"
+                                                   Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding SelectedDeviceQualityText}" FontSize="{StaticResource FontCaption}"
+                                                   Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4" TextWrapping="Wrap"/>
+                                        <local:SpectrumView Height="86" Result="{Binding SelectedDeviceBandwidth}"/>
+                                    </StackPanel>
+                                </Border>
                                 <!-- A ListBox (not an ItemsControl) so lines can be picked by keyboard / UI Automation too.
                                      Selecting a line only tells the view model; the highlight shows IsStripSource. -->
                                 <ListBox x:Name="TakesList" ItemsSource="{Binding SelectedDeviceTakes}" SelectionChanged="TakesList_SelectionChanged"

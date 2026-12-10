@@ -79,3 +79,13 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Raw playback path (Device Settings tab):**
   - Select an active output (e.g. laptop Realtek speakers with vendor EQ/enhancements enabled), click normal **Test** in the device list, then open **Device Settings → Audio enhancements** and click **Test raw playback**.
   - Verify the raw playback test plays cleanly (bypassing render APO processing) or reports `AUDCLNT_E_RAW_MODE_UNSUPPORTED` on drivers without raw render support, and logs active render effects (if any) in **Events**.
+
+---
+
+## Section 5 — Pre-call check, bandwidth & latency
+
+- [ ] **Bandwidth analysis, SpectrumView & mic quality metrics (Capture tab):**
+  - Run a mic **Test** or **Record A/B** while speaking clearly for 3–5 s on the laptop's Intel mic array; verify the header card badge and **Capture** tab show **Full band**, the `SpectrumView` curve extends past 16 kHz, and noise floor / SNR / clipping metrics appear.
+  - Repeat on a Bluetooth headset mic (e.g. Jabra Evolve3 75 / Link 390); verify the bandwidth verdict shows **Wideband** (~7–8 kHz) or **Narrowband** (~3.5–4 kHz) with the cutoff marker in `SpectrumView`.
+  - Click between Raw, Call, and Standard take rows and verify the spectrum and quality metrics update for each take.
+  - Mute the mic in hardware (e.g. boom up) and record; verify the dead-mic / all-zero warning appears.
