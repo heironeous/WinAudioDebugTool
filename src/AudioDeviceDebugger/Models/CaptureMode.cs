@@ -13,6 +13,9 @@ public enum CaptureMode
 
     /// <summary>The RAW stream option: the driver's and Windows' processing bypassed (if the driver supports it).</summary>
     Raw,
+
+    /// <summary>WASAPI loopback capture of an output endpoint: what Windows is playing through that output.</summary>
+    Loopback,
 }
 
 public static class CaptureModeText
@@ -21,6 +24,7 @@ public static class CaptureModeText
     {
         CaptureMode.Communications => "Call",
         CaptureMode.Raw => "Raw",
+        CaptureMode.Loopback => "Loopback",
         _ => "Standard",
     };
 
@@ -28,6 +32,7 @@ public static class CaptureModeText
     {
         CaptureMode.Communications => "what call apps (Teams, Webex…) receive — the other side hears this, plus the app's own processing",
         CaptureMode.Raw => "no processing — straight from the microphone",
+        CaptureMode.Loopback => "what Windows plays through this output (WASAPI loopback)",
         _ => "default processing — what most apps receive",
     };
 }

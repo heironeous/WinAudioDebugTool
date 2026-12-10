@@ -32,6 +32,7 @@ public sealed class TakeRowViewModel : INotifyPropertyChanged
         : $"{Take.Channels} ch · {Take.SampleRate / 1000.0:0.#} kHz · {Take.Duration.TotalSeconds:0.0} s";
 
     public string EffectsText => Take is null ? ""
+        : Mode == CaptureMode.Loopback ? "WASAPI loopback"
         : Take.Effects is null ? "effects not checked"
         : ActiveEffects(Take).Count == 0 ? "no effects"
         : string.Join(", ", ActiveEffects(Take));

@@ -70,3 +70,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Select an active output with exclusive mode allowed, open **Device Settings → Exclusive mode**, click **Test exclusive playback ▾**, and pick the current format (and another supported rate/depth if offered).
   - Verify the test clip plays cleanly in exclusive mode, other apps' sound is bypassed while it plays, and the Events tab logs the buffer size/period and pass verdict.
   - Uncheck **Allow apps to take exclusive control of this device**, verify **Test exclusive playback** disables cleanly (or fails with `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED` if disallowed externally).
+- [ ] **Loopback capture of outputs (Capture tab):**
+  - Select an active output (e.g. speakers or headphones) while music/video is playing on it, open **Capture**, and click **Record loopback** (try both **Record only** on and off).
+  - Verify the **Loopback** take row shows the captured level, duration, waveform view, plays back cleanly via its **Play** button, and exports a valid `.wav` file via **WAV**.

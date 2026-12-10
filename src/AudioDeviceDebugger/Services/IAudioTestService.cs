@@ -31,6 +31,10 @@ public interface IAudioTestService
     /// at once, then plays the Raw and Call takes back to back unless <paramref name="recordOnly"/> is true.</summary>
     AudioTestSession StartModeComparison(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
 
+    /// <summary>WASAPI loopback capture of an output endpoint: records what is playing through
+    /// <paramref name="outputDeviceId"/> and optionally plays it back on <paramref name="playbackOutputDeviceId"/>.</summary>
+    AudioTestSession StartOutputLoopbackCapture(string outputDeviceId, string? playbackOutputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
+
     /// <summary>Plays whole recordings (all channels, mixed to the output) one after another.</summary>
     AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId);
 

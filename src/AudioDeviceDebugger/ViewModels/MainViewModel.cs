@@ -489,9 +489,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsDriverPanelOpen { get => OpenSidePanel == SidePanel.Driver; set => SetSidePanel(SidePanel.Driver, value); }
     public bool IsSettingsPanelOpen { get => OpenSidePanel == SidePanel.Settings; set => SetSidePanel(SidePanel.Settings, value); }
 
-    /// <summary>Raw recording only applies to microphones: its tab is greyed out while an output is selected (and
-    /// selecting an output closes the panel).</summary>
-    public bool CanOpenRecordingsPanel => SelectedDevice?.IsOutput != true;
+    /// <summary>Capture panel works for any active device: Raw/Call/Standard A/B recording for mics, and WASAPI
+    /// loopback capture for outputs.</summary>
+    public bool CanOpenRecordingsPanel => SelectedDevice?.IsActive == true;
 
     private void SetSidePanel(SidePanel panel, bool open)
     {
@@ -607,18 +607,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SetStatus($"Cleared the stored recordings for \"{row.Device.FriendlyName}\".");
     }
 
-    // ---- RECORDINGS (inputs): last take per processing mode, for A/B listening ----
+    // ---- CAPTURE (inputs: Raw / Call / Standard A/B; outputs: WASAPI loopback) ----
 
-    /// <summary>One fixed line per mode, in comparison order: Raw, Call, Standard.</summary>
-    public ObservableCollection<TakeRowViewModel> SelectedDeviceTakes { get; } = new()
-    {
+    private readonly TakeRowViewModel[] _inputTakeRows =
+    [
         new TakeRowViewModel(CaptureMode.Raw),
         new TakeRowViewModel(CaptureMode.Communications),
         new TakeRowViewModel(CaptureMode.Standard),
-    };
+    ];
+
+    private readonly TakeRowViewModel[] _outputTakeRows =
+    [
+        new TakeRowViewModel(CaptureMode.Loopback),
+    ];
+
+    /// <summary>Take rows for the selected device: Raw/Call/Standard for inputs, Loopback for outputs.</summary>
+    public ObservableCollection<TakeRowViewModel> SelectedDeviceTakes { get; } = new();
 
     private bool _showRecordings;
-    /// <summary>The RECORDINGS section applies (an active input is selected).</summary>
+    /// <summary>The Capture section applies (any active input or output is selected).</summary>
     public bool ShowRecordings
     {
         get => _showRecordings;
@@ -630,6 +637,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _recordingsSummary;
         private set => SetField(ref _recordingsSummary, value);
+    }
+
+    private string _recordButtonText = "Record A/B";
+    public string RecordButtonText
+    {
+        get => _recordButtonText;
+        private set => SetField(ref _recordButtonText, value);
+    }
+
+    private string _recordingsDescription = "";
+    public string RecordingsDescription
+    {
+        get => _recordingsDescription;
+        private set => SetField(ref _recordingsDescription, value);
     }
 
     private string _recordAbToolTip = "";
@@ -644,7 +665,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var row = SelectedDevice;
         string id = row?.Device.Id ?? "";
         bool active = row?.IsActive == true;
-        ShowRecordings = active && row!.Device.Direction == AudioDirection.Input;
+        bool isOutput = row?.IsOutput == true;
+        ShowRecordings = active;
+
+        var targetRows = isOutput ? _outputTakeRows : _inputTakeRows;
+        if (SelectedDeviceTakes.Count != targetRows.Length || (targetRows.Length > 0 && SelectedDeviceTakes[0] != targetRows[0]))
+        {
+            SelectedDeviceTakes.Clear();
+            foreach (var r in targetRows) SelectedDeviceTakes.Add(r);
+        }
 
         _activeTests.TryGetValue(id, out var running);
         _takes.TryGetValue(id, out var byMode);
@@ -658,24 +687,43 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             string tip = playing ? "Stop playback"
                 : running is not null ? "A test is running on this device"
                 : take is null ? "Not recorded yet"
-                : $"Play the whole {line.Name} recording ({take.Duration.TotalSeconds:0.0} s) on the default output";
+                : $"Play the whole {line.Name} recording ({take.Duration.TotalSeconds:0.0} s)";
             line.Update(take, errors?.GetValueOrDefault(line.Mode), strip?.Mode == line.Mode, playing, canPlay, tip);
         }
 
         CanClearSelectedTakes = running is null && ((byMode?.Count ?? 0) > 0 || (errors?.Count ?? 0) > 0);
-        RecordingsSummary = SelectedDeviceDetails?.Id != id ? ""
-            : SelectedDeviceDetails.RawProcessingSupported switch
-            {
-                true => "The driver supports raw capture",
-                false => "The driver says it can't do raw capture (Raw may still be processed)",
-                null => "",
-            };
+        RecordButtonText = running is not null ? "Stop" : isOutput ? "Record loopback" : "Record A/B";
+
+        if (!active)
+        {
+            RecordingsSummary = "";
+            RecordingsDescription = "Select an active microphone (Raw/Call/Standard A/B) or active output (WASAPI loopback capture).";
+        }
+        else if (isOutput)
+        {
+            RecordingsSummary = "WASAPI loopback capture (what Windows plays through this output)";
+            RecordingsDescription = "Record loopback captures what is playing on this output (post-mix) so you can inspect its waveform, export WAV, or compare with Audio enhancements on/off.";
+        }
+        else
+        {
+            RecordingsSummary = SelectedDeviceDetails?.Id != id ? ""
+                : SelectedDeviceDetails.RawProcessingSupported switch
+                {
+                    true => "The driver supports raw capture",
+                    false => "The driver says it can't do raw capture (Raw may still be processed)",
+                    null => "",
+                };
+            RecordingsDescription = "Record A/B records this mic three ways at the same time — Raw (no processing), Call (what Teams / Webex receive: what the other side of a call hears, before the app's own processing) and Standard (most apps) — then plays Raw and Call back to back. Pick a line to play its channels from the channel strip.";
+        }
+
         RecordAbToolTip = running is not null
             ? "Stop the running test"
-            : "Record 5 s from this mic in Raw, Call and Standard at the same time — speak while it records — " +
-              "then play Raw and Call back to back on the default output.\n" +
-              "Raw: straight from the mic. Call: what call apps (Teams, Webex…) receive, i.e. what the other side hears " +
-              "before the app's own processing. Standard: what most other apps receive.";
+            : isOutput
+                ? "Capture what is playing through this output via WASAPI loopback (uses the chosen duration and Record only setting)."
+                : "Record from this mic in Raw, Call and Standard at the same time — speak while it records — " +
+                  "then play Raw and Call back to back.\n" +
+                  "Raw: straight from the mic. Call: what call apps (Teams, Webex…) receive, i.e. what the other side hears " +
+                  "before the app's own processing. Standard: what most other apps receive.";
     }
 
     private string? _playbackOutputDeviceId;
@@ -772,12 +820,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         return match is not null ? match.FriendlyName : "Default output";
     }
 
-    /// <summary>Records the selected mic in every processing mode at once, then plays Raw and Call back to back —
-    /// or stops the test running on it.</summary>
+    /// <summary>Records the selected mic in every processing mode at once (or captures WASAPI loopback on the selected
+    /// output) — or stops the test running on it.</summary>
     public async Task ToggleRecordAbAsync()
     {
         var row = SelectedDevice;
-        if (row is null || row.Device.Direction != AudioDirection.Input || !row.IsActive) return;
+        if (row is null || !row.IsActive) return;
 
         string id = row.Device.Id;
         if (_activeTests.TryGetValue(id, out var running))
@@ -788,6 +836,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         string name = row.Device.FriendlyName;
         string durationHint = RecordingDurationSeconds <= 0 ? "until you click Stop" : $"for {RecordingDurationSeconds} s";
+        if (row.IsOutput)
+        {
+            await RunTestAsync(id, name, _testService.StartOutputLoopbackCapture(id, EffectivePlaybackOutputDeviceId, RecordingDurationSpan, RecordOnly),
+                $"Capturing loopback audio from \"{name}\" ({durationHint})… play audio on this output, or click Stop to end early.",
+                "Output loopback capture");
+            return;
+        }
+
         await RunTestAsync(id, name, _testService.StartModeComparison(id, EffectivePlaybackOutputDeviceId, RecordingDurationSpan, RecordOnly),
             $"Recording from \"{name}\" ({durationHint}) in Raw, Call and Standard at the same time — speak now… click Stop to end early.",
             "A/B recording (Raw, Call, Standard)");

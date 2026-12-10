@@ -721,17 +721,17 @@
                                 <TextBlock VerticalAlignment="Center"><Run Text="Processes"/></TextBlock>
                             </StackPanel>
                         </ToggleButton>
-                        <ToggleButton IsChecked="{Binding IsRecordingsPanelOpen}" AutomationProperties.Name="Raw recording"
+                        <ToggleButton IsChecked="{Binding IsRecordingsPanelOpen}" AutomationProperties.Name="Capture"
                                       IsEnabled="{Binding CanOpenRecordingsPanel}" ToolTipService.ShowOnDisabled="True">
                             <ToggleButton.Style>
                                 <Style TargetType="ToggleButton" BasedOn="{StaticResource PanelTab}">
-                                    <Setter Property="ToolTip" Value="Show raw recording: record the selected mic raw and as call apps receive it, and compare"/>
+                                    <Setter Property="ToolTip" Value="Capture audio: record the selected mic (Raw / Call / Standard A/B) or capture what an output is playing (WASAPI loopback)"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsRecordingsPanelOpen}" Value="True">
-                                            <Setter Property="ToolTip" Value="Hide the raw recording panel"/>
+                                            <Setter Property="ToolTip" Value="Hide the capture panel"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding CanOpenRecordingsPanel}" Value="False">
-                                            <Setter Property="ToolTip" Value="Raw recording is for microphones — select an input device"/>
+                                            <Setter Property="ToolTip" Value="Select an active microphone or output device to capture audio"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -739,7 +739,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE720;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconNormal}"
                                            VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock VerticalAlignment="Center"><Run Text="Raw recording"/></TextBlock>
+                                <TextBlock VerticalAlignment="Center"><Run Text="Capture"/></TextBlock>
                             </StackPanel>
                         </ToggleButton>
                         <ToggleButton IsChecked="{Binding IsDriverPanelOpen}" AutomationProperties.Name="Driver">
@@ -1282,18 +1282,7 @@
                                         <Button Click="RecordAbButton_Click" Padding="10,3"
                                                 Style="{StaticResource FlatButton}" ToolTip="{Binding RecordAbToolTip}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock VerticalAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Text" Value="Record A/B"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsSelectedDeviceTesting}" Value="True">
-                                                                    <Setter Property="Text" Value="Stop"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
+                                                <TextBlock Text="{Binding RecordButtonText}" VerticalAlignment="Center"/>
                                                 <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="{StaticResource IconSmall}"
                                                            FontFamily="{StaticResource IconFont}">
                                                     <TextBlock.Style>
@@ -1316,20 +1305,8 @@
                                         <Run Text="{Binding RecordingsSummary, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
                                     </TextBlock>
                                 </DockPanel>
-                                <TextBlock DockPanel.Dock="Top" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
-                                           Margin="0,0,0,10">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Record A/B records this mic three ways at the same time — Raw (no processing), Call (what Teams / Webex receive: what the other side of a call hears, before the app's own processing) and Standard (most apps) — then plays Raw and Call back to back. Pick a line to play its channels from the channel strip."/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding ShowRecordings}" Value="False">
-                                                    <Setter Property="Text" Value="Select an active microphone to record it raw and as call apps receive it."/>
-                                                    <Setter Property="FontSize" Value="{StaticResource FontLabel}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding RecordingsDescription}" FontSize="{StaticResource FontCaption}"
+                                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                 <!-- A ListBox (not an ItemsControl) so lines can be picked by keyboard / UI Automation too.
                                      Selecting a line only tells the view model; the highlight shows IsStripSource. -->
                                 <ListBox x:Name="TakesList" ItemsSource="{Binding SelectedDeviceTakes}" SelectionChanged="TakesList_SelectionChanged"
