@@ -19,6 +19,10 @@ public interface ILevelMeterService : IDisposable
     /// <summary>Raised on the service's background polling thread — subscribers must marshal to the UI thread.</summary>
     event EventHandler<DeviceLevelChangedEventArgs>? LevelChanged;
 
+    /// <summary>Raised once per poll tick with all active devices' peak samples batched into a single snapshot so the
+    /// UI thread only needs one <c>Dispatcher.BeginInvoke</c> per tick.</summary>
+    event EventHandler<LevelsUpdatedEventArgs>? LevelsUpdated;
+
     /// <summary>Raised on the background polling thread when the silent capture stream for a monitored mic fails to
     /// open (or stops with an error), and again with <c>Error == null</c> once it recovers or closes.</summary>
     event EventHandler<CaptureStreamStatusEventArgs>? CaptureStreamStatusChanged;

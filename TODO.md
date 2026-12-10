@@ -183,11 +183,11 @@ Goal: one file describing the complete audio setup and its recent history—usef
   - Split each side panel into its own ViewModel + `UserControl` (`Properties`, `Events`, `Processes`, `Recordings`, `Driver`, `Settings`) plus focused `AudioTestCoordinator` and `MicPrimingController` classes.
   - Replace code-behind `*_Click` handlers and `async void` event handlers with `ICommand` / async commands (e.g., `RelayCommand` or `CommunityToolkit.Mvvm` source generators).
 - [x] **Update `Devices` in place on `Refresh()`.** Added `DeviceRowViewModel.UpdateDevice(DeviceInfo)` and `_rowsById` indexing in `MainViewModel.Refresh()` to diff, update, move, add, and remove rows in place by `Device.Id` instead of `Devices.Clear()`, preserving DataGrid scroll/focus and removing the `_isRebuildingRows` workaround (with `MiniMeterViewModel` watching in-place `IsActive` transitions).
-- [ ] **Reduce metering & UI-thread overhead.**
-  - Batch `LevelMeterService` updates into one `LevelSnapshot` per poll tick (one `Dispatcher.BeginInvoke` instead of one per device) and index rows by `Dictionary<string, DeviceRowViewModel>` instead of linear `FirstOrDefault`.
-  - Coalesce/throttle device volume slider COM writes in `MainViewModel.OnRowVolumeEdited` instead of calling COM synchronously on every mouse-move tick.
-  - Key `AudioSessionService`'s `processCache` by `(pid, processStartTime)` to avoid stale app names if Windows recycles a PID.
-  - Optimize `LevelGraph.Redraw()` (reuse geometry/buffers or `DrawingVisual` / `StreamGeometry`) to avoid allocating two `PointCollection`s every 100 ms.
+- [x] **Reduce metering & UI-thread overhead.**
+  - Batched `LevelMeterService` updates into one `LevelSnapshot` (`LevelsUpdated` event) per poll tick (single `Dispatcher.BeginInvoke` per tick across all active devices) using `MainViewModel._rowsById` O(1) dictionary lookup.
+  - Added `Services/VolumeWriteCoalescer.cs` (35 ms window) to coalesce rapid device volume slider COM writes in `MainViewModel.OnRowVolumeEdited` while keeping single clicks immediate.
+  - Keyed `AudioSessionService`'s `processCache` by `ProcessCacheKey(Pid, CreationTimeFileTime)` via `GetProcessTimes` so recycled PIDs cannot return stale app names.
+  - Optimized `LevelGraph.Redraw()` with frozen `StreamGeometry` plus pooled `(Line, Rectangle)` event marker visuals and cached frozen theme brushes in `DrawEventMarkers()`.
 - [ ] **Expand unit test coverage to ViewModel & orchestration logic.** Introduce thin `IUiDispatcher` / `ITimerFactory` abstractions so debounced refresh, selection preservation, mic priming, session event diffing, and test lifecycle can be unit-tested without audio hardware.
 
 ---

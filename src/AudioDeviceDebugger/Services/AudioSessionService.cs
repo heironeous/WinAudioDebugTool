@@ -144,7 +144,7 @@ public sealed class AudioSessionService : IAudioSessionService
     private void Run()
     {
         var endpoints = new Dictionary<string, Endpoint>();
-        var processCache = new Dictionary<int, ProcessDetails>();
+        var processCache = new Dictionary<ProcessCacheKey, ProcessDetails>();
         Dictionary<string, IReadOnlyList<AudioSessionInfo>>? lastReported = null;
         var peakControls = new List<(string DeviceId, string Key, AudioSessionControl Control)>();
         string? peakControlsDevice = null;
@@ -193,16 +193,16 @@ public sealed class AudioSessionService : IAudioSessionService
                     peakControlsDevice = peakDevice;
 
                     var byDevice = new Dictionary<string, IReadOnlyList<AudioSessionInfo>>();
-                    var seenPids = new HashSet<int>();
+                    var seenKeys = new HashSet<ProcessCacheKey>();
                     bool pollAllPeaks = peakDevice == IAudioSessionService.AllDevicesPeakTarget;
                     foreach (var (id, endpoint) in endpoints)
                     {
-                        byDevice[id] = Scan(id, endpoint, processCache, seenPids,
+                        byDevice[id] = Scan(id, endpoint, processCache, seenKeys,
                             pollAllPeaks || id == peakDevice ? peakControls : null);
                     }
-                    foreach (var pid in processCache.Keys.Where(pid => !seenPids.Contains(pid)).ToList())
+                    foreach (var cacheKey in processCache.Keys.Where(k => !seenKeys.Contains(k)).ToList())
                     {
-                        processCache.Remove(pid);
+                        processCache.Remove(cacheKey);
                     }
 
                     if (lastReported is null || !SameSessions(lastReported, byDevice))
@@ -257,8 +257,8 @@ public sealed class AudioSessionService : IAudioSessionService
 
     /// <summary>Reads every session on one endpoint. For monitored peak devices, the session controls are kept (added
     /// to <paramref name="keep"/>) so their meters can be read between scans; all others are released immediately.</summary>
-    private static List<AudioSessionInfo> Scan(string deviceId, Endpoint endpoint, Dictionary<int, ProcessDetails> processCache,
-        HashSet<int> seenPids, List<(string DeviceId, string Key, AudioSessionControl Control)>? keep)
+    private static List<AudioSessionInfo> Scan(string deviceId, Endpoint endpoint, Dictionary<ProcessCacheKey, ProcessDetails> processCache,
+        HashSet<ProcessCacheKey> seenKeys, List<(string DeviceId, string Key, AudioSessionControl Control)>? keep)
     {
         var result = new List<AudioSessionInfo>();
         SessionCollection sessions;
@@ -282,12 +282,13 @@ public sealed class AudioSessionService : IAudioSessionService
                 int pid = (int)control.GetProcessID;
                 bool isSystem = control.IsSystemSoundsSession;
                 string key = control.GetSessionInstanceIdentifier ?? $"{pid}#{i}";
-                seenPids.Add(pid);
+                var cacheKey = new ProcessCacheKey(pid, ProcessDetails.QueryCreationTime(pid));
+                seenKeys.Add(cacheKey);
 
-                if (!processCache.TryGetValue(pid, out var process))
+                if (!processCache.TryGetValue(cacheKey, out var process))
                 {
                     process = ProcessDetails.Resolve(pid);
-                    processCache[pid] = process;
+                    processCache[cacheKey] = process;
                 }
 
                 string? displayName = control.DisplayName;
@@ -406,9 +407,26 @@ public sealed class AudioSessionService : IAudioSessionService
         }
     }
 
-    /// <summary>Name/path of a process, resolved once per PID per scan cycle.</summary>
+    /// <summary>Composite cache key for process metadata so Windows PID recycling cannot return stale app names.</summary>
+    internal readonly record struct ProcessCacheKey(int Pid, long CreationTimeFileTime);
+
+    /// <summary>Name/path of a process, resolved once per (PID, creation time) per scan cycle.</summary>
     private sealed record ProcessDetails(string AppName, string? ProcessName, string? Path, bool Exited)
     {
+        public static long QueryCreationTime(int pid)
+        {
+            if (pid <= 0) return 0;
+            IntPtr handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
+            if (handle == IntPtr.Zero) return 0;
+            try
+            {
+                return GetProcessTimes(handle, out long creation, out _, out _, out _) ? creation : 0;
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
         public static ProcessDetails Resolve(int pid)
         {
             if (pid == 0) return new ProcessDetails("System", null, null, false);
@@ -473,6 +491,9 @@ public sealed class AudioSessionService : IAudioSessionService
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(IntPtr process, out long creationTime, out long exitTime, out long kernelTime, out long userTime);
 
         [DllImport("kernel32.dll")]
         private static extern bool CloseHandle(IntPtr handle);

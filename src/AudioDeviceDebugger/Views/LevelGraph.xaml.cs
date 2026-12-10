@@ -84,8 +84,34 @@ public partial class LevelGraph : UserControl
         }
     }
 
+    private static readonly DoubleCollection MarkerDashArray = CreateFrozenDashArray();
+
+    private readonly List<(Line Line, Rectangle Tick)> _markerPool = new();
+    private readonly Dictionary<string, (Brush LineBrush, Brush TickBrush)> _markerBrushCache = new();
+
+    private static DoubleCollection CreateFrozenDashArray()
+    {
+        var dashes = new DoubleCollection { 2, 3 };
+        dashes.Freeze();
+        return dashes;
+    }
+
+    private (Brush LineBrush, Brush TickBrush) GetMarkerBrushes(string colorKey)
+    {
+        if (_markerBrushCache.TryGetValue(colorKey, out var cached)) return cached;
+        var c = ThemeColor(colorKey);
+        var lineBrush = new SolidColorBrush(Color.FromArgb(0x70, c.R, c.G, c.B));
+        lineBrush.Freeze();
+        var tickBrush = new SolidColorBrush(Color.FromArgb(0xC8, c.R, c.G, c.B));
+        tickBrush.Freeze();
+        var pair = ((Brush)lineBrush, (Brush)tickBrush);
+        _markerBrushCache[colorKey] = pair;
+        return pair;
+    }
+
     private void OnThemeChanged(object? sender, EventArgs e)
     {
+        _markerBrushCache.Clear();
         PauseButton.Foreground = (Brush)FindResource(_isPaused ? "Accent" : "TextSecondary");
         PauseButton.BorderBrush = (Brush)FindResource(_isPaused ? "Accent" : "BorderSubtle");
         Repaint();
@@ -367,7 +393,7 @@ public partial class LevelGraph : UserControl
         {
             GraphLine.Data = null;
             GraphFill.Data = null;
-            MarkerCanvas.Children.Clear();
+            HideAllMarkerVisuals();
             return;
         }
 
@@ -409,12 +435,25 @@ public partial class LevelGraph : UserControl
         DrawEventMarkers();
     }
 
+    private void HideAllMarkerVisuals()
+    {
+        foreach (var (line, tick) in _markerPool)
+        {
+            line.Visibility = Visibility.Collapsed;
+            tick.Visibility = Visibility.Collapsed;
+        }
+    }
+
     private void DrawEventMarkers()
     {
-        MarkerCanvas.Children.Clear();
-        if (_markers.Count == 0 || _samples.Count == 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (_markers.Count == 0 || _samples.Count == 0 || ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            HideAllMarkerVisuals();
+            return;
+        }
 
         var newest = _samples[^1].Timestamp;
+        int used = 0;
         foreach (var marker in _markers)
         {
             double? x = LevelGraphMath.EventMarkerX(marker.Timestamp, newest, ActualWidth, MaxSamples, SampleIntervalSeconds);
@@ -426,24 +465,34 @@ public partial class LevelGraph : UserControl
                 AudioEventKind.Glitch or AudioEventKind.DeviceRemoved => "Caution",
                 _ => "Accent",
             };
-            var c = ThemeColor(colorKey);
-            var lineBrush = new SolidColorBrush(Color.FromArgb(0x70, c.R, c.G, c.B));
-            lineBrush.Freeze();
+            var (lineBrush, tickBrush) = GetMarkerBrushes(colorKey);
 
-            MarkerCanvas.Children.Add(new Line
+            if (used >= _markerPool.Count)
             {
-                X1 = x.Value, X2 = x.Value, Y1 = 0, Y2 = ActualHeight,
-                Stroke = lineBrush, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 3 },
-            });
+                var newLine = new Line { StrokeThickness = 1, StrokeDashArray = MarkerDashArray };
+                var newTick = new Rectangle { Width = 4, Height = 4 };
+                MarkerCanvas.Children.Add(newLine);
+                MarkerCanvas.Children.Add(newTick);
+                _markerPool.Add((newLine, newTick));
+            }
 
-            var tick = new Rectangle
-            {
-                Width = 4, Height = 4,
-                Fill = new SolidColorBrush(Color.FromArgb(0xC8, c.R, c.G, c.B)),
-            };
+            var (line, tick) = _markerPool[used++];
+            line.X1 = line.X2 = x.Value;
+            line.Y1 = 0;
+            line.Y2 = ActualHeight;
+            line.Stroke = lineBrush;
+            line.Visibility = Visibility.Visible;
+
+            tick.Fill = tickBrush;
             Canvas.SetLeft(tick, x.Value - 2);
             Canvas.SetTop(tick, 0);
-            MarkerCanvas.Children.Add(tick);
+            tick.Visibility = Visibility.Visible;
+        }
+
+        for (int i = used; i < _markerPool.Count; i++)
+        {
+            _markerPool[i].Line.Visibility = Visibility.Collapsed;
+            _markerPool[i].Tick.Visibility = Visibility.Collapsed;
         }
     }
 

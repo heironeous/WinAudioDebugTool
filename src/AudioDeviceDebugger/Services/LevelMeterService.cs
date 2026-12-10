@@ -30,6 +30,7 @@ public sealed class LevelMeterService : ILevelMeterService
     private volatile bool _disposed;
 
     public event EventHandler<DeviceLevelChangedEventArgs>? LevelChanged;
+    public event EventHandler<LevelsUpdatedEventArgs>? LevelsUpdated;
     public event EventHandler<CaptureStreamStatusEventArgs>? CaptureStreamStatusChanged;
 
     public LevelMeterService()
@@ -120,9 +121,13 @@ public sealed class LevelMeterService : ILevelMeterService
                     monitor.SetCaptureStreamOpen(id == captureDeviceId);
                 }
 
+                Dictionary<string, LevelSample>? batch = LevelsUpdated is not null && monitors.Count > 0
+                    ? new Dictionary<string, LevelSample>(monitors.Count, StringComparer.OrdinalIgnoreCase)
+                    : null;
+
                 foreach (var (id, monitor) in monitors.ToList())
                 {
-                    if (!TryPoll(id, monitor))
+                    if (!TryPoll(id, monitor, batch))
                     {
                         // Device likely went away mid-session; drop it and let the retry logic reopen it if it's
                         // still wanted (the UI stops asking once a refresh notices it's gone).
@@ -130,6 +135,11 @@ public sealed class LevelMeterService : ILevelMeterService
                         monitors.Remove(id);
                         retryAfter[id] = DateTime.UtcNow + RetryOpenAfter;
                     }
+                }
+
+                if (batch is { Count: > 0 })
+                {
+                    LevelsUpdated?.Invoke(this, new LevelsUpdatedEventArgs(new LevelSnapshot(batch)));
                 }
 
                 _wake.Wait(interval);
@@ -145,7 +155,7 @@ public sealed class LevelMeterService : ILevelMeterService
         }
     }
 
-    private bool TryPoll(string deviceId, Monitor monitor)
+    private bool TryPoll(string deviceId, Monitor monitor, Dictionary<string, LevelSample>? batch)
     {
         LevelSample sample;
         try
@@ -170,6 +180,7 @@ public sealed class LevelMeterService : ILevelMeterService
             return false;
         }
 
+        if (batch is not null) batch[deviceId] = sample;
         LevelChanged?.Invoke(this, new DeviceLevelChangedEventArgs(deviceId, sample));
         return true;
     }

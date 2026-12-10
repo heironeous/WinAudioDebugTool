@@ -134,9 +134,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             LoadSelectedEndpointSettings(SelectedDevice);
         };
 
+        _volumeCoalescer = new VolumeWriteCoalescer(TimeSpan.FromMilliseconds(35), CommitCoalescedVolume);
+        _volumeFlushTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(35),
+        };
+        _volumeFlushTimer.Tick += (_, _) =>
+        {
+            _volumeCoalescer.FlushPending();
+            if (!_volumeCoalescer.HasPending) _volumeFlushTimer.Stop();
+        };
+
         _enumerationService.DevicesChanged += OnDevicesChanged;
         _enumerationService.EndpointNotified += OnEndpointNotified;
-        _levelMeterService.LevelChanged += OnLevelChanged;
+        _levelMeterService.LevelsUpdated += OnLevelsUpdated;
         _levelMeterService.CaptureStreamStatusChanged += OnCaptureStreamStatusChanged;
         _volumeService.VolumeChanged += OnExternalVolumeChanged;
         _sessionService.SessionsUpdated += OnSessionsUpdated;
@@ -2639,26 +2650,43 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
     }
 
+    private readonly VolumeWriteCoalescer _volumeCoalescer;
+    private readonly DispatcherTimer _volumeFlushTimer;
+
     private void OnRowVolumeEdited(object? sender, EventArgs e)
     {
         if (sender is not DeviceRowViewModel row) return;
+        float scalar = (float)(row.VolumePercent / 100.0);
+        if (!_volumeCoalescer.Submit(row.Device.Id, scalar))
+        {
+            if (!_volumeFlushTimer.IsEnabled) _volumeFlushTimer.Start();
+        }
+    }
+
+    private void CommitCoalescedVolume(string deviceId, float scalar)
+    {
+        string name = _rowsById.TryGetValue(deviceId, out var row)
+            ? row.Device.FriendlyName
+            : _knownDevices.TryGetValue(deviceId, out var info) ? info.FriendlyName : deviceId;
+        bool muted = row?.IsMuted ?? false;
         try
         {
-            _volumeService.SetVolume(row.Device.Id, (float)(row.VolumePercent / 100.0));
-            SyncSelectedChannelBalances(row.Device.Id);
-            ScheduleSettingsReread(row.Device.Id);
-            RecordVolume(row.Device.Id, ToPercent(row.VolumePercent / 100.0), row.IsMuted, AudioEventSource.ThisApp, DateTimeOffset.Now);
+            _volumeService.SetVolume(deviceId, scalar);
+            SyncSelectedChannelBalances(deviceId);
+            ScheduleSettingsReread(deviceId);
+            RecordVolume(deviceId, ToPercent(scalar), muted, AudioEventSource.ThisApp, DateTimeOffset.Now);
         }
         catch (Exception ex)
         {
-            SetStatus($"Failed to set volume on \"{row.Device.FriendlyName}\": {ex.Message}");
-            LogForDevice(row.Device.Id, AudioEventKind.Error, AudioEventSource.ThisApp, $"Failed to set volume: {ex.Message}");
+            SetStatus($"Failed to set volume on \"{name}\": {ex.Message}");
+            LogForDevice(deviceId, AudioEventKind.Error, AudioEventSource.ThisApp, $"Failed to set volume: {ex.Message}");
         }
     }
 
     private void OnRowMuteEdited(object? sender, EventArgs e)
     {
         if (sender is not DeviceRowViewModel row) return;
+        _volumeCoalescer.Flush(row.Device.Id);
         try
         {
             _volumeService.SetMute(row.Device.Id, row.IsMuted);
@@ -3380,19 +3408,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
 
-    private void OnLevelChanged(object? sender, DeviceLevelChangedEventArgs e)
+    private void OnLevelsUpdated(object? sender, LevelsUpdatedEventArgs e)
     {
         _dispatcher.BeginInvoke(() =>
         {
-            if (_rowsById.TryGetValue(e.DeviceId, out var row))
+            if (_disposed) return;
+            string? selectedId = SelectedDevice?.Device.Id;
+            foreach (var (deviceId, sample) in e.Snapshot.Samples)
             {
-                row.CurrentPeak = e.Sample.MasterPeak;
-            }
+                if (_rowsById.TryGetValue(deviceId, out var row))
+                {
+                    row.CurrentPeak = sample.MasterPeak;
+                }
 
-            if (SelectedDevice?.Device.Id == e.DeviceId)
-            {
-                SelectedDeviceLevelChanged?.Invoke(this, e.Sample);
-                UpdateSelectedDeviceChannelPeaks(e.Sample.ChannelPeaks);
+                if (selectedId is not null && string.Equals(selectedId, deviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    SelectedDeviceLevelChanged?.Invoke(this, sample);
+                    UpdateSelectedDeviceChannelPeaks(sample.ChannelPeaks);
+                }
             }
         });
     }
@@ -4297,6 +4330,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _shutdown.Cancel();
         _refreshDebounce.Stop();
         _settingsReread.Stop();
+        _volumeFlushTimer.Stop();
+        _volumeCoalescer.FlushAll();
         foreach (var session in _activeTests.Values)
         {
             session.Stop();
@@ -4321,7 +4356,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _enumerationService.DevicesChanged -= OnDevicesChanged;
         _enumerationService.EndpointNotified -= OnEndpointNotified;
-        _levelMeterService.LevelChanged -= OnLevelChanged;
+        _levelMeterService.LevelsUpdated -= OnLevelsUpdated;
         _levelMeterService.CaptureStreamStatusChanged -= OnCaptureStreamStatusChanged;
         _volumeService.VolumeChanged -= OnExternalVolumeChanged;
         _sessionService.SessionsUpdated -= OnSessionsUpdated;
