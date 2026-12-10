@@ -49,7 +49,7 @@ public sealed class DeviceInventoryService : IDeviceInventoryService
             }
             else
             {
-                sections.Add(DeviceSection(device));
+                sections.Add(DeviceSection(device, endpointId));
                 sections.Add(DriverSection(device));
                 if (UsbSection(device) is { } usb) sections.Add(usb);
             }
@@ -114,12 +114,16 @@ public sealed class DeviceInventoryService : IDeviceInventoryService
 
     // ---- device and driver -------------------------------------------------------------------------------------
 
-    private static InventorySection DeviceSection(DeviceNode device)
+    private static InventorySection DeviceSection(DeviceNode device, string endpointId)
     {
         var rows = new List<InventoryRow>();
         Add(rows, "Name", device.GetString(DeviceNode.Keys.FriendlyName) ?? device.GetString(DeviceNode.Keys.DeviceDesc));
         Add(rows, "Manufacturer", device.GetString(DeviceNode.Keys.Manufacturer));
         rows.Add(new InventoryRow("Connection", InventoryFormat.ConnectionName(device.SelfAndAncestors().Select(n => n.InstanceId))));
+        if (BluetoothBatteryService.TryReadBattery(endpointId) is { } battery)
+        {
+            rows.Add(new InventoryRow("Battery", BluetoothBatteryFormat.FormatInventoryValue(battery.Percent), battery.ToolTip));
+        }
         rows.Add(new InventoryRow("Status", InventoryFormat.ProblemText(device.GetUInt32(DeviceNode.Keys.ProblemCode), device.IsPresent))
         {
             IsMuted = !device.IsPresent,

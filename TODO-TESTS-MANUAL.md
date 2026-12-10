@@ -141,3 +141,15 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **In-UI theme picker & status-bar severity:**
   - Open **Settings** (top bar) → **Appearance → Theme**, switch between **Dark**, **Light**, and **Follow Windows (System)**, and verify both windows and title bars repaint immediately and persist across restart (and that `--theme=dark` overrides the saved choice with the yellow CLI note shown).
   - Trigger a confirmation (e.g. Copy ID or Save snapshot), a warning (e.g. paused/muted), and an error, and verify the status bar displays green/amber/red left accent stripe + matching icon.
+
+---
+
+## Section 8 — Headsets and Bluetooth
+
+- [ ] **Bluetooth Connect / Disconnect on LE Audio:**
+  - Connect a Bluetooth LE Audio headset (e.g. Jabra Evolve3 75 over LE Audio), click **Disconnect** in the toolbar, verify endpoints transition cleanly, then click **Connect** and verify LE Audio reconnects without errors.
+- [ ] **Disabling a USB dongle's mic:**
+  - Select the Jabra Link 390 microphone, click **Disable**, play music on the headset while opening a call app (or checking Windows Sound settings), and verify the headset stays out of call mode while playback continues cleanly; re-enable afterwards.
+- [ ] **Bluetooth headset battery level:**
+  - Connect a Bluetooth headset paired directly with Windows (not behind a USB dongle) and select its speaker or mic endpoint.
+  - Verify the battery percentage pill (with battery icon, amber when ≤ 20%) appears in the device header card and a **Battery** row appears in **Driver → Device** matching Windows Bluetooth settings.

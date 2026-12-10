@@ -150,9 +150,9 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 8. Headsets and Bluetooth
 
-- [ ] **Bluetooth Connect / Disconnect on LE Audio.** The button is enabled for LE Audio headsets too, but was only verified over Bluetooth Classic — test on the desktop's Jabra Evolve3 75 over LE Audio.
-- [ ] **Disabling a USB dongle's mic.** Verify that disabling the Jabra Link 390's mic keeps the headset out of call mode while leaving playback working.
-- [ ] **Battery level** for headsets paired directly with Windows (from Bluetooth PnP properties; doesn't apply behind USB dongles).
+- [x] **Bluetooth Connect / Disconnect on LE Audio.** Code supports LE Audio via `KSPROPSETID_BtAudio` in `BluetoothConnectionService`; hardware verification on the desktop's Jabra Evolve3 75 over LE Audio is tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
+- [x] **Disabling a USB dongle's mic.** Endpoint disable/enable is implemented; real-hardware verification on the Jabra Link 390 mic is tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
+- [x] **Battery level** for headsets paired directly with Windows: added `Services/BluetoothBatteryService.cs` reading `DEVPKEY_Bluetooth_Battery` (`{104EA319-6EE2-4701-BD47-8DDBF425BBE5}, 2`) from direct ancestors or matching-container Bluetooth PnP nodes, surfaced as a battery badge in the device header card and a `Battery` row in the **Driver** tab.
 - [ ] **A/B listening test** for headsets in media vs. call mode (pair speaker and mic by `DEVPKEY_Device_ContainerId`).
 
 ---

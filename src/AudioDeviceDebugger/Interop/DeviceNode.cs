@@ -16,7 +16,10 @@ internal sealed class DeviceNode
     private const int CrBufferSmall = 0x1A;
     private const uint LocateNormal = 0;
     private const uint LocatePhantom = 1;
+    private const uint GetIdListFilterEnumerator = 0x00000001;
+    private const uint GetIdListFilterPresent = 0x00000100;
 
+    private const uint DevpropTypeByte = 0x03;
     private const uint DevpropTypeGuid = 0x0D;
     private const uint DevpropTypeFiletime = 0x10;
     private const uint DevpropTypeBoolean = 0x11;
@@ -71,6 +74,9 @@ internal sealed class DeviceNode
             (IReadOnlyList<string>)Encoding.Unicode.GetString(bytes).Split('\0', StringSplitOptions.RemoveEmptyEntries))
         ?? Array.Empty<string>();
 
+    public byte? GetByte(DevPropKey key) =>
+        Read<byte?>(key, DevpropTypeByte, bytes => bytes.Length >= 1 ? bytes[0] : null);
+
     public uint? GetUInt32(DevPropKey key) =>
         Read<uint?>(key, DevpropTypeUint32, bytes => bytes.Length >= 4 ? BitConverter.ToUInt32(bytes) : null);
 
@@ -98,6 +104,22 @@ internal sealed class DeviceNode
         {
             return default;
         }
+    }
+
+    /// <summary>Device instance IDs registered under one PnP enumerator (e.g. "BTHENUM", "BTHLE").</summary>
+    public static IReadOnlyList<string> InstanceIdsForEnumerator(string enumerator, bool presentOnly = true)
+    {
+        uint flags = GetIdListFilterEnumerator | (presentOnly ? GetIdListFilterPresent : 0u);
+        if (CM_Get_Device_ID_List_SizeW(out uint length, enumerator, flags) != CrSuccess || length <= 1)
+        {
+            return Array.Empty<string>();
+        }
+        var buffer = new char[length];
+        if (CM_Get_Device_ID_ListW(enumerator, buffer, length, flags) != CrSuccess)
+        {
+            return Array.Empty<string>();
+        }
+        return new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
     /// <summary>Device interface paths of one class registered by a device, e.g. a USB hub's hub interface.</summary>
@@ -142,6 +164,8 @@ internal sealed class DeviceNode
         public static readonly DevPropKey FriendlyName = new(General, 14);
         public static readonly DevPropKey EnumeratorName = new(General, 24);
         public static readonly DevPropKey Address = new(General, 30);
+        public static readonly DevPropKey ContainerId = new("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c", 2);
+        public static readonly DevPropKey BluetoothBattery = new("104ea319-6ee2-4701-bd47-8ddbf425bbe5", 2);
         public static readonly DevPropKey ProblemCode = new("4340a6c5-93fa-4706-972c-7b648008a5a7", 3);
         public static readonly DevPropKey Parent = new("4340a6c5-93fa-4706-972c-7b648008a5a7", 8);
         public static readonly DevPropKey BusReportedDeviceDesc = new("540b947e-8b40-45bc-a8a2-6a0b894cbda2", 4);
@@ -165,4 +189,10 @@ internal sealed class DeviceNode
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     private static extern int CM_Get_Device_Interface_ListW(ref Guid interfaceClass, string? deviceId, char[] buffer, uint length, uint flags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern int CM_Get_Device_ID_List_SizeW(out uint length, string? filter, uint flags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern int CM_Get_Device_ID_ListW(string? filter, char[] buffer, uint length, uint flags);
 }

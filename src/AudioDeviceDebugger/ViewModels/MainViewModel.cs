@@ -1848,14 +1848,39 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         row.IsPlayingBack = session?.Phase == AudioTestPhase.PlayingBack;
     }
 
+    private BluetoothBatteryInfo? _selectedDeviceBattery;
+    public BluetoothBatteryInfo? SelectedDeviceBattery
+    {
+        get => _selectedDeviceBattery;
+        private set
+        {
+            if (SetField(ref _selectedDeviceBattery, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedDeviceBattery));
+                OnPropertyChanged(nameof(SelectedDeviceBatteryText));
+                OnPropertyChanged(nameof(SelectedDeviceBatteryGlyph));
+                OnPropertyChanged(nameof(IsSelectedDeviceBatteryLow));
+                OnPropertyChanged(nameof(SelectedDeviceBatteryToolTip));
+            }
+        }
+    }
+
+    public bool HasSelectedDeviceBattery => _selectedDeviceBattery is not null;
+    public string SelectedDeviceBatteryText => _selectedDeviceBattery?.DisplayText ?? "";
+    public string SelectedDeviceBatteryGlyph => _selectedDeviceBattery?.Glyph ?? "";
+    public bool IsSelectedDeviceBatteryLow => _selectedDeviceBattery?.IsLow == true;
+    public string? SelectedDeviceBatteryToolTip => _selectedDeviceBattery?.ToolTip;
+
     private void LoadSelectedDeviceDetails(DeviceRowViewModel? row)
     {
         SelectedDeviceDetails = null;
+        SelectedDeviceBattery = null;
         SelectedDeviceChannelPeaks.Clear();
         RefreshChannelControls();
         if (row is null) return;
 
         string id = row.Device.Id;
+        bool isBluetooth = row.Device.IsBluetooth;
         var token = _shutdown.Token;
         Task.Run(() =>
         {
@@ -1863,12 +1888,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             try
             {
                 var details = _detailsService.GetDetails(id);
+                var battery = isBluetooth ? BluetoothBatteryService.TryReadBattery(id) : null;
                 if (token.IsCancellationRequested) return;
                 _dispatcher.BeginInvoke(() =>
                 {
                     if (!_disposed && SelectedDevice?.Device.Id == id)
                     {
                         SelectedDeviceDetails = details;
+                        SelectedDeviceBattery = battery;
                         ApplyChannelLayout(details.SharedModeFormat?.ChannelLayout ?? Array.Empty<SpeakerChannel>());
                         SyncSelectedChannelBalances(id);
                     }

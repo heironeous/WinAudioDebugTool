@@ -574,6 +574,37 @@
                                     <TextBlock Text="{Binding SelectedDeviceBandwidth.BadgeText, Mode=OneWay}"
                                                Style="{StaticResource ChipText}" Foreground="{DynamicResource Accent}"/>
                                 </Border>
+                                <Border ToolTip="{Binding SelectedDeviceBatteryToolTip}"
+                                        Visibility="{Binding HasSelectedDeviceBattery, Converter={StaticResource BoolToVisibility}}"
+                                        Style="{StaticResource Chip}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding SelectedDeviceBatteryGlyph}" FontFamily="{StaticResource IconFont}"
+                                                   FontSize="{StaticResource FontCaption}" VerticalAlignment="Center" Margin="0,0,4,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Positive}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelectedDeviceBatteryLow}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Caution}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding SelectedDeviceBatteryText}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource ChipText}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelectedDeviceBatteryLow}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Caution}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
                                 <Button Click="ToggleAutoMonitorMicButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
                                         Padding="8,2,8,3" Margin="0,0,6,4"
                                         Visibility="{Binding IsSelectedMicMeterOpen, Converter={StaticResource BoolToVisibility}}"
