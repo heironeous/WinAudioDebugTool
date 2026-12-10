@@ -182,7 +182,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 - [ ] **Decompose `MainViewModel` (2,193 lines) and `MainWindow.xaml` (1,447 lines).**
   - Split each side panel into its own ViewModel + `UserControl` (`Properties`, `Events`, `Processes`, `Recordings`, `Driver`, `Settings`) plus focused `AudioTestCoordinator` and `MicPrimingController` classes.
   - Replace code-behind `*_Click` handlers and `async void` event handlers with `ICommand` / async commands (e.g., `RelayCommand` or `CommunityToolkit.Mvvm` source generators).
-- [ ] **Update `Devices` in place on `Refresh()`.** Diff/update `DeviceRowViewModel` instances by `Device.Id` instead of `Devices.Clear()` full rebuilds — eliminating flicker, preserving DataGrid scroll/focus, and removing the `_isRebuildingRows` workaround.
+- [x] **Update `Devices` in place on `Refresh()`.** Added `DeviceRowViewModel.UpdateDevice(DeviceInfo)` and `_rowsById` indexing in `MainViewModel.Refresh()` to diff, update, move, add, and remove rows in place by `Device.Id` instead of `Devices.Clear()`, preserving DataGrid scroll/focus and removing the `_isRebuildingRows` workaround (with `MiniMeterViewModel` watching in-place `IsActive` transitions).
 - [ ] **Reduce metering & UI-thread overhead.**
   - Batch `LevelMeterService` updates into one `LevelSnapshot` per poll tick (one `Dispatcher.BeginInvoke` instead of one per device) and index rows by `Dictionary<string, DeviceRowViewModel>` instead of linear `FirstOrDefault`.
   - Coalesce/throttle device volume slider COM writes in `MainViewModel.OnRowVolumeEdited` instead of calling COM synchronously on every mouse-move tick.

@@ -12,6 +12,7 @@ namespace AudioDeviceDebugger.ViewModels;
 public sealed class MiniMeterViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly ObservableCollection<DeviceRowViewModel> _source;
+    private readonly HashSet<DeviceRowViewModel> _watchedRows = new();
     private bool _isAlwaysOnTop = true;
     private bool _disposed;
 
@@ -19,6 +20,7 @@ public sealed class MiniMeterViewModel : INotifyPropertyChanged, IDisposable
     {
         _source = sourceDevices;
         _source.CollectionChanged += OnSourceCollectionChanged;
+        SyncRowSubscriptions();
         Refresh();
     }
 
@@ -91,7 +93,35 @@ public sealed class MiniMeterViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnSourceCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (!_disposed) Refresh();
+        if (_disposed) return;
+        SyncRowSubscriptions();
+        Refresh();
+    }
+
+    private void SyncRowSubscriptions()
+    {
+        var current = _source.ToHashSet();
+        foreach (var old in _watchedRows.Where(r => !current.Contains(r)).ToList())
+        {
+            old.PropertyChanged -= OnRowPropertyChanged;
+            _watchedRows.Remove(old);
+        }
+        foreach (var row in current)
+        {
+            if (_watchedRows.Add(row))
+            {
+                row.PropertyChanged += OnRowPropertyChanged;
+            }
+        }
+    }
+
+    private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_disposed) return;
+        if (e.PropertyName is nameof(DeviceRowViewModel.IsActive) or nameof(DeviceRowViewModel.Device))
+        {
+            Refresh();
+        }
     }
 
     public void Dispose()
@@ -99,6 +129,11 @@ public sealed class MiniMeterViewModel : INotifyPropertyChanged, IDisposable
         if (_disposed) return;
         _disposed = true;
         _source.CollectionChanged -= OnSourceCollectionChanged;
+        foreach (var row in _watchedRows)
+        {
+            row.PropertyChanged -= OnRowPropertyChanged;
+        }
+        _watchedRows.Clear();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

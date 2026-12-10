@@ -258,9 +258,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     // hidden, until another device is selected, so Enable is one click away.
     private string? _keepShownId;
 
-    // True while Refresh rebuilds the rows: clearing the list makes the DataGrid push a null selection, which isn't
-    // the user picking another device.
-    private bool _isRebuildingRows;
+    // Fast O(1) lookup of DeviceRowViewModel by endpoint ID, kept in sync with Devices.
+    private readonly Dictionary<string, DeviceRowViewModel> _rowsById = new(StringComparer.OrdinalIgnoreCase);
 
     private string _deviceSearchText = "";
     public string DeviceSearchText
@@ -296,8 +295,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool SelectDeviceById(string? deviceId)
     {
         if (string.IsNullOrWhiteSpace(deviceId)) return false;
-        var row = Devices.FirstOrDefault(d => string.Equals(d.Device.Id, deviceId, StringComparison.OrdinalIgnoreCase));
-        if (row is null) return false;
+        if (!_rowsById.TryGetValue(deviceId, out var row)) return false;
         if (!IsShown(row))
         {
             if (row.Device.State == DeviceConnectionState.Unplugged) ShowUnpluggedDevices = true;
@@ -410,7 +408,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _selectedDevice, value)) return;
-            if (_keepShownId is not null && !_isRebuildingRows && value?.Device.Id != _keepShownId)
+            if (_keepShownId is not null && value?.Device.Id != _keepShownId)
             {
                 // Another device was picked: the disabled row follows the Disabled filter again. Deferred, so the
                 // list isn't refiltered in the middle of its own selection change.
@@ -1136,11 +1134,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         string? previousId = SelectedDevice?.Device.Id;
         var latest = _enumerationService.GetDevices();
-        var activeIds = latest.Where(d => d.State == DeviceConnectionState.Active).Select(d => d.Id).ToHashSet();
+        var activeIds = latest.Where(d => d.State == DeviceConnectionState.Active)
+            .Select(d => d.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ordered = latest
+            .OrderBy(d => d.Direction)
+            .ThenBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var latestIds = ordered.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Stop metering anything that's gone *or* no longer active (for inputs this also closes the capture
         // stream the meter keeps open).
-        foreach (var id in Devices.Select(row => row.Device.Id).Where(id => !activeIds.Contains(id)))
+        foreach (var id in _rowsById.Keys.Where(id => !activeIds.Contains(id)))
         {
             _levelMeterService.StopMonitoring(id);
         }
@@ -1150,25 +1155,69 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _volumeService.StopMonitoring(id);
         }
 
-        _isRebuildingRows = true;
-        foreach (var old in Devices)
+        // Remove rows for endpoints that disappeared from Windows.
+        bool needsViewRefresh = false;
+        for (int i = Devices.Count - 1; i >= 0; i--)
         {
-            old.VolumeEditedByUser -= OnRowVolumeEdited;
-            old.MuteEditedByUser -= OnRowMuteEdited;
-        }
-        Devices.Clear();
-        var deviceGroups = DeviceGrouping.ByDevice(latest);
-        foreach (var info in latest
-                     .OrderBy(d => d.Direction)
-                     .ThenBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase))
-        {
-            _knownDevices[info.Id] = info;
-            var row = new DeviceRowViewModel(info)
+            var old = Devices[i];
+            if (!latestIds.Contains(old.Device.Id))
             {
-                SectionGroup = GroupFor(DeviceGrouping.SectionOf(info.Direction)),
-                DeviceGroup = GroupFor(deviceGroups[info.Id]),
-                ShowDirection = _groupByDevice,
-            };
+                old.VolumeEditedByUser -= OnRowVolumeEdited;
+                old.MuteEditedByUser -= OnRowMuteEdited;
+                _rowsById.Remove(old.Device.Id);
+                Devices.RemoveAt(i);
+                needsViewRefresh = true;
+            }
+        }
+
+        var deviceGroups = DeviceGrouping.ByDevice(latest);
+        bool selectedDeviceUpdated = false;
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var info = ordered[i];
+            _knownDevices[info.Id] = info;
+            var sectionGroup = GroupFor(DeviceGrouping.SectionOf(info.Direction));
+            var deviceGroup = GroupFor(deviceGroups[info.Id]);
+
+            if (_rowsById.TryGetValue(info.Id, out var row))
+            {
+                var oldState = row.Device.State;
+                var oldGroup = row.DeviceGroup;
+                bool changed = row.UpdateDevice(info);
+                row.SectionGroup = sectionGroup;
+                row.DeviceGroup = deviceGroup;
+                row.ShowDirection = _groupByDevice;
+
+                if (oldState != info.State || !ReferenceEquals(oldGroup, deviceGroup))
+                {
+                    needsViewRefresh = true;
+                }
+                if (changed && string.Equals(info.Id, previousId, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedDeviceUpdated = true;
+                }
+
+                int existingIndex = Devices.IndexOf(row);
+                if (existingIndex >= 0 && existingIndex != i)
+                {
+                    Devices.Move(existingIndex, i);
+                }
+            }
+            else
+            {
+                row = new DeviceRowViewModel(info)
+                {
+                    SectionGroup = sectionGroup,
+                    DeviceGroup = deviceGroup,
+                    ShowDirection = _groupByDevice,
+                };
+                row.VolumeEditedByUser += OnRowVolumeEdited;
+                row.MuteEditedByUser += OnRowMuteEdited;
+                _rowsById[info.Id] = row;
+                Devices.Insert(i, row);
+                needsViewRefresh = true;
+            }
+
             ApplyTestState(row);
             if (info.State == DeviceConnectionState.Active)
             {
@@ -1180,18 +1229,65 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     _lastVolume[info.Id] = (ToPercent(v.Volume), v.Muted);
                 }
             }
+            else
+            {
+                row.ApplyVolumeState(null);
+                row.CurrentPeak = 0;
+            }
             row.ApplySessions(SessionsOf(info.Id));
-            row.VolumeEditedByUser += OnRowVolumeEdited;
-            row.MuteEditedByUser += OnRowMuteEdited;
-            Devices.Add(row);
         }
+
         _sessionService.SetDevices(activeIds);
 
-        _isRebuildingRows = false;
-        SelectedDevice = Devices.FirstOrDefault(d => d.Device.Id == previousId && IsShown(d)) ?? FirstShownDevice();
+        if (needsViewRefresh)
+        {
+            _devicesView.Refresh();
+        }
+
+        var nextSelected = previousId is not null
+            && _rowsById.TryGetValue(previousId, out var prevRow)
+            && IsShown(prevRow)
+            ? prevRow
+            : FirstShownDevice();
+
+        if (!ReferenceEquals(SelectedDevice, nextSelected))
+        {
+            SelectedDevice = nextSelected;
+        }
+        else if (selectedDeviceUpdated && SelectedDevice is not null)
+        {
+            NotifySelectionStateProperties();
+            UpdateCaptureStream();
+            SyncSelectedSessions();
+            LoadSelectedDeviceDetails(SelectedDevice);
+        }
+
         OnPropertyChanged(nameof(DisabledDeviceCount));
         OnPropertyChanged(nameof(NotPresentDeviceCount));
         OnPropertyChanged(nameof(UnpluggedDeviceCount));
+    }
+
+    private void NotifySelectionStateProperties()
+    {
+        OnPropertyChanged(nameof(CanSetDefaults));
+        OnPropertyChanged(nameof(SessionsRouteHeader));
+        OnPropertyChanged(nameof(IsSelectedNotPresent));
+        OnPropertyChanged(nameof(CanRemoveGhostEndpoint));
+        OnBluetoothButtonChanged();
+        OnEnableButtonChanged();
+        OnPrimingOptionChanged();
+        OnPropertyChanged(nameof(CanOpenRecordingsPanel));
+        OnPropertyChanged(nameof(CanMirrorSelectedOutput));
+        OnPropertyChanged(nameof(IsSelectedOutput));
+        OnPropertyChanged(nameof(IsSelectedActiveInput));
+        OnPropertyChanged(nameof(CanMonitorSelectedMic));
+        OnPropertyChanged(nameof(IsMonitoringSelectedMic));
+        OnPropertyChanged(nameof(MicMonitorButtonText));
+        OnPropertyChanged(nameof(SelectedMicCaptureError));
+        OnPropertyChanged(nameof(IsSelectedMicMeterOpen));
+        OnPropertyChanged(nameof(IsSelectedMicMeterPaused));
+        NotifySelectedBandwidthChanged();
+        SyncLiveSpectrumToSelection();
     }
 
     /// <summary>Default roles can only be assigned to an endpoint that's currently active — Windows rejects
@@ -2583,7 +2679,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var timestamp = DateTimeOffset.Now;
         _dispatcher.BeginInvoke(() =>
         {
-            Devices.FirstOrDefault(d => d.Device.Id == e.DeviceId)?.ApplyVolumeState(e.State);
+            if (_rowsById.TryGetValue(e.DeviceId, out var row)) row.ApplyVolumeState(e.State);
             SyncSelectedChannelBalances(e.DeviceId);
             RecordVolume(e.DeviceId, ToPercent(e.State.Volume), e.State.Muted, AudioEventSource.Windows, timestamp);
             ScheduleSettingsReread(e.DeviceId);
@@ -3288,8 +3384,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _dispatcher.BeginInvoke(() =>
         {
-            var row = Devices.FirstOrDefault(d => d.Device.Id == e.DeviceId);
-            if (row is not null)
+            if (_rowsById.TryGetValue(e.DeviceId, out var row))
             {
                 row.CurrentPeak = e.Sample.MasterPeak;
             }

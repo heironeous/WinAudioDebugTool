@@ -162,4 +162,25 @@ public class DeviceRowViewModelTests
         Assert.Equal("-20.0 dBFS", row.LevelText);
         Assert.Equal(40 / 60.0, row.MeterLevel, precision: 9);
     }
+
+    [Fact]
+    public void UpdateDevice_updates_snapshot_in_place_and_raises_derived_notifications()
+    {
+        var row = new DeviceRowViewModel(Device(state: DeviceConnectionState.Active));
+        var changed = new List<string?>();
+        row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // Identical snapshot returns false and raises no notifications.
+        Assert.False(row.UpdateDevice(Device(state: DeviceConnectionState.Active)));
+        Assert.Empty(changed);
+
+        // State change returns true and notifies derived state properties.
+        Assert.True(row.UpdateDevice(Device(state: DeviceConnectionState.Unplugged)));
+        Assert.False(row.IsActive);
+        Assert.Equal("Unplugged", row.StateText);
+        Assert.Equal(DeviceRowState.Unplugged, row.RowState);
+        Assert.Contains(nameof(DeviceRowViewModel.Device), changed);
+        Assert.Contains(nameof(DeviceRowViewModel.IsActive), changed);
+        Assert.Contains(nameof(DeviceRowViewModel.RowState), changed);
+    }
 }

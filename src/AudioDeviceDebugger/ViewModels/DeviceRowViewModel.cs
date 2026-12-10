@@ -3,8 +3,9 @@ using AudioDeviceDebugger.Models;
 
 namespace AudioDeviceDebugger.ViewModels;
 
-/// <summary>Wraps a DeviceInfo snapshot with the mutable bits the UI needs (live level) without mutating
-/// the snapshot itself — a fresh DeviceInfo replaces this on every Refresh.</summary>
+/// <summary>Wraps a DeviceInfo snapshot with the mutable bits the UI needs (live level, volume, sessions) so
+/// <see cref="MainViewModel.Refresh"/> can update rows in place by <see cref="DeviceInfo.Id"/> without rebuilding
+/// the DataGrid.</summary>
 public sealed class DeviceRowViewModel : INotifyPropertyChanged
 {
     public DeviceRowViewModel(DeviceInfo device)
@@ -12,13 +13,60 @@ public sealed class DeviceRowViewModel : INotifyPropertyChanged
         Device = device;
     }
 
-    public DeviceInfo Device { get; }
+    public DeviceInfo Device { get; private set; }
+
+    /// <summary>Updates the underlying <see cref="DeviceInfo"/> snapshot in place and raises property notifications
+    /// for all derived properties. Returns true if the snapshot changed in any user-visible field.</summary>
+    public bool UpdateDevice(DeviceInfo next)
+    {
+        var prev = Device;
+        bool same = prev.Equals(next)
+            && prev.FormFactor == next.FormFactor
+            && prev.ContainerId == next.ContainerId
+            && prev.InterfaceName == next.InterfaceName
+            && prev.LinkedOutputName == next.LinkedOutputName
+            && prev.IsBluetooth == next.IsBluetooth;
+        if (same) return false;
+
+        Device = next;
+        OnPropertyChanged(nameof(Device));
+        OnPropertyChanged(nameof(StateText));
+        OnPropertyChanged(nameof(IsActive));
+        OnPropertyChanged(nameof(RowState));
+        OnPropertyChanged(nameof(IconGlyph));
+        OnPropertyChanged(nameof(IconToolTip));
+        OnPropertyChanged(nameof(IsOutput));
+        OnPropertyChanged(nameof(DirectionPrefix));
+        return true;
+    }
+
+    private DeviceListGroup? _sectionGroup;
 
     /// <summary>The list section (OUTPUTS / INPUTS) when the list is grouped by direction. Set by MainViewModel.</summary>
-    public DeviceListGroup? SectionGroup { get; set; }
+    public DeviceListGroup? SectionGroup
+    {
+        get => _sectionGroup;
+        set
+        {
+            if (ReferenceEquals(_sectionGroup, value)) return;
+            _sectionGroup = value;
+            OnPropertyChanged(nameof(SectionGroup));
+        }
+    }
+
+    private DeviceListGroup? _deviceGroup;
 
     /// <summary>The physical device when the list is grouped by device. Set by MainViewModel.</summary>
-    public DeviceListGroup? DeviceGroup { get; set; }
+    public DeviceListGroup? DeviceGroup
+    {
+        get => _deviceGroup;
+        set
+        {
+            if (ReferenceEquals(_deviceGroup, value)) return;
+            _deviceGroup = value;
+            OnPropertyChanged(nameof(DeviceGroup));
+        }
+    }
 
     private bool _showDirection;
 
