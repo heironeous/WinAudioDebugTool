@@ -25,10 +25,22 @@ public static class ThemeManager
 
     private static Application? _app;
     private static AppTheme? _override;
+    private static AppTheme? _userPreference;
     private static UserPreferenceChangedEventHandler? _userPreferenceChanged;
     private static System.ComponentModel.PropertyChangedEventHandler? _systemParametersChanged;
 
     public static AppTheme Current { get; private set; } = AppTheme.Dark;
+
+    /// <summary>True when a <c>--theme=</c> command-line flag overrides the in-UI preference.</summary>
+    public static bool HasCommandLineOverride => _override is not null;
+
+    /// <summary>The persisted in-UI theme preference: <c>"System"</c>, <c>"Dark"</c>, or <c>"Light"</c>.</summary>
+    public static string UserPreferenceName => _userPreference switch
+    {
+        AppTheme.Dark => "Dark",
+        AppTheme.Light => "Light",
+        _ => "System",
+    };
 
     /// <summary>Raised on the UI thread after the palette was replaced.</summary>
     public static event EventHandler? ThemeChanged;
@@ -109,9 +121,30 @@ public static class ThemeManager
         return null;
     }
 
+    /// <summary>Parses a persisted user preference string ("Dark", "Light", or "System"/null).</summary>
+    public static AppTheme? ParseUserPreference(string? preference) => preference?.Trim().ToLowerInvariant() switch
+    {
+        "dark" => AppTheme.Dark,
+        "light" => AppTheme.Light,
+        _ => null,
+    };
+
+    /// <summary>Sets the in-UI theme preference (<c>"System"</c>, <c>"Dark"</c>, or <c>"Light"</c>) and immediately reapplies the palette.</summary>
+    public static void SetUserPreference(string? preference)
+    {
+        _userPreference = ParseUserPreference(preference);
+        Apply();
+    }
+
     /// <summary>The palette for these settings: an override wins, then high contrast, then the app mode.</summary>
     public static AppTheme Choose(AppTheme? overrideTheme, bool highContrast, bool appsUseLightTheme) =>
-        overrideTheme ?? (highContrast ? AppTheme.HighContrast : appsUseLightTheme ? AppTheme.Light : AppTheme.Dark);
+        Choose(overrideTheme, userPreference: null, highContrast, appsUseLightTheme);
+
+    /// <summary>Precedence: CLI <c>--theme=</c> override → Windows High Contrast → in-UI user preference → Windows app mode.</summary>
+    public static AppTheme Choose(AppTheme? commandLineOverride, AppTheme? userPreference, bool highContrast, bool appsUseLightTheme) =>
+        commandLineOverride
+        ?? (highContrast ? AppTheme.HighContrast
+            : userPreference ?? (appsUseLightTheme ? AppTheme.Light : AppTheme.Dark));
 
     /// <summary>The Windows app mode; Windows' own default (no value) is light.</summary>
     private static bool AppsUseLightTheme()
@@ -130,7 +163,7 @@ public static class ThemeManager
     private static void Apply()
     {
         if (_app is null) return;
-        var theme = Choose(_override, SystemParameters.HighContrast, AppsUseLightTheme());
+        var theme = Choose(_override, _userPreference, SystemParameters.HighContrast, AppsUseLightTheme());
         var palette = theme == AppTheme.HighContrast ? HighContrastPalette() : new ResourceDictionary
         {
             Source = new Uri($"pack://application:,,,/AudioDeviceDebugger;component/Views/Themes/{theme}.xaml"),

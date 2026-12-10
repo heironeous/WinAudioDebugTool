@@ -681,6 +681,29 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _statusMessage, value);
     }
 
+    private StatusSeverity _statusSeverity = StatusSeverity.Info;
+    public StatusSeverity StatusSeverity
+    {
+        get => _statusSeverity;
+        private set => SetField(ref _statusSeverity, value);
+    }
+
+    public string ThemePreferenceText => Views.ThemeManager.UserPreferenceName switch
+    {
+        "Dark" => "Dark",
+        "Light" => "Light",
+        _ => "Follow Windows (System)",
+    };
+
+    public bool HasThemeCommandLineOverride => Views.ThemeManager.HasCommandLineOverride;
+
+    public void SetThemePreference(string preference)
+    {
+        Views.ThemeManager.SetUserPreference(preference);
+        OnPropertyChanged(nameof(ThemePreferenceText));
+        SetStatus($"Theme set to {ThemePreferenceText}.", StatusSeverity.Success);
+    }
+
     private readonly Dictionary<string, AudioTestSession> _activeTests = new();
 
     // Last mic recording per input device and processing mode (Standard from the row's Test button; Raw, Call and
@@ -3188,7 +3211,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void SetStatus(string message) => StatusMessage = message;
+    private void SetStatus(string message, StatusSeverity? severity = null)
+    {
+        StatusMessage = message;
+        StatusSeverity = severity ?? StatusSeverityClassifier.Classify(message);
+    }
 
     // ---- Play on several outputs at once (WASAPI loopback + per-app process loopback) ------------------------------
 
@@ -3856,7 +3883,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
-    public void ShowStatus(string message) => SetStatus(message);
+    public void ShowStatus(string message, StatusSeverity? severity = null) => SetStatus(message, severity);
 
     // ---- Historical event log browser --------------------------------------------------------------------------------
 

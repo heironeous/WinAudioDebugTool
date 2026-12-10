@@ -43,6 +43,21 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void ThemeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (pref, label) in new[] { ("System", "Follow Windows (System)"), ("Dark", "Dark"), ("Light", "Light") })
+        {
+            bool current = string.Equals(ThemeManager.UserPreferenceName, pref, StringComparison.OrdinalIgnoreCase);
+            var item = new MenuItem { Header = label, IsChecked = current };
+            if (!current) item.Click += (_, _) => _viewModel.SetThemePreference(pref);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
     private void DuckingButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;

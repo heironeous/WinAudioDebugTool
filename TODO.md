@@ -144,7 +144,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
   - Selectable floor (**−60 dB** vs **−90 dB** for quiet mics).
   - **Pause / Freeze** toggle, mouse-hover crosshair readout (time & dB), and subtle vertical event tick markers synced with the timeline. Also switched trace rendering to frozen `StreamGeometry` (`Path`) to avoid per-tick `PointCollection` allocations.
 - [x] **Keyboard shortcuts.** Added `F5` (Refresh), `Ctrl+F` (focus active Properties/Events/Device search box), `Ctrl+C` (copy selected Events/Properties row or endpoint ID), `Esc` (clear focused search box or stop running test), `M` (toggle mute on selected device when not in a text box), and `Ctrl+1`…`Ctrl+6` (switch side panel tabs).
-- [ ] **In-UI theme picker & status-bar severity.** Allow picking System / Dark / Light in the UI (not only via `--theme=`), and visually distinguish error vs. confirmation vs. info messages in the status bar.
+- [x] **In-UI theme picker & status-bar severity.** Added Appearance → **Theme** picker (**Follow Windows (System)** / **Dark** / **Light**) in the global **Settings** window (persisted via `UserPreferences`, respecting Windows High Contrast and CLI `--theme=`), plus `StatusSeverity` (Info / Success / Warning / Error) left accent bar, icon, and foreground tinting in the bottom status bar.
 
 ---
 

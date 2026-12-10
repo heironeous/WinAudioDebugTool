@@ -138,3 +138,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Click **Pause** (becomes **Frozen**), hover across the frozen trace, and verify the vertical crosshair, dot, and top-left time/dB readout track the trace; trigger a mute/volume/test event while unpaused and verify a subtle vertical tick marker appears and shows its label on hover.
 - [ ] **Keyboard shortcuts:**
   - Press `F5` to refresh, `Ctrl+1`…`Ctrl+6` to switch across Properties / Events / Processes / Capture / Driver / Device Settings, `Ctrl+F` to focus the active panel's search box (or device filter), `M` to mute/unmute the selected device (and verify typing `m` inside a search box does NOT mute), `Ctrl+C` on an Event/Property/Device row to copy cleanly, and `Esc` during a Test to stop playback/recording.
+- [ ] **In-UI theme picker & status-bar severity:**
+  - Open **Settings** (top bar) → **Appearance → Theme**, switch between **Dark**, **Light**, and **Follow Windows (System)**, and verify both windows and title bars repaint immediately and persist across restart (and that `--theme=dark` overrides the saved choice with the yellow CLI note shown).
+  - Trigger a confirmation (e.g. Copy ID or Save snapshot), a warning (e.g. paused/muted), and an error, and verify the status bar displays green/amber/red left accent stripe + matching icon.

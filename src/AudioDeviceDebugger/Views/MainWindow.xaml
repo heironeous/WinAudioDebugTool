@@ -1928,8 +1928,66 @@
             </Grid>
         </Grid>
 
-        <Border Grid.Row="2" Margin="0,8,0,0" Padding="8,6" CornerRadius="6" Background="{DynamicResource SurfacePanel}">
-            <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextPrimary}"/>
+        <Border Grid.Row="2" Margin="0,8,0,0" CornerRadius="6" Background="{DynamicResource SurfacePanel}" ClipToBounds="True">
+            <DockPanel>
+                <Border DockPanel.Dock="Left" Width="3">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding StatusSeverity}" Value="Success">
+                                    <Setter Property="Background" Value="{DynamicResource Positive}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusSeverity}" Value="Warning">
+                                    <Setter Property="Background" Value="{DynamicResource Caution}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusSeverity}" Value="Error">
+                                    <Setter Property="Background" Value="{DynamicResource Negative}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
+                <StackPanel Orientation="Horizontal" Margin="8,6">
+                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}" VerticalAlignment="Center" Margin="0,0,7,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="&#xE946;"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="Success">
+                                        <Setter Property="Text" Value="&#xE73E;"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Positive}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="Warning">
+                                        <Setter Property="Text" Value="&#xE7BA;"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Caution}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="Error">
+                                        <Setter Property="Text" Value="&#xEA39;"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="Warning">
+                                        <Setter Property="Foreground" Value="{DynamicResource Caution}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="Error">
+                                        <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
         </Border>
     </Grid>
 </Window>

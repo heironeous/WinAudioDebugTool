@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Media;
 using System.Xml.Linq;
+using AudioDeviceDebugger.Models;
 using AudioDeviceDebugger.Views;
 
 namespace AudioDeviceDebugger.Tests;
@@ -26,6 +27,26 @@ public class ThemeTests
     [InlineData(AppTheme.Light, true, false, AppTheme.Light)]
     public void Override_then_high_contrast_then_app_mode(AppTheme? overrideTheme, bool highContrast, bool light, AppTheme expected) =>
         Assert.Equal(expected, ThemeManager.Choose(overrideTheme, highContrast, light));
+
+    [Theory]
+    [InlineData(null, null, false, false, AppTheme.Dark)]
+    [InlineData(null, AppTheme.Light, false, false, AppTheme.Light)]
+    [InlineData(null, AppTheme.Dark, false, true, AppTheme.Dark)]
+    [InlineData(null, AppTheme.Dark, true, false, AppTheme.HighContrast)]
+    [InlineData(AppTheme.Light, AppTheme.Dark, false, false, AppTheme.Light)]
+    public void Command_line_then_high_contrast_then_user_preference_then_system(
+        AppTheme? cli, AppTheme? userPref, bool highContrast, bool light, AppTheme expected) =>
+        Assert.Equal(expected, ThemeManager.Choose(cli, userPref, highContrast, light));
+
+    [Theory]
+    [InlineData("Failed to set default device: Access denied", StatusSeverity.Error)]
+    [InlineData("Couldn't save snapshot: disk full", StatusSeverity.Error)]
+    [InlineData("Warning: microphone is muted", StatusSeverity.Warning)]
+    [InlineData("Saved diagnostic report to report.md.", StatusSeverity.Success)]
+    [InlineData("Copied endpoint ID to clipboard.", StatusSeverity.Success)]
+    [InlineData("Refreshing devices…", StatusSeverity.Info)]
+    public void Status_severity_classifies_messages(string message, StatusSeverity expected) =>
+        Assert.Equal(expected, StatusSeverityClassifier.Classify(message));
 
     // ---- the palettes ---------------------------------------------------------------------------------------------
 

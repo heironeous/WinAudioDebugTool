@@ -17,8 +17,37 @@
                 BorderThickness="1" CornerRadius="6">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14,10,14,14">
                 <StackPanel>
+                    <!-- Appearance (program-wide theme override). -->
+                    <TextBlock Text="Appearance" Style="{StaticResource SettingsHeading}" Margin="0,2,0,6"/>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Text="Theme:" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button x:Name="ThemeButton" Click="ThemeButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                                ToolTip="Choose Follow Windows (System), Dark, or Light theme (Windows High Contrast always takes precedence)">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding ThemePreferenceText}" FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+                    <TextBlock Text="Overridden for this session by --theme= on the command line."
+                               FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource Caution}" Margin="0,0,0,4">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasThemeCommandLineOverride}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
                     <!-- Background & system tray operation (program-wide). -->
-                    <TextBlock Text="Background &amp; system tray" Style="{StaticResource SettingsHeading}" Margin="0,2,0,6"/>
+                    <TextBlock Text="Background &amp; system tray" Style="{StaticResource SettingsHeading}"/>
                     <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding AutoMonitorSelectedMic}" Margin="0,2"
                               ToolTip="Automatically open a silent capture stream when selecting a microphone so its live level meter works (turn off to inspect Bluetooth/USB headset mics without switching them into call mode)">
                         <TextBlock Text="Auto-monitor selected microphone for live meter" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>

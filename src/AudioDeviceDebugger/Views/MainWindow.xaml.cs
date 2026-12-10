@@ -765,6 +765,8 @@ public partial class MainWindow : Window
         _viewModel.EventLog.ShowApps = prefs.EventShowApps;
         _viewModel.EventLog.SelectedDeviceOnly = prefs.EventSelectedDeviceOnly;
 
+        ThemeManager.SetUserPreference(prefs.ThemePreference);
+
         if (!string.IsNullOrEmpty(prefs.LastOpenSidePanel) && Enum.TryParse<SidePanel>(prefs.LastOpenSidePanel, out var panel))
         {
             _viewModel.OpenSidePanel = panel;
@@ -803,6 +805,7 @@ public partial class MainWindow : Window
             EventShowTests = _viewModel.EventLog.ShowTests,
             EventShowApps = _viewModel.EventLog.ShowApps,
             EventSelectedDeviceOnly = _viewModel.EventLog.SelectedDeviceOnly,
+            ThemePreference = ThemeManager.UserPreferenceName,
         };
         UserPreferencesService.Save(prefs);
     }
