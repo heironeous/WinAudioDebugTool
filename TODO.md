@@ -138,7 +138,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
   - **Properties tab:** added search box (name / value / raw key), **Known keys only** toggle, `Ctrl+C` row copy (`CopyingRowClipboardContent`), and **Copy all** button.
   - **Events tab:** added text search box, **Pause / Resume** toggle (buffers live UI rows while continuing disk logging), and double-click to select the event's device in the device list.
   - **Device list:** added **Filter devices…** search box in the DEVICE header and right-click context menu on rows (Set Default / Comms / Both, Mute/Unmute, Test/Stop, Disable/Enable, Bluetooth Connect/Disconnect, Copy endpoint ID).
-- [ ] **Persist window layout & user preferences.** Save and restore window size/position/maximized state, splitter positions, last open side panel, `Also show` chips, `By device` grouping, Event log filter checkboxes, and theme override across restarts.
+- [x] **Persist window layout & user preferences.** Added `Services/UserPreferencesService.cs` (`%LOCALAPPDATA%\AudioDeviceDebugger\preferences.json`) saving/restoring window bounds (clamped to virtual screen) and maximized state, vertical/side-panel splitter proportions, last open side panel, `Also show` chips, `By device` grouping, `AutoMonitorSelectedMic`, Event log filters, and theme preference across restarts.
 - [ ] **Enhanced `LevelGraph`.**
   - Persistent **clipping indicator** (`CLIP` badge when peak hits ≥ −0.5 dBFS, click to reset).
   - Selectable floor (**−60 dB** vs **−90 dB** for quiet mics).

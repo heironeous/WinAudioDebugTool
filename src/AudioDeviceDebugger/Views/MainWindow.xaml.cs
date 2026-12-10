@@ -59,6 +59,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         StateChanged += OnWindowStateChanged;
         Loaded += (_, _) => FitToolbar();
+        RestoreUserPreferences();
         ApplySidePanelLayout();
     }
 
@@ -588,8 +589,98 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
+    private void RestoreUserPreferences()
+    {
+        var prefs = UserPreferencesService.Load();
+
+        if (prefs.WindowWidth is { } w && prefs.WindowHeight is { } h)
+        {
+            double left = prefs.WindowLeft ?? Left;
+            double top = prefs.WindowTop ?? Top;
+            var (cl, ct, cw, ch) = UserPreferencesService.ClampWindowBounds(
+                left, top, w, h,
+                SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight,
+                MinWidth, MinHeight);
+            Width = cw;
+            Height = ch;
+            if (prefs.WindowLeft.HasValue && prefs.WindowTop.HasValue)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = cl;
+                Top = ct;
+            }
+        }
+        if (prefs.IsMaximized) WindowState = WindowState.Maximized;
+
+        if (prefs.DeviceListHeightStar is > 0.1 and < 100 && prefs.DetailsHeightStar is > 0.1 and < 100)
+        {
+            DeviceListRow.Height = new GridLength(prefs.DeviceListHeightStar.Value, GridUnitType.Star);
+            DetailsRow.Height = new GridLength(prefs.DetailsHeightStar.Value, GridUnitType.Star);
+        }
+        if (prefs.SidePanelWidthStar is > 0.1 and < 100)
+        {
+            _sidePanelWidth = new GridLength(prefs.SidePanelWidthStar.Value, GridUnitType.Star);
+        }
+
+        _viewModel.ShowUnpluggedDevices = prefs.ShowUnpluggedDevices;
+        _viewModel.ShowDisabledDevices = prefs.ShowDisabledDevices;
+        _viewModel.ShowNotPresentDevices = prefs.ShowNotPresentDevices;
+        _viewModel.GroupByDevice = prefs.GroupByDevice;
+        _viewModel.AutoMonitorSelectedMic = prefs.AutoMonitorSelectedMic;
+
+        _viewModel.EventLog.ShowDevices = prefs.EventShowDevices;
+        _viewModel.EventLog.ShowDefaults = prefs.EventShowDefaults;
+        _viewModel.EventLog.ShowVolume = prefs.EventShowVolume;
+        _viewModel.EventLog.ShowTests = prefs.EventShowTests;
+        _viewModel.EventLog.ShowApps = prefs.EventShowApps;
+        _viewModel.EventLog.SelectedDeviceOnly = prefs.EventSelectedDeviceOnly;
+
+        if (!string.IsNullOrEmpty(prefs.LastOpenSidePanel) && Enum.TryParse<SidePanel>(prefs.LastOpenSidePanel, out var panel))
+        {
+            _viewModel.OpenSidePanel = panel;
+        }
+    }
+
+    private void SaveUserPreferences()
+    {
+        var bounds = WindowState == WindowState.Normal
+            ? new Rect(Left, Top, Width, Height)
+            : RestoreBounds;
+        var existing = UserPreferencesService.Load();
+
+        double? sideStar = SidePanelColumn.Width.IsStar ? SidePanelColumn.Width.Value
+            : _sidePanelWidth.IsStar ? _sidePanelWidth.Value : null;
+
+        var prefs = existing with
+        {
+            WindowWidth = bounds.Width > 0 ? bounds.Width : Width,
+            WindowHeight = bounds.Height > 0 ? bounds.Height : Height,
+            WindowLeft = double.IsFinite(bounds.Left) ? bounds.Left : null,
+            WindowTop = double.IsFinite(bounds.Top) ? bounds.Top : null,
+            IsMaximized = WindowState == WindowState.Maximized,
+            DeviceListHeightStar = DeviceListRow.Height.IsStar ? DeviceListRow.Height.Value : null,
+            DetailsHeightStar = DetailsRow.Height.IsStar ? DetailsRow.Height.Value : null,
+            SidePanelWidthStar = sideStar,
+            LastOpenSidePanel = _viewModel.OpenSidePanel.ToString(),
+            ShowUnpluggedDevices = _viewModel.ShowUnpluggedDevices,
+            ShowDisabledDevices = _viewModel.ShowDisabledDevices,
+            ShowNotPresentDevices = _viewModel.ShowNotPresentDevices,
+            GroupByDevice = _viewModel.GroupByDevice,
+            AutoMonitorSelectedMic = _viewModel.AutoMonitorSelectedMic,
+            EventShowDevices = _viewModel.EventLog.ShowDevices,
+            EventShowDefaults = _viewModel.EventLog.ShowDefaults,
+            EventShowVolume = _viewModel.EventLog.ShowVolume,
+            EventShowTests = _viewModel.EventLog.ShowTests,
+            EventShowApps = _viewModel.EventLog.ShowApps,
+            EventSelectedDeviceOnly = _viewModel.EventLog.SelectedDeviceOnly,
+        };
+        UserPreferencesService.Save(prefs);
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
+        SaveUserPreferences();
         ThemeManager.ThemeChanged -= OnThemeChanged;
         _viewModel.AnomalyAlertRaised -= OnAnomalyAlertRaised;
         _trayIcon.Dispose();

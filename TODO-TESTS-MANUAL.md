@@ -129,3 +129,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Type in **Filter devices…** in the DEVICE header and verify matching rows filter live; right-click a device row and verify the context menu (Set Default/Comms/Both, Mute/Unmute, Test, Disable/Enable, Connect/Disconnect, Copy ID) works.
   - Open **Properties**, type in **Search properties…**, toggle **Known keys only**, press `Ctrl+C` on a row, and click **Copy all**; verify clipboard contents are cleanly tab-separated.
   - Open **Events**, type in **Search events…**, toggle **Pause** while triggering a volume change, then click **Resume** and verify buffered events flush; double-click an event row and verify its device selects and scrolls into view in the device list.
+- [ ] **Persist window layout & user preferences:**
+  - Resize/move the window, adjust splitters, toggle **By device**, **Unplugged**, **Disabled**, open a side panel (e.g. **Events**), uncheck an Event filter, close the app, and relaunch it.
+  - Verify window size/position, splitters, open side panel, chips, grouping, and Event filter checkboxes restore cleanly.

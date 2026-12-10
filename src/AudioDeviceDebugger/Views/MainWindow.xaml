@@ -178,9 +178,9 @@
         <!-- Device list on top, selected device's details below; drag the splitter between them to resize. -->
         <Grid Grid.Row="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" MinHeight="120"/>
+                <RowDefinition x:Name="DeviceListRow" Height="*" MinHeight="120"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*" MinHeight="200"/>
+                <RowDefinition x:Name="DetailsRow" Height="*" MinHeight="200"/>
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0" Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource BorderSubtle}"
