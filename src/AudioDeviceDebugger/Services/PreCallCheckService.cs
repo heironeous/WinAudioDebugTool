@@ -125,11 +125,20 @@ public static class PreCallEvaluator
             $"\"{mic.FriendlyName}\" is active, unmuted, at {pct}%.");
     }
 
-    public static PreCallCheckItem EvaluatePrivacy(MicPrivacyStatus privacy) =>
-        privacy.IsAllowedForDesktopApps
-            ? new PreCallCheckItem("Windows microphone privacy", PreCallSeverity.Pass, privacy.Summary)
-            : new PreCallCheckItem("Windows microphone privacy", PreCallSeverity.Fail, privacy.Summary,
-                "Open Windows → Microphone privacy settings and enable microphone access for desktop apps.");
+    public static PreCallCheckItem EvaluatePrivacy(MicPrivacyStatus privacy)
+    {
+        if (privacy.IsAllowedForDesktopApps)
+        {
+            return new PreCallCheckItem("Windows microphone privacy", PreCallSeverity.Pass, privacy.Summary);
+        }
+        if (privacy.RequiresPrompt)
+        {
+            return new PreCallCheckItem("Windows microphone privacy", PreCallSeverity.Warn, privacy.Summary,
+                "Allow microphone access when Windows prompts, or enable it in Windows → Microphone privacy settings.");
+        }
+        return new PreCallCheckItem("Windows microphone privacy", PreCallSeverity.Fail, privacy.Summary,
+            "Open Windows → Microphone privacy settings and enable microphone access for desktop apps.");
+    }
 
     public static PreCallCheckItem EvaluateMicSignal(BandwidthResult? bw, Exception? captureError)
     {

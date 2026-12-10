@@ -1,27 +1,62 @@
 using System.Runtime.InteropServices;
+using AudioDeviceDebugger.Interop;
 using AudioDeviceDebugger.Models;
 using AudioDeviceDebugger.Services;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace AudioDeviceDebugger.Tests;
 
-public class PreCallCheckTests
+public class PreCallCheckTests(ITestOutputHelper output)
 {
     private static DeviceInfo MakeDevice(string name, AudioDirection dir, DeviceConnectionState state = DeviceConnectionState.Active) =>
         new() { Id = "{0.0.0.00000000}.{1}", FriendlyName = name, Direction = dir, State = state };
 
     [Theory]
-    [InlineData("Allow", "Allow", true)]
-    [InlineData(null, null, true)]
-    [InlineData("Deny", "Allow", false)]
-    [InlineData("Allow", "Deny", false)]
-    [InlineData("Deny", "Deny", false)]
-    public void MicrophonePrivacy_evaluates_registry_values(string? master, string? nonPackaged, bool expectedAllowed)
+    [InlineData(AppCapabilityAccessStatus.Allowed, true, PreCallSeverity.Pass)]
+    [InlineData(AppCapabilityAccessStatus.DeniedBySystem, false, PreCallSeverity.Fail)]
+    [InlineData(AppCapabilityAccessStatus.DeniedByUser, false, PreCallSeverity.Fail)]
+    [InlineData(AppCapabilityAccessStatus.UserPromptRequired, false, PreCallSeverity.Warn)]
+    public void MicrophonePrivacy_evaluates_AppCapability_status(
+        AppCapabilityAccessStatus capabilityStatus, bool expectedAllowed, PreCallSeverity expectedSeverity)
     {
-        var status = MicrophonePrivacyService.Evaluate(master, nonPackaged);
+        var status = MicrophonePrivacyService.EvaluateCapability(capabilityStatus);
+        Assert.Equal(expectedAllowed, status.IsAllowedForDesktopApps);
+        var item = PreCallEvaluator.EvaluatePrivacy(status);
+        Assert.Equal(expectedSeverity, item.Severity);
+    }
+
+    [Theory]
+    [InlineData("Allow", "Allow", null, true)]
+    [InlineData(null, null, null, true)]
+    [InlineData("Deny", "Allow", null, true)]
+    [InlineData("Deny", null, null, false)]
+    [InlineData("Allow", "Deny", null, false)]
+    [InlineData("Deny", "Deny", null, false)]
+    [InlineData("Allow", "Allow", 2, false)]
+    [InlineData("Deny", "Deny", 1, true)]
+    public void MicrophonePrivacy_evaluates_registry_fallback_values(
+        string? master, string? nonPackaged, int? policy, bool expectedAllowed)
+    {
+        var status = MicrophonePrivacyService.Evaluate(master, nonPackaged, policy);
         Assert.Equal(expectedAllowed, status.IsAllowedForDesktopApps);
         var item = PreCallEvaluator.EvaluatePrivacy(status);
         Assert.Equal(expectedAllowed ? PreCallSeverity.Pass : PreCallSeverity.Fail, item.Severity);
+    }
+
+    [Fact]
+    public async Task AppCapabilityAccess_queries_Windows_from_background_thread()
+    {
+        var status = await Task.Run(() => AppCapabilityAccess.TryCheckAccess("microphone"));
+        Assert.NotNull(status);
+        Assert.True(Enum.IsDefined(status.Value));
+
+        var privacy = await Task.Run(MicrophonePrivacyService.Read);
+        output.WriteLine($"AppCapability={status}, Allowed={privacy.IsAllowedForDesktopApps}, Summary={privacy.Summary}");
+        if (status.Value != AppCapabilityAccessStatus.NotDeclaredByApp)
+        {
+            Assert.Equal(MicrophonePrivacyService.EvaluateCapability(status.Value), privacy);
+        }
     }
 
     [Fact]
