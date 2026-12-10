@@ -46,6 +46,11 @@ public interface IAudioTestService
     /// <summary>Plays whole recordings (all channels, mixed to the output) one after another.</summary>
     AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId);
 
+    /// <summary>Headset media vs. call mode A/B listening test: plays the test music on <paramref name="outputDeviceId"/>
+    /// normally (media mode), briefly opens the paired microphone (<paramref name="pairedMicDeviceId"/>) so the headset
+    /// switches into call mode, then closes the mic again so media quality returns.</summary>
+    AudioTestSession StartHeadsetModeComparison(string outputDeviceId, string pairedMicDeviceId, string pairedMicName);
+
     /// <summary>"Primes" a mic: opens a capture stream on it for <paramref name="duration"/>, discards the audio and
     /// closes it again — a throwaway first stream for headsets whose first mic stream after connecting is faulty.
     /// Completes with what happened; never throws.</summary>

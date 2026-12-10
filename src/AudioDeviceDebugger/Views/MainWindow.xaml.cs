@@ -854,6 +854,9 @@ public partial class MainWindow : Window
     private void LatencyTestButton_Click(object sender, RoutedEventArgs e) =>
         _ = _viewModel.MeasureAcousticLatencyAsync();
 
+    private void HeadsetModeAbButton_Click(object sender, RoutedEventArgs e) =>
+        _ = _viewModel.ToggleHeadsetModeAbAsync();
+
     private void RecordingDurationButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;

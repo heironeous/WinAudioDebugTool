@@ -153,3 +153,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Bluetooth headset battery level:**
   - Connect a Bluetooth headset paired directly with Windows (not behind a USB dongle) and select its speaker or mic endpoint.
   - Verify the battery percentage pill (with battery icon, amber when ≤ 20%) appears in the device header card and a **Battery** row appears in **Driver → Device** matching Windows Bluetooth settings.
+- [ ] **Headset Media vs. Call A/B listening test (Capture tab):**
+  - Select an active Bluetooth headset or USB headset dongle speaker (or mic) that has a paired active mic/speaker, open **Capture**, and verify the **Media vs. Call A/B** button appears (and does NOT appear on built-in PC speakers/mic).
+  - Click **Media vs. Call A/B** and listen through the three phases: Media mode (full highs/hi-hats), Call mode (paired mic opens — headset drops to call codec), and Media mode restored (paired mic closes — highs return); verify Events logs all three phases.

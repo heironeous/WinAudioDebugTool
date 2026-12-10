@@ -398,6 +398,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             : "Record first (Test on the device row, or Record A/B in Raw recording) — then listen to each channel here";
 
         SyncTakeRows();
+        OnPropertyChanged(nameof(SelectedHeadsetPair));
+        OnPropertyChanged(nameof(HasSelectedHeadsetPair));
+        OnPropertyChanged(nameof(HeadsetModeAbToolTip));
     }
 
     private DeviceRowViewModel? _selectedDevice;
@@ -3609,6 +3612,51 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(CanMeasureAcousticLatency));
                 OnPropertyChanged(nameof(LatencyTestButtonText));
             }
+        }
+    }
+
+    public HeadsetPair? SelectedHeadsetPair =>
+        HeadsetPairing.FindPairFor(SelectedDevice?.Device, Devices.Select(d => d.Device));
+
+    public bool HasSelectedHeadsetPair => SelectedHeadsetPair is not null;
+
+    public string HeadsetModeAbToolTip => SelectedHeadsetPair is { } pair
+        ? $"Play test music on \"{pair.Output.FriendlyName}\" in Media mode (mic closed), briefly open paired mic \"{pair.Input.FriendlyName}\" to trigger Call mode, then close it again so you can hear the quality switch."
+        : "Available when a headset speaker and mic share the same physical device container.";
+
+    public async Task ToggleHeadsetModeAbAsync()
+    {
+        if (SelectedHeadsetPair is not { } pair) return;
+        string outputId = pair.Output.Id;
+        if (_activeTests.TryGetValue(outputId, out var existing))
+        {
+            existing.Stop();
+            return;
+        }
+        if (SelectedDevice is { } sel && _activeTests.TryGetValue(sel.Device.Id, out var selExisting))
+        {
+            selExisting.Stop();
+            return;
+        }
+
+        // If the user currently has the paired mic selected with auto-monitoring on, pause the capture stream
+        // during the A/B test so Phase 1 is genuinely Media mode (mic closed).
+        bool pausedMicMeter = false;
+        if (SelectedDevice?.Device.Id == pair.Input.Id && AutoMonitorSelectedMic)
+        {
+            _levelMeterService.SetCaptureStreamDevice(null);
+            pausedMicMeter = true;
+        }
+        try
+        {
+            var session = _testService.StartHeadsetModeComparison(outputId, pair.Input.Id, pair.Input.FriendlyName);
+            await RunTestAsync(outputId, pair.Output.FriendlyName, session,
+                $"Media vs. Call A/B on \"{pair.Output.FriendlyName}\": Phase 1/3 Media mode (mic closed)…",
+                "Media vs. Call A/B");
+        }
+        finally
+        {
+            if (pausedMicMeter) UpdateCaptureStream();
         }
     }
 

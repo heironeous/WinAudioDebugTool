@@ -1426,6 +1426,10 @@
                                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             </DockPanel>
                                         </Button>
+                                         <Button Content="Media vs. Call A/B" Click="HeadsetModeAbButton_Click" Padding="8,3" Margin="0,0,6,0"
+                                                Style="{StaticResource FlatButton}"
+                                                Visibility="{Binding HasSelectedHeadsetPair, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTip="{Binding HeadsetModeAbToolTip}"/>
                                          <Button Content="{Binding LatencyTestButtonText}" Click="LatencyTestButton_Click" Padding="8,3" Margin="0,0,6,0"
                                                 Style="{StaticResource FlatButton}" IsEnabled="{Binding CanMeasureAcousticLatency}"
                                                 ToolTip="Play a short chirp on the output and detect it on the microphone to measure acoustic round-trip latency in ms"/>

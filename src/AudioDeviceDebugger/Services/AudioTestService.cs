@@ -53,8 +53,121 @@ public sealed class AudioTestService : IAudioTestService
     public AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId) =>
         new(AudioTestPhase.PlayingBack, session => PlayTakes(takes, inputName, outputDeviceId, session));
 
+    public AudioTestSession StartHeadsetModeComparison(string outputDeviceId, string pairedMicDeviceId, string pairedMicName) =>
+        new(AudioTestPhase.PlayingTestSound, session => PlayHeadsetModeComparison(outputDeviceId, pairedMicDeviceId, pairedMicName, session));
+
     public Task<TestOutcome> PrimeMicAsync(string inputDeviceId, TimeSpan duration) =>
         Task.Run(() => PrimeMic(inputDeviceId, duration));
+
+    private static TestOutcome PlayHeadsetModeComparison(string outputDeviceId, string pairedMicDeviceId, string pairedMicName, AudioTestSession session)
+    {
+        WasapiCapture? micCapture = null;
+        MMDevice? micDevice = null;
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var outputDevice = enumerator.GetDevice(outputDeviceId);
+            string outputName = SafeName(outputDevice);
+            var mixFormat = GetMixFormat(outputDevice);
+            var provider = new ConcatenatingSampleProvider(new[]
+            {
+                TestMusic.Create(mixFormat),
+                TestMusic.Create(mixFormat),
+            });
+
+            using var output = new WasapiOut(outputDevice, AudioClientShareMode.Shared, true, 100);
+            output.Init(provider);
+
+            Exception? playbackError = null;
+            using var playbackStopped = new ManualResetEventSlim(false);
+            output.PlaybackStopped += (_, e) =>
+            {
+                playbackError = e.Exception;
+                playbackStopped.Set();
+            };
+
+            var stopWait = session.CurrentStopToken.WaitHandle;
+            var waits = new[] { playbackStopped.WaitHandle, stopWait };
+
+            output.Play();
+            session.Report($"Phase 1/3 — Media mode on \"{outputName}\" (mic closed)");
+            int s1 = WaitHandle.WaitAny(waits, TimeSpan.FromSeconds(3.5));
+            if (s1 == 1)
+            {
+                output.Stop();
+                return TestOutcome.Ok($"Stopped media vs. call A/B test on \"{outputName}\" during media phase.");
+            }
+            if (s1 == 0 && playbackError is not null)
+            {
+                return TestOutcome.Fail($"Media vs. call A/B playback failed: {AudioErrorText.Describe(playbackError)}.");
+            }
+
+            // Phase 2: open the paired microphone silently so the Bluetooth headset / dongle switches to call mode.
+            string? micOpenError = null;
+            try
+            {
+                micDevice = enumerator.GetDevice(pairedMicDeviceId);
+                micCapture = new WasapiCapture(micDevice);
+                micCapture.DataAvailable += (_, _) => { };
+                micCapture.StartRecording();
+                session.Report($"Phase 2/3 — Call mode (opened \"{pairedMicName}\")");
+            }
+            catch (Exception ex)
+            {
+                micOpenError = AudioErrorText.Describe(ex);
+                session.Report($"Phase 2/3 — Couldn't open \"{pairedMicName}\": {micOpenError}");
+            }
+
+            int s2 = WaitHandle.WaitAny(waits, TimeSpan.FromSeconds(4.0));
+            if (micCapture is not null)
+            {
+                try { micCapture.StopRecording(); } catch { }
+                micCapture.Dispose();
+                micCapture = null;
+            }
+            micDevice?.Dispose();
+            micDevice = null;
+
+            if (s2 == 1)
+            {
+                output.Stop();
+                return TestOutcome.Ok($"Stopped media vs. call A/B test on \"{outputName}\" during call-mode phase.");
+            }
+            if (micOpenError is not null)
+            {
+                output.Stop();
+                return TestOutcome.Fail($"Played media phase on \"{outputName}\", but couldn't open paired mic \"{pairedMicName}\": {micOpenError}.");
+            }
+
+            // Phase 3: mic closed again — headset should switch back to high-quality media mode.
+            session.Report($"Phase 3/3 — Media mode restored (closed \"{pairedMicName}\")");
+            int s3 = WaitHandle.WaitAny(waits, TimeSpan.FromSeconds(3.5));
+            output.Stop();
+
+            if (s3 == 1)
+            {
+                return TestOutcome.Ok($"Stopped media vs. call A/B test on \"{outputName}\" during restore phase.");
+            }
+            if (playbackError is not null)
+            {
+                return TestOutcome.Fail($"Media vs. call A/B playback ended with error: {AudioErrorText.Describe(playbackError)}.");
+            }
+            return TestOutcome.Ok($"Completed media → call → media A/B listening test on \"{outputName}\" (paired mic \"{pairedMicName}\").");
+        }
+        catch (Exception ex)
+        {
+            return TestOutcome.Fail($"Media vs. call A/B test failed: {AudioErrorText.Describe(ex)}.");
+        }
+        finally
+        {
+            if (micCapture is not null)
+            {
+                try { micCapture.StopRecording(); } catch { }
+                micCapture.Dispose();
+            }
+            micDevice?.Dispose();
+        }
+    }
 
     private static TestOutcome PrimeMic(string inputDeviceId, TimeSpan duration)
     {

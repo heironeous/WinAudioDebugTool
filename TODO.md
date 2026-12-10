@@ -153,7 +153,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 - [x] **Bluetooth Connect / Disconnect on LE Audio.** Code supports LE Audio via `KSPROPSETID_BtAudio` in `BluetoothConnectionService`; hardware verification on the desktop's Jabra Evolve3 75 over LE Audio is tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
 - [x] **Disabling a USB dongle's mic.** Endpoint disable/enable is implemented; real-hardware verification on the Jabra Link 390 mic is tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
 - [x] **Battery level** for headsets paired directly with Windows: added `Services/BluetoothBatteryService.cs` reading `DEVPKEY_Bluetooth_Battery` (`{104EA319-6EE2-4701-BD47-8DDBF425BBE5}, 2`) from direct ancestors or matching-container Bluetooth PnP nodes, surfaced as a battery badge in the device header card and a `Battery` row in the **Driver** tab.
-- [ ] **A/B listening test** for headsets in media vs. call mode (pair speaker and mic by `DEVPKEY_Device_ContainerId`).
+- [x] **A/B listening test** for headsets in media vs. call mode: added `Services/HeadsetPairing.cs` (pairing active speaker and mic by `DEVPKEY_Device_ContainerId` while ignoring the built-in PC container) and `AudioTestService.StartHeadsetModeComparison`, exposed via the **Media vs. Call A/B** button in the **Capture** tab (plays test music in Media mode → opens paired mic for Call mode → closes mic to restore Media mode).
 
 ---
 
