@@ -106,6 +106,17 @@
                     <TextBlock x:Name="PreCallCheckLabel" Text="Pre-call check" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
             </Button>
+            <Button x:Name="ReportButton" Click="ReportButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
+                    AutomationProperties.Name="Report"
+                    ToolTip="Export a full diagnostic report (Markdown or JSON) of all endpoints, formats, drivers, sessions, and events">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE9F9;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ReportLabel" Text="Report" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                </StackPanel>
+            </Button>
             <Button x:Name="SettingsButton" Click="SettingsButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
                     AutomationProperties.Name="Settings"
                     ToolTip="Open global program settings (background &amp; system tray, communications activity, Windows audio services)">

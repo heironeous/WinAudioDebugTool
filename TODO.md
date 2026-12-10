@@ -120,19 +120,12 @@ Goal: after a mic test, report the *audio bandwidth* actually reaching Windows, 
 ## 6. Diagnostic report and setup snapshots (specified)
 Goal: one file describing the complete audio setup and its recent history—useful for IT support, vendor tickets, or comparing a "working" vs. "broken" state.
 
-- [ ] **Toolbar "Report" menu.** Save as Markdown…, Save as JSON…, Copy as Markdown (`SaveFileDialog` default `audio-report-YYYYMMDD-HHmmss`).
-- [ ] **Service (`Services/DiagnosticReportService.cs`) & writers.**
-  - Build a plain DTO tree (`Models/Report/*`), never NAudio objects.
-  - `MarkdownReportWriter` (headings per device, tables for formats, sessions, properties) and indented `System.Text.Json` writer (enums as strings).
-- [ ] **Contents.**
-  - **Header:** app version, timestamp with timezone, Windows edition/version/display version (e.g., 24H2) and build.UBR (`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`), .NET runtime version, `Audiosrv` / `AudioEndpointBuilder` status.
-  - **Defaults:** all roles (render/capture × console/multimedia/communications) with device names.
-  - **Per device:** every endpoint (including disabled, not-present, unplugged) regardless of UI filters — name, ID, direction, state, roles, volume %/dB + mute, shared & exclusive formats with channel layout, endpoint settings, driver/USB/APO/topology inventory, raw-capture support, active sessions & per-app routes, last test outcome & bandwidth analysis (Section 5).
-  - **Property stores:** full readable dump behind an "Include all properties" option (~150 keys × ~29 endpoints).
-  - **Event timeline:** last 500 entries or everything since startup.
-- [ ] **Performance & threading.** Gather on a background MTA thread using `EndpointPropertyReader` (never `MMDevice.FriendlyName`, lesson 1), report progress in the status bar ("Collecting device 12/29…"), target < 5 s with properties included.
-- [ ] **Privacy redaction ("Redact identifiers", on by default).** Mask USB serial numbers inside endpoint/instance IDs (e.g., trailing serial in `USB\VID_0B0E&PID_2E56\…`), machine/user names and user paths, and Bluetooth addresses while keeping devices distinguishable.
-- [ ] **Verification.** Verify both formats include all endpoints matching filter totals, JSON round-trips cleanly, redaction strips serials/usernames, measure runtime with/without properties, and verify UI stays responsive during generation.
+- [x] **Toolbar "Report" menu.** Added **Report ▾** toolbar menu with Save as Markdown…, Save as JSON…, Copy as Markdown (`audio-report-YYYYMMDD-HHmmss`), **Redact identifiers** (on by default), and **Include all property stores**.
+- [x] **Service (`Services/DiagnosticReportService.cs`) & writers.** Plain DTO tree (`Models/DiagnosticReport.cs`), `DiagnosticReportWriter.ToMarkdown` and indented `System.Text.Json` writer (enums as strings).
+- [x] **Contents.** Header (app version, timestamp with timezone, Windows edition/DisplayVersion/Build.UBR, .NET runtime, `Audiosrv`/`AudioEndpointBuilder` status), all 6 default roles, every endpoint regardless of filters (volume, formats, settings, spatial audio, inventory/latency, sessions, bandwidth), optional property stores, and last 500 events.
+- [x] **Performance & threading.** Runs on a dedicated background MTA thread with status-bar progress (`Collecting device N/M…`).
+- [x] **Privacy redaction ("Redact identifiers", on by default).** `DiagnosticRedactor` deterministically masks USB serials (`<SERIAL-N>`), Bluetooth addresses (`<BT-N>`), machine/user names, and `C:\Users\<USER>\` paths.
+- [x] **Verification.** Unit tests in `tests/AudioDeviceDebugger.Tests/DiagnosticReportTests.cs` verify JSON round-trip, Markdown rendering, and deterministic redaction; live timing/UI responsiveness check tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
 - *Open questions:* Default format (Markdown or JSON)? Include all properties by default? Redaction on by default? Include full driver/topology inventory now or behind a toggle?
 - [ ] **Setup snapshots & diff.** Save the whole audio setup (defaults, volumes, mute, formats, enhancements, per-app routes) as JSON, restore a saved snapshot, and diff two snapshots ("what changed between working and broken?").
 

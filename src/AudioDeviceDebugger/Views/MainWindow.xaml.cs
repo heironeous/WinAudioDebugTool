@@ -240,7 +240,7 @@ public partial class MainWindow : Window
         double available = Toolbar.ActualWidth;
         if (available <= 0) return;
 
-        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, PreCallCheckLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
+        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, PreCallCheckLabel, ReportLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
         foreach (var label in labels) SetToolbarLabelShown(label, true);
         for (int hidden = 0; hidden < labels.Length && ToolbarContentWidth() > available; hidden++)
         {
@@ -787,6 +787,75 @@ public partial class MainWindow : Window
     {
         var dialog = new PreCallCheckWindow(_viewModel) { Owner = this };
         dialog.ShowDialog();
+    }
+
+    private void ReportButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+
+        var saveMd = new MenuItem { Header = "Save diagnostic report as Markdown…", IsEnabled = !_viewModel.IsCollectingReport };
+        saveMd.Click += async (_, _) => await SaveDiagnosticReportAsync(isJson: false);
+        menu.Items.Add(saveMd);
+
+        var saveJson = new MenuItem { Header = "Save diagnostic report as JSON…", IsEnabled = !_viewModel.IsCollectingReport };
+        saveJson.Click += async (_, _) => await SaveDiagnosticReportAsync(isJson: true);
+        menu.Items.Add(saveJson);
+
+        var copyMd = new MenuItem { Header = "Copy diagnostic report as Markdown", IsEnabled = !_viewModel.IsCollectingReport };
+        copyMd.Click += async (_, _) =>
+        {
+            var report = await _viewModel.CollectDiagnosticReportAsync();
+            if (report is null) return;
+            try
+            {
+                Clipboard.SetText(DiagnosticReportWriter.ToMarkdown(report));
+                _viewModel.ShowStatus($"Copied Markdown diagnostic report ({report.Devices.Count} endpoints) to the clipboard.");
+            }
+            catch (Exception ex)
+            {
+                _viewModel.ShowStatus($"Couldn't copy diagnostic report: {ex.Message}");
+            }
+        };
+        menu.Items.Add(copyMd);
+
+        menu.Items.Add(new Separator());
+
+        var redactItem = new MenuItem { Header = "Redact identifiers (serials, MACs, user/PC name)", IsCheckable = true, IsChecked = _viewModel.ReportRedactIdentifiers };
+        redactItem.Click += (_, _) => _viewModel.ReportRedactIdentifiers = redactItem.IsChecked;
+        menu.Items.Add(redactItem);
+
+        var propsItem = new MenuItem { Header = "Include all property stores (~150 keys/device)", IsCheckable = true, IsChecked = _viewModel.ReportIncludeAllProperties };
+        propsItem.Click += (_, _) => _viewModel.ReportIncludeAllProperties = propsItem.IsChecked;
+        menu.Items.Add(propsItem);
+
+        menu.IsOpen = true;
+    }
+
+    private async Task SaveDiagnosticReportAsync(bool isJson)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = isJson ? "Save diagnostic report (JSON)" : "Save diagnostic report (Markdown)",
+            FileName = $"audio-report-{DateTime.Now:yyyyMMdd-HHmmss}",
+            Filter = isJson ? "JSON (*.json)|*.json" : "Markdown (*.md)|*.md",
+            DefaultExt = isJson ? ".json" : ".md",
+            AddExtension = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var report = await _viewModel.CollectDiagnosticReportAsync();
+        if (report is null) return;
+        try
+        {
+            string content = isJson ? DiagnosticReportWriter.ToJson(report) : DiagnosticReportWriter.ToMarkdown(report);
+            await File.WriteAllTextAsync(dialog.FileName, content, new System.Text.UTF8Encoding(false));
+            _viewModel.ShowStatus($"Saved diagnostic report ({report.Devices.Count} endpoints) to {dialog.FileName}.");
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't save diagnostic report: {ex.Message}");
+        }
     }
 
     private async void RemoveGhostButton_Click(object sender, RoutedEventArgs e)

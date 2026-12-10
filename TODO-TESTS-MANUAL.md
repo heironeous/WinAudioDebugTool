@@ -104,3 +104,12 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Click **Pre-call check** in the top toolbar and speak a short sentence during the 2.5 s listening phase (let the brief chirp play afterwards).
   - Verify the green / yellow / red checklist reports: Communications speaker, Communications microphone, Windows microphone privacy, Call mode & engine periods, Level & bandwidth (with embedded `SpectrumView`), and Echo path & round-trip latency, and that **Copy summary** and **Run again** work cleanly.
   - Test failure/warning paths: mute the comms mic (or toggle hardware mute / boom up), lower speaker volume below 10%, or turn off Windows Microphone privacy for desktop apps, and verify red/yellow checklist items and action hints appear.
+
+---
+
+## Section 6 — Diagnostic report & setup snapshots
+
+- [ ] **Diagnostic report (toolbar Report ▾ menu):**
+  - Click **Report ▾ → Save diagnostic report as Markdown…** (and **Save diagnostic report as JSON…** / **Copy diagnostic report as Markdown**).
+  - Verify status bar reports collection progress while the UI stays responsive, total endpoint count matches Active + Unplugged + Disabled + Not present, and **Redact identifiers** masks USB serials, Bluetooth addresses, and your username/PC name.
+  - Toggle **Include all property stores** on, re-export, and verify runtime stays quick (< 5 s) and property tables appear for every endpoint.

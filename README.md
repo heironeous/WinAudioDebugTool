@@ -49,6 +49,8 @@ selected, even with the **Disabled** chip off.
 
 **Pre-call check** — a **Pre-call check** button in the toolbar runs a quick green / yellow / red meeting-readiness checklist on your default communications speaker and microphone: active/mute/volume checks (including hardware mute nodes), Windows Microphone privacy settings, dead-mic / all-zero buffer detection, speech level & bandwidth (`SpectrumView`), active mic apps (call mode) and exclusive locks, acoustic echo coupling, and round-trip latency.
 
+**Diagnostic report** — a **Report ▾** menu in the toolbar exports the entire audio setup (Windows build, audio services, all 6 default roles, every endpoint regardless of filters with formats/settings/driver/latency/sessions, optional full property stores, and recent events) as Markdown or JSON (or copies Markdown to clipboard), with privacy redaction of serials, Bluetooth MACs, and usernames enabled by default.
+
 **Settings** — a **Settings** button in the toolbar opens global program and system-wide settings:
 - **Background & system tray** — **Minimize to system tray**, **Close button minimizes to system tray**, **Start with Windows** (launches with `--minimized`), and **Notify on audio anomalies** (Windows notifications for unexpected default-device hijacks or mid-stream mic drops). Right-clicking the tray icon lets you switch Default/Comms outputs and mics or toggle mute without opening the window.
 - **Communications activity (all devices)** — what Windows does to other sounds during calls (mute them, reduce them by 80 % or 50 %, or nothing), the setting on the Sound control panel's Communications tab.

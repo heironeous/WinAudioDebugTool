@@ -3480,6 +3480,67 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         return PreCallCheckService.RunAsync(commsSpeaker?.Device, spkVol, commsMic?.Device, micVol, activeMicApps, progress, ct);
     }
 
+    // ---- Diagnostic report (Section 6) -----------------------------------------------------------------------------
+
+    private bool _reportIncludeAllProperties;
+    private bool _reportRedactIdentifiers = true;
+    private bool _isCollectingReport;
+
+    public bool ReportIncludeAllProperties
+    {
+        get => _reportIncludeAllProperties;
+        set => SetField(ref _reportIncludeAllProperties, value);
+    }
+
+    public bool ReportRedactIdentifiers
+    {
+        get => _reportRedactIdentifiers;
+        set => SetField(ref _reportRedactIdentifiers, value);
+    }
+
+    public bool IsCollectingReport
+    {
+        get => _isCollectingReport;
+        private set => SetField(ref _isCollectingReport, value);
+    }
+
+    public async Task<DiagnosticReport?> CollectDiagnosticReportAsync()
+    {
+        if (_isCollectingReport) return null;
+        IsCollectingReport = true;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var allDevices = Devices.Select(d => d.Device).ToList();
+            var sessionsCopy = new Dictionary<string, IReadOnlyList<AudioSessionInfo>>(_latestSessions);
+            var bwCopy = new Dictionary<string, BandwidthResult>(_bandwidthByDevice);
+            var eventsCopy = EventLog.Events.ToList();
+            var progress = new Progress<string>(msg => SetStatus(msg));
+
+            var report = await DiagnosticReportService.CollectAsync(
+                allDevices, sessionsCopy, bwCopy, eventsCopy,
+                _detailsService, _inventoryService, _settingsService, _volumeService, _audioServiceControl,
+                _reportIncludeAllProperties, _reportRedactIdentifiers, progress, _shutdown.Token);
+
+            sw.Stop();
+            SetStatus($"Collected diagnostic report ({report.Devices.Count} endpoints, {report.Events.Count} events) in {sw.Elapsed.TotalSeconds:0.1} s.");
+            return report;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't build diagnostic report: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            IsCollectingReport = false;
+        }
+    }
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
