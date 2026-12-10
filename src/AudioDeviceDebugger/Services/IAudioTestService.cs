@@ -12,6 +12,10 @@ public interface IAudioTestService
     /// (handling <c>AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED</c> retry).</summary>
     AudioTestSession StartExclusiveTestSound(string outputDeviceId, EndpointFormat format);
 
+    /// <summary>Plays the test music through <paramref name="outputDeviceId"/> with <c>AUDCLNT_STREAMOPTIONS_RAW</c>
+    /// (render processing bypassed, the playback counterpart of raw mic capture).</summary>
+    AudioTestSession StartRawTestSound(string outputDeviceId);
+
     /// <summary>Starts recording from the given input device; when recording ends (by itself after
     /// <paramref name="duration"/>, or via <see cref="AudioTestSession.Stop"/> when <paramref name="duration"/> is
     /// <see cref="TimeSpan.Zero"/> for manual stop) the captured audio is played back through

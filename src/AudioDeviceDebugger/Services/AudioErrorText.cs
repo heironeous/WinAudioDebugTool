@@ -11,6 +11,7 @@ public static class AudioErrorText
     internal const int DeviceInUse = unchecked((int)0x8889000A);             // AUDCLNT_E_DEVICE_IN_USE
     internal const int ExclusiveNotAllowed = unchecked((int)0x8889000E);     // AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED
     internal const int BufferSizeNotAligned = unchecked((int)0x88890019);    // AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED
+    internal const int RawModeUnsupported = unchecked((int)0x88890027);      // AUDCLNT_E_RAW_MODE_UNSUPPORTED
     internal const int NotFound = unchecked((int)0x80070490);                // E_NOTFOUND (endpoint no longer exists)
     internal const int AccessDenied = unchecked((int)0x80070005);            // E_ACCESSDENIED (e.g. mic privacy blocked)
 
@@ -25,6 +26,7 @@ public static class AudioErrorText
         DeviceInUse => "another app is using the device in exclusive mode (AUDCLNT_E_DEVICE_IN_USE)",
         ExclusiveNotAllowed => "exclusive mode is disabled for this device (AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED)",
         BufferSizeNotAligned => "the driver requires an aligned exclusive buffer period (AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED)",
+        RawModeUnsupported => "the driver does not support raw (unprocessed) mode on this endpoint (AUDCLNT_E_RAW_MODE_UNSUPPORTED)",
         NotFound => "the device no longer exists (E_NOTFOUND)",
         AccessDenied => "access was denied — check Windows microphone privacy settings (E_ACCESSDENIED)",
         _ => error.Message,

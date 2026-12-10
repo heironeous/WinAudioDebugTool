@@ -1650,6 +1650,23 @@
                                             <TextBlock Text="Audio enhancements (the driver's effects)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
                                         </CheckBox>
                                         <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
+                                        <Button Click="TestRawPlaybackButton_Click" Style="{StaticResource FlatButton}" Padding="10,3"
+                                                HorizontalAlignment="Left" Margin="0,6,0,0"
+                                                Visibility="{Binding IsOutput, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTip="Play the test clip through this output with AUDCLNT_STREAMOPTIONS_RAW (bypasses render APO processing, without changing the Enhancements toggle)">
+                                            <TextBlock FontSize="{StaticResource FontLabel}" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Test raw playback"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.IsSelectedDeviceTesting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                <Setter Property="Text" Value="Stop test"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Button>
 
                                         <!-- Spatial sound mode (outputs only; WinRT SpatialAudioDeviceConfiguration). -->
                                         <StackPanel Visibility="{Binding HasSpatialAudioSection, Converter={StaticResource BoolToVisibility}}">

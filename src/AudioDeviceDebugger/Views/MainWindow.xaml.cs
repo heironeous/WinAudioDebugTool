@@ -739,6 +739,8 @@ public partial class MainWindow : Window
 
     private void RestoreDefaultFormatButton_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreDefaultFormat();
 
+    private void TestRawPlaybackButton_Click(object sender, RoutedEventArgs e) => _ = _viewModel.TestRawPlaybackAsync();
+
     private void TestExclusiveButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button || _viewModel.SelectedEndpointSettings is not { IsOutput: true } settings) return;

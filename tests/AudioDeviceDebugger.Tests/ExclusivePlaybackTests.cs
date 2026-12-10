@@ -77,7 +77,9 @@ public class ExclusivePlaybackTests
     {
         var unsupported = new COMException("fmt", AudioErrorText.UnsupportedFormat);
         var notAligned = new COMException("align", AudioErrorText.BufferSizeNotAligned);
+        var rawUnsupported = new COMException("raw", AudioErrorText.RawModeUnsupported);
         Assert.Contains("AUDCLNT_E_UNSUPPORTED_FORMAT", AudioErrorText.Describe(unsupported));
         Assert.Contains("AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED", AudioErrorText.Describe(notAligned));
+        Assert.Contains("AUDCLNT_E_RAW_MODE_UNSUPPORTED", AudioErrorText.Describe(rawUnsupported));
     }
 }

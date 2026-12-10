@@ -76,3 +76,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Per-app capture (Processes → Capture tab, Windows 10 2004+):**
   - Play audio in two different apps at once (e.g. a browser tab and a call/music app), open **Processes**, click one app's route dropdown → **Record \<app\> only…**.
   - Verify the app switches to the **Capture** tab, records only that single application's audio into the **App capture** row (ignoring the other app), shows its waveform, plays back cleanly, and exports a `.wav` file.
+- [ ] **Raw playback path (Device Settings tab):**
+  - Select an active output (e.g. laptop Realtek speakers with vendor EQ/enhancements enabled), click normal **Test** in the device list, then open **Device Settings → Audio enhancements** and click **Test raw playback**.
+  - Verify the raw playback test plays cleanly (bypassing render APO processing) or reports `AUDCLNT_E_RAW_MODE_UNSUPPORTED` on drivers without raw render support, and logs active render effects (if any) in **Events**.

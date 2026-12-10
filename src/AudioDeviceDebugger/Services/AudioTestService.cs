@@ -29,6 +29,9 @@ public sealed class AudioTestService : IAudioTestService
     public AudioTestSession StartExclusiveTestSound(string outputDeviceId, EndpointFormat format) =>
         new(AudioTestPhase.PlayingTestSound, session => PlayExclusiveTestSound(outputDeviceId, format, session));
 
+    public AudioTestSession StartRawTestSound(string outputDeviceId) =>
+        new(AudioTestPhase.PlayingTestSound, session => PlayRawTestSound(outputDeviceId, session));
+
     public AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
         new(AudioTestPhase.Recording, session => RecordAndPlayback(inputDeviceId, outputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
 
@@ -729,6 +732,151 @@ public sealed class AudioTestService : IAudioTestService
         {
             session.SetPlayingMode(null);
             return TestOutcome.Fail($"Per-app capture failed: {AudioErrorText.Describe(ex)}.");
+        }
+    }
+
+    private static TestOutcome PlayRawTestSound(string outputDeviceId, AudioTestSession session)
+    {
+        const int ShareModeShared = 0;
+        const int StreamFlagsEventCallback = 0x00040000;
+        const uint BufferFlagsSilent = 2;
+
+        string outputName = NameOf(outputDeviceId);
+        IAudioClient2Native? client = null;
+        IAudioRenderClientNative? renderClient = null;
+        IntPtr mixPtr = IntPtr.Zero;
+
+        try
+        {
+            client = AudioClient2Activator.Activate(outputDeviceId);
+            var props = new AudioClientPropertiesNative
+            {
+                Size = Marshal.SizeOf<AudioClientPropertiesNative>(),
+                IsOffload = 0,
+                Category = Interop.AudioStreamCategory.Other,
+                Options = AudioClientStreamOptionFlags.Raw,
+            };
+            Marshal.ThrowExceptionForHR(client.SetClientProperties(ref props));
+
+            Marshal.ThrowExceptionForHR(client.GetMixFormat(out mixPtr));
+            ushort extra = (ushort)Marshal.ReadInt16(mixPtr, 16);
+            int totalBytes = 18 + extra;
+            var rawFmtBytes = new byte[totalBytes];
+            Marshal.Copy(mixPtr, rawFmtBytes, 0, totalBytes);
+            var format = EndpointFormat.Parse(rawFmtBytes)
+                ?? throw new NotSupportedException("Endpoint mix format is not PCM or IEEE float.");
+
+            Marshal.ThrowExceptionForHR(client.Initialize(ShareModeShared, StreamFlagsEventCallback, 0, 0, mixPtr, IntPtr.Zero));
+            Marshal.ThrowExceptionForHR(client.GetBufferSize(out uint bufferFrames));
+
+            var activeEffects = TryGetRenderEffects(client);
+
+            using var waitEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
+            Marshal.ThrowExceptionForHR(client.SetEventHandle(waitEvent.SafeWaitHandle.DangerousGetHandle()));
+
+            Guid iidRender = typeof(IAudioRenderClientNative).GUID;
+            Marshal.ThrowExceptionForHR(client.GetService(ref iidRender, out object serviceObj));
+            renderClient = (IAudioRenderClientNative)serviceObj;
+
+            var music = TestMusic.Create(WaveFormat.CreateIeeeFloatWaveFormat(format.SampleRate, format.Channels));
+            int frameBytes = SampleFormatEncoder.FrameSizeBytes(format);
+            var floatBuf = new float[bufferFrames * format.Channels];
+            var byteBuf = new byte[bufferFrames * frameBytes];
+
+            bool finished = FillExclusiveBuffer(renderClient, music, format, bufferFrames, floatBuf, byteBuf, out _);
+
+            var stop = session.CurrentStopToken;
+            var handles = new WaitHandle[] { waitEvent, stop.WaitHandle };
+            Marshal.ThrowExceptionForHR(client.Start());
+            var started = DateTime.UtcNow;
+
+            string effectsSummary = activeEffects is null ? "effects not queried"
+                : activeEffects.Count == 0 ? "no active render effects"
+                : $"active effects: {string.Join(", ", activeEffects)}";
+            session.Report($"Raw playback started ({format.Label}, {effectsSummary})");
+
+            bool stoppedEarly = false;
+            int silentBuffers = 0;
+
+            while (true)
+            {
+                int signalled = WaitHandle.WaitAny(handles, TimeSpan.FromSeconds(2));
+                if (signalled == 1)
+                {
+                    stoppedEarly = true;
+                    break;
+                }
+                if (signalled == WaitHandle.WaitTimeout)
+                {
+                    throw new PlaybackFailedException(outputName, DateTime.UtcNow - started, null);
+                }
+
+                Marshal.ThrowExceptionForHR(client.GetCurrentPadding(out uint padding));
+                uint avail = bufferFrames > padding ? bufferFrames - padding : 0;
+                if (avail == 0) continue;
+
+                if (finished)
+                {
+                    Marshal.ThrowExceptionForHR(renderClient.GetBuffer(avail, out _));
+                    Marshal.ThrowExceptionForHR(renderClient.ReleaseBuffer(avail, BufferFlagsSilent));
+                    silentBuffers++;
+                    if (silentBuffers >= 3) break;
+                }
+                else
+                {
+                    finished = FillExclusiveBuffer(renderClient, music, format, avail, floatBuf, byteBuf, out _);
+                }
+            }
+
+            client.Stop();
+            var elapsed = DateTime.UtcNow - started;
+            return stoppedEarly
+                ? TestOutcome.Ok($"Raw playback on \"{outputName}\" ({format.Label}) stopped after {elapsed.TotalSeconds:0.0} s.")
+                : TestOutcome.Ok($"Raw playback succeeded on \"{outputName}\" ({format.Label}; {effectsSummary}).");
+        }
+        catch (PlaybackFailedException ex)
+        {
+            return TestOutcome.Fail($"Raw playback failed on \"{outputName}\": {ex.Message}.");
+        }
+        catch (Exception ex)
+        {
+            return TestOutcome.Fail($"Raw playback failed on \"{outputName}\": {AudioErrorText.Describe(ex)}.");
+        }
+        finally
+        {
+            if (renderClient is not null) Marshal.ReleaseComObject(renderClient);
+            if (client is not null) Marshal.ReleaseComObject(client);
+            if (mixPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(mixPtr);
+        }
+    }
+
+    private static IReadOnlyList<string>? TryGetRenderEffects(IAudioClient2Native client)
+    {
+        IAudioEffectsManagerNative? mgr = null;
+        IntPtr ptr = IntPtr.Zero;
+        try
+        {
+            Guid iid = typeof(IAudioEffectsManagerNative).GUID;
+            if (client.GetService(ref iid, out object obj) != 0) return null;
+            mgr = (IAudioEffectsManagerNative)obj;
+            if (mgr.GetAudioEffects(out ptr, out uint count) != 0) return null;
+            var active = new List<string>();
+            int elemSize = Marshal.SizeOf<AudioEffectNative>();
+            for (int i = 0; i < count; i++)
+            {
+                var eff = Marshal.PtrToStructure<AudioEffectNative>(IntPtr.Add(ptr, i * elemSize));
+                if (eff.State != 0) active.Add(AudioEffectNames.Describe(eff.Id));
+            }
+            return active;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (ptr != IntPtr.Zero) Marshal.FreeCoTaskMem(ptr);
+            if (mgr is not null) Marshal.ReleaseComObject(mgr);
         }
     }
 

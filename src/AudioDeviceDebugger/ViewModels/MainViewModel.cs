@@ -1500,6 +1500,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             $"Exclusive-mode test ({format.Label})");
     }
 
+    /// <summary>Stops any active test on the selected output, or plays the test clip with AUDCLNT_STREAMOPTIONS_RAW
+    /// (render processing bypassed) to compare against normal processed playback.</summary>
+    public async Task TestRawPlaybackAsync()
+    {
+        var row = SelectedDevice;
+        if (row is null || !row.IsOutput || !row.IsActive) return;
+
+        string id = row.Device.Id;
+        if (_activeTests.TryGetValue(id, out var running))
+        {
+            running.Stop();
+            return;
+        }
+
+        string name = row.Device.FriendlyName;
+        await RunTestAsync(id, name, _testService.StartRawTestSound(id),
+            $"Playing test clip on \"{name}\" in raw mode (render processing bypassed)… click Stop to end early.",
+            "Raw playback test");
+    }
+
     /// <summary>Tracks a running test (row button state, channel highlight, status) until it completes; keeps a
     /// mic test's recording for per-channel playback.</summary>
     private async Task RunTestAsync(string id, string deviceName, AudioTestSession session, string startStatus, string testLabel)
