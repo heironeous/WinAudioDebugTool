@@ -22,6 +22,8 @@ on:
 
 permissions:
   contents: write # push the tag and create the release
+  id-token: write # OIDC token for Sigstore build-provenance attestation
+  attestations: write # publish GitHub artifact attestations for release exes
 
 # One release run at a time, so two quick pushes can't both claim the same version. Pull requests get a group of
 # their own each, so they don't wait for (or hold up) a release.
@@ -37,7 +39,7 @@ jobs:
         shell: bash
     steps:
       - name: Check out (full history and tags, for versioning)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -46,7 +48,7 @@ jobs:
         run: bash .github/scripts/next-version.sh
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: 10.0.x
 
@@ -75,7 +77,7 @@ jobs:
       - name: Build the property-key name generator
         run: dotnet build tools/PropertyKeyNameGenerator/PropertyKeyNameGenerator.csproj -c Release
 
-      - name: Package the exes and their checksums
+      - name: Stage release executables
         id: package
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -85,12 +87,51 @@ jobs:
           arm64="AudioDeviceDebugger-$TAG-win-arm64.exe"
           cp src/AudioDeviceDebugger/bin/Release/net10.0-windows/win-x64/publish/AudioDeviceDebugger.exe "dist/$x64"
           cp src/AudioDeviceDebugger/bin/Release/net10.0-windows/win-arm64/publish/AudioDeviceDebugger.exe "dist/$arm64"
-          (cd dist && sha256sum "$x64" > "$x64.sha256" && sha256sum "$arm64" > "$arm64.sha256")
-          ls -l dist
           echo "exe_x64=dist/$x64" >> "$GITHUB_OUTPUT"
           echo "sha_x64=dist/$x64.sha256" >> "$GITHUB_OUTPUT"
           echo "exe_arm64=dist/$arm64" >> "$GITHUB_OUTPUT"
           echo "sha_arm64=dist/$arm64.sha256" >> "$GITHUB_OUTPUT"
+
+      # Optional Authenticode code signing (runs automatically once SIGNING_CERT_BASE64 and SIGNING_CERT_PASSWORD
+      # repository secrets are configured; see TODO-TESTS-MANUAL.md for SignPath.io / Azure Trusted Signing setup).
+      - name: Sign release executables (optional)
+        if: github.event_name != 'pull_request' && env.SIGNING_CERT_BASE64 != ''
+        shell: pwsh
+        env:
+          SIGNING_CERT_BASE64: ${{ secrets.SIGNING_CERT_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          EXE_X64: ${{ steps.package.outputs.exe_x64 }}
+          EXE_ARM64: ${{ steps.package.outputs.exe_arm64 }}
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
+            $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' |
+              Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $signtool) { throw 'signtool.exe not found on runner.' }
+            foreach ($file in @($env:EXE_X64, $env:EXE_ARM64)) {
+              & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfxPath /p $env:SIGNING_CERT_PASSWORD $file
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $file (exit $LASTEXITCODE)." }
+            }
+          } finally {
+            if (Test-Path $pfxPath) { Remove-Item -Force $pfxPath }
+          }
+
+      - name: Generate SHA-256 checksums
+        env:
+          EXE_X64: ${{ steps.package.outputs.exe_x64 }}
+          EXE_ARM64: ${{ steps.package.outputs.exe_arm64 }}
+        run: |
+          (cd dist && sha256sum "$(basename "$EXE_X64")" > "$(basename "$EXE_X64").sha256" && sha256sum "$(basename "$EXE_ARM64")" > "$(basename "$EXE_ARM64").sha256")
+          ls -l dist
+
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            ${{ steps.package.outputs.exe_x64 }}
+            ${{ steps.package.outputs.exe_arm64 }}
 
       - name: Tag the commit
         if: github.event_name != 'pull_request' && steps.version.outputs.skip != 'true'

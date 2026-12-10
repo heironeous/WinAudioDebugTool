@@ -203,3 +203,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **ARM64 release & WinGet package submission:**
   - On a Windows-on-ARM64 device (e.g. Snapdragon X / Surface ARM64), download `AudioDeviceDebugger-vX.Y.Z-win-arm64.exe` from GitHub Releases and verify enumeration, metering, tests, and COM interop run natively as ARM64.
   - After the first release with both `win-x64` and `win-arm64` binaries, run `packaging/winget/update-winget-manifest.ps1` with the published version and SHA-256 hashes, validate with `winget validate packaging/winget`, and open a PR to `microsoft/winget-pkgs`.
+- [ ] **Code signing & release attestation verification (external account / GitHub Secrets):**
+  - Enroll in SignPath.io (free OSS tier) or Azure Trusted Signing (or obtain a code-signing certificate), then configure `SIGNING_CERT_BASE64` and `SIGNING_CERT_PASSWORD` in GitHub Repository Secrets (or swap in the SignPath/Trusted Signing action in `.github/workflows/build-and-tag.yml`).
+  - After the next tagged release, verify `Get-AuthenticodeSignature .\AudioDeviceDebugger-vX.Y.Z-win-x64.exe` reports `Valid` and `gh attestation verify .\AudioDeviceDebugger-vX.Y.Z-win-x64.exe --repo heironeous/WinAudioDebugTool` passes.
