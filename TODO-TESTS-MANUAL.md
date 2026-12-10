@@ -136,3 +136,5 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Play loud audio or tap a mic close to 0 dBFS and verify the red **CLIP** badge latches on the level graph; click **CLIP** and verify it clears.
   - Toggle **-60 dB** / **-90 dB** on a quiet microphone and verify the gridlines and trace rescale smoothly to reveal low noise floors.
   - Click **Pause** (becomes **Frozen**), hover across the frozen trace, and verify the vertical crosshair, dot, and top-left time/dB readout track the trace; trigger a mute/volume/test event while unpaused and verify a subtle vertical tick marker appears and shows its label on hover.
+- [ ] **Keyboard shortcuts:**
+  - Press `F5` to refresh, `Ctrl+1`…`Ctrl+6` to switch across Properties / Events / Processes / Capture / Driver / Device Settings, `Ctrl+F` to focus the active panel's search box (or device filter), `M` to mute/unmute the selected device (and verify typing `m` inside a search box does NOT mute), `Ctrl+C` on an Event/Property/Device row to copy cleanly, and `Esc` during a Test to stop playback/recording.

@@ -4,6 +4,7 @@
         xmlns:local="clr-namespace:AudioDeviceDebugger.Views"
         Title="Audio Device Debugger" Icon="pack://application:,,,/Assets/app.ico"
         Height="800" Width="1200" MinWidth="900" MinHeight="500"
+        PreviewKeyDown="Window_PreviewKeyDown"
         Background="{DynamicResource SurfaceBase}" FontSize="{StaticResource FontLabel}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>

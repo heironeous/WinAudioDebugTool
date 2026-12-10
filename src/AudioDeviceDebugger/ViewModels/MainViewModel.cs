@@ -1794,6 +1794,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Stops the active test on the selected device, or any running test if none is active on the selected device.</summary>
+    public bool StopActiveTests()
+    {
+        if (SelectedDevice is { } row && _activeTests.TryGetValue(row.Device.Id, out var selectedSession))
+        {
+            selectedSession.Stop();
+            return true;
+        }
+        if (_activeTests.Count > 0)
+        {
+            foreach (var session in _activeTests.Values.ToList()) session.Stop();
+            return true;
+        }
+        return false;
+    }
+
     // Rows are rebuilt on every Refresh, so a running test is tracked by device ID rather than by row.
     private void UpdateRowTestState(string deviceId)
     {

@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using AudioDeviceDebugger.Interop;
 using AudioDeviceDebugger.Models;
@@ -121,6 +123,121 @@ public partial class MainWindow : Window
 
     private void OnAnomalyAlertRaised(object? sender, AudioAnomalyAlert alert) =>
         Dispatcher.BeginInvoke(() => _trayIcon.ShowNotification(alert.Title, alert.Message, isWarning: alert.IsWarning));
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var modifiers = Keyboard.Modifiers;
+        bool inTextInput = Keyboard.FocusedElement is TextBoxBase or PasswordBox;
+
+        if (e.Key == Key.F5 && modifiers == ModifierKeys.None)
+        {
+            _viewModel.Refresh();
+            e.Handled = true;
+            return;
+        }
+
+        if (modifiers == ModifierKeys.Control && e.Key == Key.F)
+        {
+            TextBox target = _viewModel.OpenSidePanel switch
+            {
+                SidePanel.Properties => PropertySearchBox,
+                SidePanel.Events => EventSearchBox,
+                _ => DeviceSearchBox,
+            };
+            target.Focus();
+            target.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (modifiers == ModifierKeys.Control)
+        {
+            SidePanel? tab = e.Key switch
+            {
+                Key.D1 or Key.NumPad1 => SidePanel.Properties,
+                Key.D2 or Key.NumPad2 => SidePanel.Events,
+                Key.D3 or Key.NumPad3 => SidePanel.Processes,
+                Key.D4 or Key.NumPad4 => SidePanel.Recordings,
+                Key.D5 or Key.NumPad5 => SidePanel.Driver,
+                Key.D6 or Key.NumPad6 => SidePanel.Settings,
+                _ => null,
+            };
+            if (tab is { } panel)
+            {
+                _viewModel.OpenSidePanel = panel;
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (e.Key == Key.Escape && modifiers == ModifierKeys.None)
+        {
+            if (Keyboard.FocusedElement is TextBox tb && tb.Text.Length > 0)
+            {
+                tb.Clear();
+                e.Handled = true;
+                return;
+            }
+            if (_viewModel.StopActiveTests())
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (!inTextInput && modifiers == ModifierKeys.None && e.Key == Key.M)
+        {
+            if (_viewModel.SelectedDevice is { IsActive: true } row)
+            {
+                row.IsMuted = !row.IsMuted;
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (!inTextInput && modifiers == ModifierKeys.Control && e.Key == Key.C)
+        {
+            if (IsDescendantOf(Keyboard.FocusedElement as DependencyObject, EventsGrid)
+                && EventsGrid.SelectedItem is AudioEvent ev)
+            {
+                TryCopy($"{ev.TimeText}\t{ev.KindText}\t{ev.SourceText}\t{ev.DeviceText}\t{ev.Detail}", "event row");
+                e.Handled = true;
+                return;
+            }
+            if (IsDescendantOf(Keyboard.FocusedElement as DependencyObject, PropertiesGrid))
+            {
+                // PropertiesGrid handles Ctrl+C natively via CopyingRowClipboardContent.
+                return;
+            }
+            if (_viewModel.SelectedDevice is { } row)
+            {
+                TryCopy(row.Device.Id, "endpoint ID");
+                e.Handled = true;
+            }
+        }
+    }
+
+    private static bool IsDescendantOf(DependencyObject? element, DependencyObject ancestor)
+    {
+        for (var cur = element; cur is not null; cur = VisualTreeHelper.GetParent(cur))
+        {
+            if (ReferenceEquals(cur, ancestor)) return true;
+        }
+        return false;
+    }
+
+    private void TryCopy(string text, string label)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            _viewModel.ShowStatus($"Copied {label} to clipboard.");
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't copy {label}: {ex.Message}");
+        }
+    }
 
     private void OnEventRecorded(object? sender, AudioEvent ev)
     {
