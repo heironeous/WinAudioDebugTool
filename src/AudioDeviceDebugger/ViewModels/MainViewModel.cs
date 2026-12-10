@@ -389,6 +389,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(IsMonitoringSelectedMic));
             OnPropertyChanged(nameof(MicMonitorButtonText));
             OnPropertyChanged(nameof(SelectedMicCaptureError));
+            OnPropertyChanged(nameof(IsSelectedMicMeterOpen));
+            OnPropertyChanged(nameof(IsSelectedMicMeterPaused));
             NotifySelectedBandwidthChanged();
             SyncLiveSpectrumToSelection();
             if (!CanOpenRecordingsPanel && OpenSidePanel == SidePanel.Recordings)
@@ -426,10 +428,36 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// keeps its own capture open regardless. A mic being primed (<see cref="PrimeMicAfterConnectAsync"/>) is left
     /// alone until priming is over, so that closing the priming stream really closes the mic.
     /// </summary>
+    private bool _autoMonitorSelectedMic = true;
+
+    /// <summary>When true, selecting an active microphone opens a silent capture stream so its live level meter
+    /// works. Turning it off lets you inspect Bluetooth/USB headset mics without putting them into call mode.</summary>
+    public bool AutoMonitorSelectedMic
+    {
+        get => _autoMonitorSelectedMic;
+        set
+        {
+            if (SetField(ref _autoMonitorSelectedMic, value))
+            {
+                UpdateCaptureStream();
+                OnPropertyChanged(nameof(IsSelectedMicMeterOpen));
+                OnPropertyChanged(nameof(IsSelectedMicMeterPaused));
+            }
+        }
+    }
+
+    public bool IsSelectedMicMeterOpen =>
+        _autoMonitorSelectedMic && !_isWindowMinimized
+        && SelectedDevice is { IsOutput: false, IsActive: true } row
+        && !_primingMics.Contains(row.Device.Id);
+
+    public bool IsSelectedMicMeterPaused =>
+        !_autoMonitorSelectedMic && SelectedDevice is { IsOutput: false, IsActive: true };
+
     private void UpdateCaptureStream() =>
         _levelMeterService.SetCaptureStreamDevice(
-            !_isWindowMinimized && SelectedDevice?.Device.Direction == AudioDirection.Input
-                                && !_primingMics.Contains(SelectedDevice.Device.Id)
+            _autoMonitorSelectedMic && !_isWindowMinimized && SelectedDevice?.Device.Direction == AudioDirection.Input
+                                    && !_primingMics.Contains(SelectedDevice.Device.Id)
                 ? SelectedDevice.Device.Id
                 : null);
 

@@ -133,7 +133,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 7. UX, search, graph & workflow polish
 
-- [ ] **Optional "Auto-monitor selected mic" toggle.** Add a header badge (*"Mic open for metering · [Pause]"*) and a toggle so clicking a Bluetooth/USB headset mic to inspect Driver, Properties, or Settings doesn't automatically open a capture stream and switch the headset into call mode.
+- [x] **Optional "Auto-monitor selected mic" toggle.** Added `MainViewModel.AutoMonitorSelectedMic` with a clickable header badge (*"Mic open for metering · Pause"* / *"Mic metering paused · Resume"*) and a toggle in the global **Settings** window so Bluetooth/USB headset mics can be inspected without triggering call mode.
 - [ ] **Search, filter & copy in Properties, Events, and Device list.**
   - **Properties tab:** add a search box (name / value / raw key), a "Known keys only" toggle, `Ctrl+C` row copy (remove `ClipboardCopyMode="None"`), and a "Copy all" button.
   - **Events tab:** add a text search box, a **Pause** toggle, and double-click to select the event's device in the device list.

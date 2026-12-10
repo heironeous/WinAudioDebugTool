@@ -117,3 +117,11 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Click **Report ▾ → Save setup snapshot…** to save a baseline JSON.
   - Change a volume, mute state, or ducking preference, then click **Report ▾ → Diff snapshot vs. current setup…** and verify the diff dialog highlights the exact change(s).
   - Click **Report ▾ → Restore setup snapshot…**, confirm, and verify your previous settings are restored cleanly (and **Diff snapshot vs. current setup…** reports no differences).
+
+---
+
+## Section 7 — UX, search, graph & workflow polish
+
+- [ ] **Auto-monitor selected mic toggle (header card & Settings):**
+  - Select an active Bluetooth/USB headset mic, verify the header card shows **Mic open for metering · Pause** and the live level meter moves.
+  - Click **Pause** (or uncheck **Auto-monitor selected microphone for live meter** in **Settings**), verify the badge changes to **Mic metering paused · Resume**, the mic capture stream closes, and headset playback leaves call mode.

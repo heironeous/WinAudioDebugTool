@@ -311,6 +311,9 @@ public partial class MainWindow : Window
         DeviceColumn.Width = new DataGridLength(Math.Max(DeviceColumn.MinWidth, e.ViewportWidth - others));
     }
 
+    private void ToggleAutoMonitorMicButton_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.AutoMonitorSelectedMic = !_viewModel.AutoMonitorSelectedMic;
+
     private void CopyIdButton_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedDevice is not { } row) return;

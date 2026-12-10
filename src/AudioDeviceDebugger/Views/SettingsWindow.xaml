@@ -19,7 +19,11 @@
                 <StackPanel>
                     <!-- Background & system tray operation (program-wide). -->
                     <TextBlock Text="Background &amp; system tray" Style="{StaticResource SettingsHeading}" Margin="0,2,0,6"/>
-                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding MinimizeToTray}" Margin="0,2"
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding AutoMonitorSelectedMic}" Margin="0,2"
+                              ToolTip="Automatically open a silent capture stream when selecting a microphone so its live level meter works (turn off to inspect Bluetooth/USB headset mics without switching them into call mode)">
+                        <TextBlock Text="Auto-monitor selected microphone for live meter" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding MinimizeToTray}" Margin="0,4,0,2"
                               ToolTip="Hide the window to the notification area when minimized so event logging and Prime mic on connect keep running">
                         <TextBlock Text="Minimize to system tray" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
                     </CheckBox>

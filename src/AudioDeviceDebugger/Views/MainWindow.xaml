@@ -565,6 +565,24 @@
                                     <TextBlock Text="{Binding SelectedDeviceBandwidth.BadgeText, Mode=OneWay}"
                                                Style="{StaticResource ChipText}" Foreground="{DynamicResource Accent}"/>
                                 </Border>
+                                <Button Click="ToggleAutoMonitorMicButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
+                                        Padding="8,2,8,3" Margin="0,0,6,4"
+                                        Visibility="{Binding IsSelectedMicMeterOpen, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Holding this microphone open keeps its live level meter working, but can switch a Bluetooth headset into call mode. Click to pause auto-monitoring.">
+                                    <TextBlock FontSize="{StaticResource FontCaption}">
+                                        <Run Text="Mic open for metering · " Foreground="{DynamicResource TextSecondary}"/>
+                                        <Run Text="Pause" Foreground="{DynamicResource Accent}"/>
+                                    </TextBlock>
+                                </Button>
+                                <Button Click="ToggleAutoMonitorMicButton_Click" Style="{StaticResource FlatButton}" BorderThickness="0"
+                                        Padding="8,2,8,3" Margin="0,0,6,4"
+                                        Visibility="{Binding IsSelectedMicMeterPaused, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Auto-monitoring is paused so inspecting this microphone won't trigger headset call mode. Click to resume live mic metering.">
+                                    <TextBlock FontSize="{StaticResource FontCaption}">
+                                        <Run Text="Mic metering paused · " Foreground="{DynamicResource Caution}"/>
+                                        <Run Text="Resume" Foreground="{DynamicResource Accent}"/>
+                                    </TextBlock>
+                                </Button>
                                 <ToggleButton IsChecked="{Binding IsLiveSpectrumEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggleLiveSpectrum}"
                                               Margin="0,0,6,4" Padding="8,2,8,3" AutomationProperties.Name="Live spectrum"
                                               ToolTip="Toggle real-time FFT spectrum analyzer with live Narrowband / Wideband / Full-band call-mode badge (works for both outputs and mics)">
