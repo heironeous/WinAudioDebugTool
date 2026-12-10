@@ -178,4 +178,54 @@ public class EventLogViewModelTests
 
         Assert.Equal(1, log.MergeTargetCount);
     }
+
+    [Fact]
+    public void SearchText_filters_events_by_device_detail_kind_or_source()
+    {
+        var log = new EventLogViewModel();
+        log.Add(Make(kind: AudioEventKind.VolumeChanged, seconds: 0, detail: "Volume set to 50%", deviceName: "Speakers"));
+        log.Add(Make(kind: AudioEventKind.DefaultChanged, seconds: 1, detail: "Became default output", deviceName: "Jabra Evolve3 75"));
+
+        log.SearchText = "jabra";
+        Assert.Equal("1 of 2", log.CountText);
+        Assert.Single(log.ShownEventsOldestFirst());
+
+        log.SearchText = "50%";
+        Assert.Single(log.ShownEventsOldestFirst());
+
+        log.SearchText = "";
+        Assert.Equal("2", log.CountText);
+    }
+
+    [Fact]
+    public void IsPaused_buffers_live_events_and_flushes_on_resume()
+    {
+        var log = new EventLogViewModel();
+        log.Add(Make(seconds: 0, detail: "initial"));
+        log.IsPaused = true;
+        log.Add(Make(seconds: 1, detail: "during-pause"));
+
+        Assert.Single(log.Events);
+        Assert.Equal(2, log.TakeUnsaved(null).Count); // still persisted to disk
+
+        log.IsPaused = false;
+        Assert.Equal(2, log.Events.Count);
+        Assert.Equal("during-pause", log.Events[0].Detail);
+    }
+
+    [Fact]
+    public void FilterProperties_filters_by_search_text_and_known_keys_only()
+    {
+        var props = new[]
+        {
+            new PropertyEntry { RawKey = "{a45c254e},14", Name = "FriendlyName", Value = "Speakers (Realtek)", RawValue = "Speakers (Realtek)", Symbol = "PKEY_Device_FriendlyName" },
+            new PropertyEntry { RawKey = "{f112024a},5", Name = "{f112024a},5", Value = "0x0001", RawValue = "0x0001" },
+        };
+
+        Assert.Equal(2, MainViewModel.FilterProperties(props, "", knownOnly: false)!.Count);
+        Assert.Single(MainViewModel.FilterProperties(props, "", knownOnly: true)!);
+        Assert.Single(MainViewModel.FilterProperties(props, "realtek", knownOnly: false)!);
+        Assert.Single(MainViewModel.FilterProperties(props, "f112024a", knownOnly: false)!);
+        Assert.Empty(MainViewModel.FilterProperties(props, "f112024a", knownOnly: true)!);
+    }
 }

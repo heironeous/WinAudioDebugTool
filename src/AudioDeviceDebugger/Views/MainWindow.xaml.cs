@@ -394,6 +394,88 @@ public partial class MainWindow : Window
 
     private void ClearEventsButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.Clear();
 
+    private void EventsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (EventsGrid.SelectedItem is AudioEvent ev && !string.IsNullOrWhiteSpace(ev.DeviceId))
+        {
+            if (_viewModel.SelectDeviceById(ev.DeviceId))
+            {
+                DeviceGrid.ScrollIntoView(_viewModel.SelectedDevice);
+            }
+        }
+    }
+
+    private void CopyAllPropertiesButton_Click(object sender, RoutedEventArgs e)
+    {
+        string text = _viewModel.FormatShownPropertiesForCopy();
+        if (string.IsNullOrEmpty(text))
+        {
+            _viewModel.ShowStatus("No properties to copy.");
+            return;
+        }
+        try
+        {
+            Clipboard.SetText(text);
+            _viewModel.ShowStatus($"Copied {_viewModel.FilteredDeviceProperties?.Count ?? 0} property entries to the clipboard.");
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't copy properties: {ex.Message}");
+        }
+    }
+
+    private void PropertiesGrid_CopyingRowClipboardContent(object sender, DataGridRowClipboardEventArgs e)
+    {
+        if (e.Item is not PropertyEntry prop) return;
+        e.ClipboardRowContent.Clear();
+        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[0], prop.Name));
+        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[1], prop.Value));
+        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[2], $"{prop.KeyLabel}{prop.RawKey}"));
+    }
+
+    private void DeviceGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (DeviceGrid.ContextMenu is not { } menu) return;
+        menu.Items.Clear();
+
+        // Find the DeviceRowViewModel under the mouse click and select it.
+        DeviceRowViewModel? row = null;
+        for (DependencyObject? dep = e.OriginalSource as DependencyObject; dep is not null; dep = VisualTreeHelper.GetParent(dep))
+        {
+            if (dep is DataGridRow dgr && dgr.DataContext is DeviceRowViewModel vm)
+            {
+                row = vm;
+                break;
+            }
+        }
+        if (row is null)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        _viewModel.SelectedDevice = row;
+
+        void AddAction(string header, Action action, bool enabled = true)
+        {
+            var item = new MenuItem { Header = header, IsEnabled = enabled };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+
+        AddAction("Set Default", () => _viewModel.SetSelectedAsDefault(DefaultRoles.Default), _viewModel.CanSetDefaults);
+        AddAction("Set Comms", () => _viewModel.SetSelectedAsDefault(DefaultRoles.Communications), _viewModel.CanSetDefaults);
+        AddAction("Set Both", () => _viewModel.SetSelectedAsDefault(DefaultRoles.Both), _viewModel.CanSetDefaults);
+        menu.Items.Add(new Separator());
+        AddAction(row.IsMuted ? "Unmute" : "Mute", () => row.IsMuted = !row.IsMuted, row.HasVolume);
+        AddAction(row.IsTesting ? "Stop test" : "Test", () => _ = _viewModel.ToggleTestAsync(row), row.IsActive || row.IsTesting);
+        menu.Items.Add(new Separator());
+        AddAction(_viewModel.EnableButtonText, () => _viewModel.ToggleSelectedEndpointEnabled(), _viewModel.CanToggleEndpointEnabled);
+        AddAction(_viewModel.BluetoothButtonText, () => _ = _viewModel.ToggleBluetoothConnectionAsync(), _viewModel.CanToggleBluetoothConnection);
+        menu.Items.Add(new Separator());
+        AddAction("Copy endpoint ID", () => CopyIdButton_Click(sender, new RoutedEventArgs()));
+    }
+
     private void GlitchMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleGlitchMonitor();
 
     private async void ReliabilityStatsButton_Click(object sender, RoutedEventArgs e)

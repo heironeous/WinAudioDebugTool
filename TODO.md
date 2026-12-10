@@ -134,10 +134,10 @@ Goal: one file describing the complete audio setup and its recent history—usef
 ## 7. UX, search, graph & workflow polish
 
 - [x] **Optional "Auto-monitor selected mic" toggle.** Added `MainViewModel.AutoMonitorSelectedMic` with a clickable header badge (*"Mic open for metering · Pause"* / *"Mic metering paused · Resume"*) and a toggle in the global **Settings** window so Bluetooth/USB headset mics can be inspected without triggering call mode.
-- [ ] **Search, filter & copy in Properties, Events, and Device list.**
-  - **Properties tab:** add a search box (name / value / raw key), a "Known keys only" toggle, `Ctrl+C` row copy (remove `ClipboardCopyMode="None"`), and a "Copy all" button.
-  - **Events tab:** add a text search box, a **Pause** toggle, and double-click to select the event's device in the device list.
-  - **Device list:** add a search/filter box (especially helpful with 30+ `Not present` endpoints) and a right-click context menu on rows (Set Default / Comms / Both, Mute, Test, Disable/Enable, Bluetooth Connect/Disconnect, Copy ID).
+- [x] **Search, filter & copy in Properties, Events, and Device list.**
+  - **Properties tab:** added search box (name / value / raw key), **Known keys only** toggle, `Ctrl+C` row copy (`CopyingRowClipboardContent`), and **Copy all** button.
+  - **Events tab:** added text search box, **Pause / Resume** toggle (buffers live UI rows while continuing disk logging), and double-click to select the event's device in the device list.
+  - **Device list:** added **Filter devices…** search box in the DEVICE header and right-click context menu on rows (Set Default / Comms / Both, Mute/Unmute, Test/Stop, Disable/Enable, Bluetooth Connect/Disconnect, Copy endpoint ID).
 - [ ] **Persist window layout & user preferences.** Save and restore window size/position/maximized state, splitter positions, last open side panel, `Also show` chips, `By device` grouping, Event log filter checkboxes, and theme override across restarts.
 - [ ] **Enhanced `LevelGraph`.**
   - Persistent **clipping indicator** (`CLIP` badge when peak hits ≥ −0.5 dBFS, click to reset).

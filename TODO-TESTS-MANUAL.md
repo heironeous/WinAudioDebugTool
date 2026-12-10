@@ -125,3 +125,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Auto-monitor selected mic toggle (header card & Settings):**
   - Select an active Bluetooth/USB headset mic, verify the header card shows **Mic open for metering · Pause** and the live level meter moves.
   - Click **Pause** (or uncheck **Auto-monitor selected microphone for live meter** in **Settings**), verify the badge changes to **Mic metering paused · Resume**, the mic capture stream closes, and headset playback leaves call mode.
+- [ ] **Search, filter, copy & context menu (Device list, Properties, Events):**
+  - Type in **Filter devices…** in the DEVICE header and verify matching rows filter live; right-click a device row and verify the context menu (Set Default/Comms/Both, Mute/Unmute, Test, Disable/Enable, Connect/Disconnect, Copy ID) works.
+  - Open **Properties**, type in **Search properties…**, toggle **Known keys only**, press `Ctrl+C` on a row, and click **Copy all**; verify clipboard contents are cleanly tab-separated.
+  - Open **Events**, type in **Search events…**, toggle **Pause** while triggering a volume change, then click **Resume** and verify buffered events flush; double-click an event row and verify its device selects and scrolls into view in the device list.

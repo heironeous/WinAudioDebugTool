@@ -33,6 +33,9 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
     // Live events backed up while browsing saved daily log files so background recording continues uninterrupted.
     private List<AudioEvent>? _liveBackup;
     private string? _historyLabel;
+    private readonly List<AudioEvent> _pausedBuffer = new();
+    private bool _isPaused;
+    private string _searchText = "";
 
     public EventLogViewModel()
     {
@@ -85,6 +88,44 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
     private bool _selectedDeviceOnly;
     public bool SelectedDeviceOnly { get => _selectedDeviceOnly; set { if (SetField(ref _selectedDeviceOnly, value)) ApplyFilter(); } }
 
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            string normalized = value ?? "";
+            if (SetField(ref _searchText, normalized)) ApplyFilter();
+        }
+    }
+
+    /// <summary>When true, new live events are buffered instead of scrolling the visible table; unpausing flushes them.</summary>
+    public bool IsPaused
+    {
+        get => _isPaused;
+        set
+        {
+            if (!SetField(ref _isPaused, value)) return;
+            OnPropertyChanged(nameof(PauseButtonText));
+            if (!value && _pausedBuffer.Count > 0)
+            {
+                if (_liveBackup is not null)
+                {
+                    foreach (var ev in _pausedBuffer) _liveBackup.Insert(0, ev);
+                    while (_liveBackup.Count > Capacity) _liveBackup.RemoveAt(_liveBackup.Count - 1);
+                }
+                else
+                {
+                    foreach (var ev in _pausedBuffer) Events.Insert(0, ev);
+                    while (Events.Count > Capacity) Events.RemoveAt(Events.Count - 1);
+                }
+                _pausedBuffer.Clear();
+                OnPropertyChanged(nameof(CountText));
+            }
+        }
+    }
+
+    public string PauseButtonText => _isPaused ? "Resume" : "Pause";
+
     private string? _selectedDeviceId;
 
     /// <summary>Kept in sync with the device list selection, for <see cref="SelectedDeviceOnly"/>.</summary>
@@ -136,6 +177,12 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
             entry = entry with { LastTimestamp = entry.Timestamp };
         }
         _unsaved.Add(entry);
+        if (_isPaused)
+        {
+            _pausedBuffer.Add(entry);
+            while (_pausedBuffer.Count > Capacity) _pausedBuffer.RemoveAt(0);
+            return;
+        }
         if (_liveBackup is not null)
         {
             _liveBackup.Insert(0, entry);
@@ -310,7 +357,17 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         };
         if (!categoryShown) return false;
         // "Selected device only" keeps device-less entries (start, errors) — they're context for everything.
-        return !_selectedDeviceOnly || e.DeviceId is null || e.DeviceId == _selectedDeviceId;
+        if (_selectedDeviceOnly && e.DeviceId is not null && e.DeviceId != _selectedDeviceId) return false;
+        if (!string.IsNullOrWhiteSpace(_searchText))
+        {
+            string q = _searchText.Trim();
+            bool hit = (e.DeviceName?.Contains(q, StringComparison.OrdinalIgnoreCase) == true)
+                || e.Detail.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || e.KindText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || e.SourceText.Contains(q, StringComparison.OrdinalIgnoreCase);
+            if (!hit) return false;
+        }
+        return true;
     }
 
     private void ApplyFilter()

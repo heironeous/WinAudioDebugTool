@@ -262,13 +262,52 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     // the user picking another device.
     private bool _isRebuildingRows;
 
-    private bool IsShown(DeviceRowViewModel row) => row.Device.Id == _keepShownId || row.Device.State switch
+    private string _deviceSearchText = "";
+    public string DeviceSearchText
     {
-        DeviceConnectionState.Disabled => _showDisabledDevices,
-        DeviceConnectionState.NotPresent => _showNotPresentDevices,
-        DeviceConnectionState.Unplugged => _showUnpluggedDevices,
-        _ => true,
-    };
+        get => _deviceSearchText;
+        set
+        {
+            string next = value ?? "";
+            if (SetField(ref _deviceSearchText, next)) _devicesView.Refresh();
+        }
+    }
+
+    private bool IsShown(DeviceRowViewModel row)
+    {
+        bool stateOk = row.Device.Id == _keepShownId || row.Device.State switch
+        {
+            DeviceConnectionState.Disabled => _showDisabledDevices,
+            DeviceConnectionState.NotPresent => _showNotPresentDevices,
+            DeviceConnectionState.Unplugged => _showUnpluggedDevices,
+            _ => true,
+        };
+        if (!stateOk) return false;
+        if (string.IsNullOrWhiteSpace(_deviceSearchText)) return true;
+        string q = _deviceSearchText.Trim();
+        return row.Device.FriendlyName.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || row.StateText.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || row.Device.Id.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || row.UsageSuffix.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Selects a device by endpoint ID (e.g. from double-clicking an Event row), unhiding its state filter
+    /// chip if needed so the row becomes visible.</summary>
+    public bool SelectDeviceById(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return false;
+        var row = Devices.FirstOrDefault(d => string.Equals(d.Device.Id, deviceId, StringComparison.OrdinalIgnoreCase));
+        if (row is null) return false;
+        if (!IsShown(row))
+        {
+            if (row.Device.State == DeviceConnectionState.Unplugged) ShowUnpluggedDevices = true;
+            else if (row.Device.State == DeviceConnectionState.Disabled) ShowDisabledDevices = true;
+            else if (row.Device.State == DeviceConnectionState.NotPresent) ShowNotPresentDevices = true;
+            if (!string.IsNullOrWhiteSpace(_deviceSearchText)) DeviceSearchText = "";
+        }
+        SelectedDevice = row;
+        return true;
+    }
 
     private DeviceRowViewModel? FirstShownDevice() => Devices.FirstOrDefault(IsShown);
 
@@ -545,12 +584,84 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private IReadOnlyList<PropertyEntry>? _selectedDeviceProperties;
+    private string _propertySearchText = "";
+    private bool _knownPropertyKeysOnly;
 
     /// <summary>The selected device's property-store dump; null while the panel is closed or still loading.</summary>
     public IReadOnlyList<PropertyEntry>? SelectedDeviceProperties
     {
         get => _selectedDeviceProperties;
-        private set => SetField(ref _selectedDeviceProperties, value);
+        private set
+        {
+            if (SetField(ref _selectedDeviceProperties, value))
+            {
+                OnPropertyChanged(nameof(FilteredDeviceProperties));
+                OnPropertyChanged(nameof(PropertiesCountText));
+            }
+        }
+    }
+
+    public string PropertySearchText
+    {
+        get => _propertySearchText;
+        set
+        {
+            string next = value ?? "";
+            if (SetField(ref _propertySearchText, next))
+            {
+                OnPropertyChanged(nameof(FilteredDeviceProperties));
+                OnPropertyChanged(nameof(PropertiesCountText));
+            }
+        }
+    }
+
+    public bool KnownPropertyKeysOnly
+    {
+        get => _knownPropertyKeysOnly;
+        set
+        {
+            if (SetField(ref _knownPropertyKeysOnly, value))
+            {
+                OnPropertyChanged(nameof(FilteredDeviceProperties));
+                OnPropertyChanged(nameof(PropertiesCountText));
+            }
+        }
+    }
+
+    public IReadOnlyList<PropertyEntry>? FilteredDeviceProperties =>
+        FilterProperties(_selectedDeviceProperties, _propertySearchText, _knownPropertyKeysOnly);
+
+    public string PropertiesCountText
+    {
+        get
+        {
+            if (_selectedDeviceProperties is null) return "";
+            var shown = FilteredDeviceProperties?.Count ?? 0;
+            return shown == _selectedDeviceProperties.Count
+                ? $"{shown} keys"
+                : $"{shown} of {_selectedDeviceProperties.Count} keys";
+        }
+    }
+
+    public static IReadOnlyList<PropertyEntry>? FilterProperties(IReadOnlyList<PropertyEntry>? source, string? search, bool knownOnly)
+    {
+        if (source is null) return null;
+        string? q = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (!knownOnly && q is null) return source;
+        return source.Where(p =>
+            (!knownOnly || p.IsKnown)
+            && (q is null
+                || p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.RawKey.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || (p.KeyLabel?.Contains(q, StringComparison.OrdinalIgnoreCase) == true))).ToList();
+    }
+
+    public string FormatShownPropertiesForCopy()
+    {
+        var list = FilteredDeviceProperties;
+        if (list is null || list.Count == 0) return "";
+        return string.Join(Environment.NewLine, list.Select(p => $"{p.Name}\t{p.Value}\t{p.KeyLabel}{p.RawKey}"));
     }
 
     private DeviceInventory? _selectedDeviceInventory;

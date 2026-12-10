@@ -211,8 +211,12 @@
                       RowStyle="{StaticResource ListRow}"
                       HorizontalScrollBarVisibility="Disabled"
                       ScrollViewer.ScrollChanged="DeviceGrid_ScrollChanged"
+                      ContextMenuOpening="DeviceGrid_ContextMenuOpening"
                       VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                       TextOptions.TextRenderingMode="Grayscale">
+                <DataGrid.ContextMenu>
+                    <ContextMenu/>
+                </DataGrid.ContextMenu>
                 <!-- OUTPUTS / INPUTS sections, or one group per physical device (the "By device" chip); MainViewModel
                      sets the view's grouping. Clicking a group's heading collapses it. -->
                 <DataGrid.GroupStyle>
@@ -241,6 +245,10 @@
                                         </Style>
                                     </CheckBox.Style>
                                 </CheckBox>
+                                <TextBox x:Name="DeviceSearchBox" Width="170" Margin="12,-4,0,-4"
+                                         Style="{StaticResource SearchBox}" Tag="Filter devices…"
+                                         Text="{Binding DataContext.DeviceSearchText, RelativeSource={RelativeSource AncestorType=DataGrid}, UpdateSourceTrigger=PropertyChanged}"
+                                         AutomationProperties.Name="Filter devices"/>
                             </StackPanel>
                         </DataGridTemplateColumn.Header>
                         <DataGridTemplateColumn.CellTemplate>
@@ -850,32 +858,50 @@
                         <!-- PROPERTIES: the selected device's property store, in the same table style as the event log. -->
                         <Border x:Name="PropertiesPanel" Background="{DynamicResource SurfacePanel}"
                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="0,0,0,2">
-                            <DataGrid x:Name="PropertiesGrid"
-                                      ItemsSource="{Binding SelectedDeviceProperties}"
-                                      AutoGenerateColumns="False"
-                                      IsReadOnly="True"
-                                      CanUserAddRows="False"
-                                      CanUserDeleteRows="False"
-                                      CanUserResizeRows="False"
-                                      CanUserResizeColumns="True"
-                                      CanUserReorderColumns="False"
-                                      CanUserSortColumns="False"
-                                      SelectionMode="Single"
-                                      SelectionUnit="FullRow"
-                                      HeadersVisibility="Column"
-                                      GridLinesVisibility="None"
-                                      Background="Transparent"
-                                      RowBackground="Transparent"
-                                      BorderThickness="0"
-                                      RowHeight="24"
-                                      FontSize="{StaticResource FontLabel}"
-                                      ClipboardCopyMode="None"
-                                      Foreground="{DynamicResource TextPrimary}"
-                                      ColumnHeaderStyle="{StaticResource LogHeaderResizable}"
-                                      CellStyle="{StaticResource LogCell}"
-                                      VirtualizingPanel.IsVirtualizing="True"
-                                      VirtualizingPanel.VirtualizationMode="Recycling"
-                                      TextOptions.TextRenderingMode="Grayscale">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="10,8,10,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <CheckBox Content="Known keys only" IsChecked="{Binding KnownPropertyKeysOnly}"
+                                                  Style="{StaticResource FlatCheckBox}" VerticalAlignment="Center" Margin="8,0,10,0"
+                                                  ToolTip="Hide unnamed/undocumented raw GUID property keys"/>
+                                        <Button Content="Copy all" Click="CopyAllPropertiesButton_Click"
+                                                Style="{StaticResource FlatButton}" Padding="8,3"
+                                                ToolTip="Copy all currently shown properties as tab-separated text (or press Ctrl+C to copy the selected row)"/>
+                                    </StackPanel>
+                                    <TextBox x:Name="PropertySearchBox" Width="200" HorizontalAlignment="Left"
+                                             Style="{StaticResource SearchBox}" Tag="Search properties…"
+                                             Text="{Binding PropertySearchText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="Search properties"/>
+                                    <TextBlock Text="{Binding PropertiesCountText}" FontSize="{StaticResource FontCaption}"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </DockPanel>
+                                <DataGrid x:Name="PropertiesGrid"
+                                          ItemsSource="{Binding FilteredDeviceProperties}"
+                                          AutoGenerateColumns="False"
+                                          IsReadOnly="True"
+                                          CanUserAddRows="False"
+                                          CanUserDeleteRows="False"
+                                          CanUserResizeRows="False"
+                                          CanUserResizeColumns="True"
+                                          CanUserReorderColumns="False"
+                                          CanUserSortColumns="False"
+                                          SelectionMode="Single"
+                                          SelectionUnit="FullRow"
+                                          HeadersVisibility="Column"
+                                          GridLinesVisibility="None"
+                                          Background="Transparent"
+                                          RowBackground="Transparent"
+                                          BorderThickness="0"
+                                          RowHeight="24"
+                                          FontSize="{StaticResource FontLabel}"
+                                          ClipboardCopyMode="ExcludeHeader"
+                                          CopyingRowClipboardContent="PropertiesGrid_CopyingRowClipboardContent"
+                                          Foreground="{DynamicResource TextPrimary}"
+                                          ColumnHeaderStyle="{StaticResource LogHeaderResizable}"
+                                          CellStyle="{StaticResource LogCell}"
+                                          VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Recycling"
+                                          TextOptions.TextRenderingMode="Grayscale">
                                 <DataGrid.RowStyle>
                                     <Style TargetType="DataGridRow">
                                         <Setter Property="BorderBrush" Value="{DynamicResource Separator}"/>
@@ -923,6 +949,7 @@
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            </DockPanel>
                         </Border>
 
                         <!-- Event timeline: shares the right-hand column with the property table (only one is open at a time). -->
@@ -960,13 +987,34 @@
                                                     Padding="8,3" Margin="0,0,6,0" ToolTip="Copy the shown events as text"/>
                                             <Button Content="Export…" Click="ExportEventsButton_Click" Style="{StaticResource FlatButton}"
                                                     Padding="8,3" Margin="0,0,6,0" ToolTip="Save the shown events as CSV, Markdown or JSON Lines"/>
+                                            <ToggleButton Content="{Binding PauseButtonText}" IsChecked="{Binding IsPaused, Mode=TwoWay}"
+                                                          Padding="8,3" Margin="0,0,6,0" ToolTip="Pause incoming live events in the table (logging to disk continues; unpause to flush)">
+                                                <ToggleButton.Style>
+                                                    <Style TargetType="ToggleButton" BasedOn="{StaticResource FlatIconToggle}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlOutline}"/>
+                                                        <Setter Property="BorderThickness" Value="1"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsChecked" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Caution}"/>
+                                                                <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ToggleButton.Style>
+                                            </ToggleButton>
                                             <Button Content="Clear" Click="ClearEventsButton_Click" Style="{StaticResource FlatButton}"
                                                     Padding="8,3" ToolTip="Remove all recorded events"/>
                                         </StackPanel>
-                                        <TextBlock VerticalAlignment="Center" FontSize="{StaticResource FontCaption}">
-                                            <Run Text="{Binding CountText, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
-                                            <Run Text="shown" Foreground="{DynamicResource TextSecondary}"/>
-                                        </TextBlock>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBox x:Name="EventSearchBox" Width="140" Margin="0,0,8,0"
+                                                     Style="{StaticResource SearchBox}" Tag="Search events…"
+                                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                     AutomationProperties.Name="Search events"/>
+                                            <TextBlock VerticalAlignment="Center" FontSize="{StaticResource FontCaption}">
+                                                <Run Text="{Binding CountText, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
+                                                <Run Text="shown" Foreground="{DynamicResource TextSecondary}"/>
+                                            </TextBlock>
+                                        </StackPanel>
                                     </DockPanel>
                                     <Border Margin="0,6,0,0" Padding="8,4" CornerRadius="4" Background="{DynamicResource SurfaceRaised}"
                                             BorderBrush="{DynamicResource Accent}" BorderThickness="1"
@@ -1015,6 +1063,7 @@
                                           RowHeight="26"
                                           FontSize="{StaticResource FontLabel}"
                                           ClipboardCopyMode="None"
+                                          MouseDoubleClick="EventsGrid_MouseDoubleClick"
                                           Foreground="{DynamicResource TextPrimary}"
                                           ColumnHeaderStyle="{StaticResource LogHeader}"
                                           CellStyle="{StaticResource LogCell}"
