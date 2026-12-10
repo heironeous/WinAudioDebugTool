@@ -44,6 +44,9 @@ public sealed class AudioTestService : IAudioTestService
     public AudioTestSession StartOutputLoopbackCapture(string outputDeviceId, string? playbackOutputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
         new(AudioTestPhase.Recording, session => RecordOutputLoopback(outputDeviceId, playbackOutputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
 
+    public AudioTestSession StartAppLoopbackCapture(int processId, string appName, string? playbackOutputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
+        new(AudioTestPhase.Recording, session => RecordAppLoopback(processId, appName, playbackOutputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
+
     public AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId) =>
         new(AudioTestPhase.PlayingBack, session => PlayTakes(takes, inputName, outputDeviceId, session));
 
@@ -639,6 +642,93 @@ public sealed class AudioTestService : IAudioTestService
         {
             session.SetPlayingMode(null);
             return TestOutcome.Fail($"Loopback capture failed: {AudioErrorText.Describe(ex)}.");
+        }
+    }
+
+    private static TestOutcome RecordAppLoopback(int processId, string appName, string? playbackOutputDeviceId, TimeSpan recordDuration, bool recordOnly, AudioTestSession session)
+    {
+        try
+        {
+            byte[] capturedBytes;
+            WaveFormat captureFormat;
+            Exception? captureError = null;
+            using (var capture = new ProcessLoopbackCapture(processId, ProcessLoopbackMode.IncludeTargetProcessTree))
+            {
+                captureFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
+                using var buffer = new MemoryStream();
+                using var stopped = new ManualResetEventSlim(false);
+                capture.DataAvailable += (data, count) =>
+                {
+                    if (count > 0) buffer.Write(data, 0, count);
+                };
+                capture.Stopped += ex =>
+                {
+                    captureError = ex;
+                    stopped.Set();
+                };
+
+                var stop = session.CurrentStopToken;
+                capture.Start();
+                var started = DateTime.UtcNow;
+                session.Report($"Per-app capture started for {appName} (PID {processId}, {FormatText(captureFormat)})");
+
+                var handles = new WaitHandle[] { stopped.WaitHandle, stop.WaitHandle };
+                int signalled = WaitHandle.WaitAny(handles, recordDuration);
+                var elapsed = DateTime.UtcNow - started;
+                capture.Stop();
+                stopped.Wait(TimeSpan.FromSeconds(2));
+
+                if (captureError is not null)
+                {
+                    return TestOutcome.Fail($"Per-app capture for \"{appName}\" stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(captureError)}.");
+                }
+                if (signalled == 0 && buffer.Length == 0)
+                {
+                    return TestOutcome.Fail($"Per-app capture for \"{appName}\" ended with no audio.");
+                }
+                capturedBytes = buffer.ToArray();
+            }
+
+            if (capturedBytes.Length == 0)
+            {
+                return TestOutcome.Ok($"Per-app capture for \"{appName}\" finished — no audio was produced by that app.");
+            }
+
+            var take = ToTake(capturedBytes, captureFormat, CaptureMode.AppLoopback);
+            session.SetTake(take);
+            session.SetModeTakes([take], new Dictionary<CaptureMode, string>());
+
+            if (recordOnly)
+            {
+                return TestOutcome.Ok($"Captured {take.Duration.TotalSeconds:0.1} s from \"{appName}\" ({FormatText(captureFormat)}).");
+            }
+
+            var playStop = session.BeginPhase(AudioTestPhase.PlayingBack);
+            session.SetPlayingMode(CaptureMode.AppLoopback);
+            using var enumerator = new MMDeviceEnumerator();
+            using var playbackDevice = playbackOutputDeviceId is not null
+                ? enumerator.GetDevice(playbackOutputDeviceId)
+                : enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            string playbackName = SafeName(playbackDevice);
+            var mix = GetMixFormat(playbackDevice);
+            var source = ConvertToMixFormat(new TakeSampleProvider(take), mix);
+            var (stoppedEarly, _) = Play(playbackDevice, playbackName, source, take.Duration, playStop,
+                () => session.Report($"Per-app playback started on \"{playbackName}\""));
+            session.SetPlayingMode(null);
+
+            return stoppedEarly
+                ? TestOutcome.Ok($"Captured {take.Duration.TotalSeconds:0.1} s from \"{appName}\" (playback stopped early).")
+                : TestOutcome.Ok($"Captured {take.Duration.TotalSeconds:0.1} s from \"{appName}\" and played it back on \"{playbackName}\".");
+        }
+        catch (PlaybackFailedException ex)
+        {
+            session.SetPlayingMode(null);
+            return TestOutcome.Fail($"Per-app playback failed: {ex.Message}.");
+        }
+        catch (Exception ex)
+        {
+            session.SetPlayingMode(null);
+            return TestOutcome.Fail($"Per-app capture failed: {AudioErrorText.Describe(ex)}.");
         }
     }
 

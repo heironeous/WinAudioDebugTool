@@ -35,6 +35,10 @@ public interface IAudioTestService
     /// <paramref name="outputDeviceId"/> and optionally plays it back on <paramref name="playbackOutputDeviceId"/>.</summary>
     AudioTestSession StartOutputLoopbackCapture(string outputDeviceId, string? playbackOutputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
 
+    /// <summary>Windows 10 2004+ process loopback capture: records only <paramref name="processId"/>'s audio and
+    /// optionally plays it back on <paramref name="playbackOutputDeviceId"/>.</summary>
+    AudioTestSession StartAppLoopbackCapture(int processId, string appName, string? playbackOutputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
+
     /// <summary>Plays whole recordings (all channels, mixed to the output) one after another.</summary>
     AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId);
 

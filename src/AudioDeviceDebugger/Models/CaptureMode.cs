@@ -16,6 +16,9 @@ public enum CaptureMode
 
     /// <summary>WASAPI loopback capture of an output endpoint: what Windows is playing through that output.</summary>
     Loopback,
+
+    /// <summary>Windows 10 2004+ process loopback: captures only one application's audio.</summary>
+    AppLoopback,
 }
 
 public static class CaptureModeText
@@ -25,6 +28,7 @@ public static class CaptureModeText
         CaptureMode.Communications => "Call",
         CaptureMode.Raw => "Raw",
         CaptureMode.Loopback => "Loopback",
+        CaptureMode.AppLoopback => "App capture",
         _ => "Standard",
     };
 
@@ -33,6 +37,7 @@ public static class CaptureModeText
         CaptureMode.Communications => "what call apps (Teams, Webex…) receive — the other side hears this, plus the app's own processing",
         CaptureMode.Raw => "no processing — straight from the microphone",
         CaptureMode.Loopback => "what Windows plays through this output (WASAPI loopback)",
+        CaptureMode.AppLoopback => "only one application's audio (Windows 10 2004+ process loopback)",
         _ => "default processing — what most apps receive",
     };
 }

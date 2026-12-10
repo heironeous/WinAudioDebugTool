@@ -81,7 +81,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   processing), **Call** (what call apps such as Teams or Webex receive — i.e. what the other side hears, before the
   app's own processing) and **Standard** (what most apps get), then plays Raw and Call back to back. Each take shows
   its level, format, per-channel levels, waveform with silence/clip/glitch markers, WAV export, and the effects Windows applied (echo cancellation, noise suppression, …), and
-  you can listen to each channel of each take — for example the individual capsules of a laptop mic array. For an active output, **Record loopback** captures what Windows is playing through that output via WASAPI loopback with the same waveform view, playback, and WAV export.
+  you can listen to each channel of each take — for example the individual capsules of a laptop mic array. For an active output, **Record loopback** captures what Windows is playing through that output via WASAPI loopback with the same waveform view, playback, and WAV export — and **Record \<app\> only…** in the Processes tab's per-app route menu captures only a single application's audio (Windows 10 2004+ process loopback).
 - **Driver** — what is behind the endpoint: the audio device (name, manufacturer, how it's connected — USB,
   HD Audio, Bluetooth, …, and whether Device Manager reports a problem), its driver (provider, version, date, INF, and
   whether it's Windows' generic class driver), for USB devices the vendor and product ID and the speed the device is

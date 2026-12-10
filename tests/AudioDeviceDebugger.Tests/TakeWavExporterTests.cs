@@ -72,4 +72,21 @@ public sealed class TakeWavExporterTests
         Assert.Equal("WASAPI loopback", row.EffectsText);
         Assert.NotNull(row.Waveform);
     }
+
+    [Fact]
+    public void AppLoopback_mode_formats_label_filename_and_take_row()
+    {
+        Assert.Equal("App capture", CaptureModeText.Name(CaptureMode.AppLoopback));
+        Assert.Contains("process loopback", CaptureModeText.Description(CaptureMode.AppLoopback), StringComparison.OrdinalIgnoreCase);
+
+        string name = TakeWavExporter.SuggestedFileName("Speakers (Realtek)", CaptureMode.AppLoopback,
+            new DateTime(2026, 12, 10, 15, 5, 0));
+        Assert.Equal("Speakers-Realtek-App-capture-20261210-150500.wav", name);
+
+        var row = new TakeRowViewModel(CaptureMode.AppLoopback);
+        var take = new RecordedTake(new float[960], 2, 48000, CaptureMode.AppLoopback);
+        row.Update(take, null, false, false, true, "Play");
+        Assert.Equal("Process loopback", row.EffectsText);
+        Assert.NotNull(row.Waveform);
+    }
 }

@@ -33,6 +33,7 @@ public sealed class TakeRowViewModel : INotifyPropertyChanged
 
     public string EffectsText => Take is null ? ""
         : Mode == CaptureMode.Loopback ? "WASAPI loopback"
+        : Mode == CaptureMode.AppLoopback ? "Process loopback"
         : Take.Effects is null ? "effects not checked"
         : ActiveEffects(Take).Count == 0 ? "no effects"
         : string.Join(", ", ActiveEffects(Take));

@@ -73,3 +73,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Loopback capture of outputs (Capture tab):**
   - Select an active output (e.g. speakers or headphones) while music/video is playing on it, open **Capture**, and click **Record loopback** (try both **Record only** on and off).
   - Verify the **Loopback** take row shows the captured level, duration, waveform view, plays back cleanly via its **Play** button, and exports a valid `.wav` file via **WAV**.
+- [ ] **Per-app capture (Processes → Capture tab, Windows 10 2004+):**
+  - Play audio in two different apps at once (e.g. a browser tab and a call/music app), open **Processes**, click one app's route dropdown → **Record \<app\> only…**.
+  - Verify the app switches to the **Capture** tab, records only that single application's audio into the **App capture** row (ignoring the other app), shows its waveform, plays back cleanly, and exports a `.wav` file.

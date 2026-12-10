@@ -619,6 +619,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly TakeRowViewModel[] _outputTakeRows =
     [
         new TakeRowViewModel(CaptureMode.Loopback),
+        new TakeRowViewModel(CaptureMode.AppLoopback),
     ];
 
     /// <summary>Take rows for the selected device: Raw/Call/Standard for inputs, Loopback for outputs.</summary>
@@ -847,6 +848,33 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         await RunTestAsync(id, name, _testService.StartModeComparison(id, EffectivePlaybackOutputDeviceId, RecordingDurationSpan, RecordOnly),
             $"Recording from \"{name}\" ({durationHint}) in Raw, Call and Standard at the same time — speak now… click Stop to end early.",
             "A/B recording (Raw, Call, Standard)");
+    }
+
+    /// <summary>Captures only one application's audio (Windows 10 2004+ process loopback) into the Capture tab's
+    /// App capture row, switching to the app's output device so its waveform and WAV export appear immediately.</summary>
+    public async Task RecordAppLoopbackAsync(SessionRowViewModel sessionRow)
+    {
+        if (!sessionRow.IsOutput || sessionRow.Info.ProcessId <= 0) return;
+
+        var deviceRow = Devices.FirstOrDefault(d => string.Equals(d.Device.Id, sessionRow.Info.DeviceId, StringComparison.OrdinalIgnoreCase))
+            ?? SelectedDevice;
+        if (deviceRow is null || !deviceRow.IsActive) return;
+
+        string id = deviceRow.Device.Id;
+        if (_activeTests.TryGetValue(id, out var running))
+        {
+            running.Stop();
+            return;
+        }
+
+        if (SelectedDevice != deviceRow) SelectedDevice = deviceRow;
+        OpenSidePanel = SidePanel.Recordings;
+
+        string durationHint = RecordingDurationSeconds <= 0 ? "until you click Stop" : $"for {RecordingDurationSeconds} s";
+        await RunTestAsync(id, deviceRow.Device.FriendlyName,
+            _testService.StartAppLoopbackCapture(sessionRow.Info.ProcessId, sessionRow.AppName, EffectivePlaybackOutputDeviceId, RecordingDurationSpan, RecordOnly),
+            $"Capturing audio from \"{sessionRow.AppName}\" (PID {sessionRow.Info.ProcessId}, {durationHint})… click Stop to end early.",
+            $"Per-app capture ({sessionRow.AppName})");
     }
 
     /// <summary>Plays one whole recording of the selected mic — or stops the test running on it.</summary>

@@ -650,13 +650,17 @@ public partial class MainWindow : Window
             menu.Items.Add(item);
         }
 
-        // "Also play on..." submenu for output apps (per-app process loopback, Windows 10 2004+).
+        // "Also play on..." and "Record this app" for output apps (per-app process loopback, Windows 10 2004+).
         if (row.IsOutput && row.Info.ProcessId > 0 && ProcessLoopbackCapture.IsSupportedOnCurrentOs)
         {
+            menu.Items.Add(new Separator());
+            var recordApp = new MenuItem { Header = $"Record {row.AppName} only…" };
+            recordApp.Click += (_, _) => _ = _viewModel.RecordAppLoopbackAsync(row);
+            menu.Items.Add(recordApp);
+
             var targets = _viewModel.MirrorTargetOutputs(row.Info.DeviceId);
             if (targets.Count > 0)
             {
-                menu.Items.Add(new Separator());
                 var alsoPlay = new MenuItem { Header = "Also play on..." };
                 foreach (var target in targets)
                 {

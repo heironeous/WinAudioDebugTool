@@ -54,7 +54,7 @@ public static class TakeWavExporter
     public static string SuggestedFileName(string deviceName, CaptureMode mode, DateTime recordedAt)
     {
         string safeDevice = Sanitize(deviceName);
-        string modeName = CaptureModeText.Name(mode);
+        string modeName = Sanitize(CaptureModeText.Name(mode));
         return $"{safeDevice}-{modeName}-{recordedAt:yyyyMMdd-HHmmss}.wav";
     }
 
