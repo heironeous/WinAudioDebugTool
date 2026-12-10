@@ -26,7 +26,7 @@ public class UserPreferencesTests
             GroupByDevice = true,
             AutoMonitorSelectedMic = false,
             EventShowVolume = false,
-            EventSelectedDeviceOnly = true,
+            EventSelectedDeviceOnly = false,
             ThemePreference = "Dark",
         };
 
@@ -49,6 +49,7 @@ public class UserPreferencesTests
         var prefs = UserPreferencesService.Deserialize("{not valid json");
         Assert.True(prefs.AutoMonitorSelectedMic);
         Assert.True(prefs.EventShowDevices);
+        Assert.True(prefs.EventSelectedDeviceOnly);
         Assert.Equal("System", prefs.ThemePreference);
     }
 

@@ -75,7 +75,7 @@ public class EventLogViewModelTests
     [Fact]
     public void Category_filters_hide_entries_and_update_the_count()
     {
-        var log = new EventLogViewModel();
+        var log = new EventLogViewModel { SelectedDeviceOnly = false };
         log.Add(Make(AudioEventKind.VolumeChanged));
         log.Add(Make(AudioEventKind.DeviceAdded));
         Assert.Equal("2", log.CountText);
@@ -90,7 +90,7 @@ public class EventLogViewModelTests
     [Fact]
     public void Property_changes_show_only_while_they_are_recorded()
     {
-        var log = new EventLogViewModel();
+        var log = new EventLogViewModel { SelectedDeviceOnly = false };
         log.Add(Make(AudioEventKind.PropertyChanged));
         Assert.Empty(log.ShownEventsOldestFirst());
 
@@ -100,15 +100,15 @@ public class EventLogViewModelTests
     }
 
     [Fact]
-    public void Selected_device_only_keeps_entries_without_a_device()
+    public void Selected_device_only_is_enabled_by_default_and_keeps_entries_without_a_device()
     {
         var log = new EventLogViewModel();
+        Assert.True(log.SelectedDeviceOnly);
         log.Add(Make(AudioEventKind.Started, deviceId: null, deviceName: null));
         log.Add(Make(deviceId: "dev-1"));
         log.Add(Make(deviceId: "dev-2"));
 
         log.SelectedDeviceId = "dev-2";
-        log.SelectedDeviceOnly = true;
 
         Assert.Equal(new string?[] { null, "dev-2" }, log.ShownEventsOldestFirst().Select(e => e.DeviceId));
     }
@@ -116,7 +116,7 @@ public class EventLogViewModelTests
     [Fact]
     public void ShownEventsOldestFirst_reverses_the_panel_order()
     {
-        var log = new EventLogViewModel();
+        var log = new EventLogViewModel { SelectedDeviceOnly = false };
         log.Add(Make(seconds: 0, detail: "a"));
         log.Add(Make(seconds: 1, detail: "b"));
 
@@ -182,7 +182,7 @@ public class EventLogViewModelTests
     [Fact]
     public void SearchText_filters_events_by_device_detail_kind_or_source()
     {
-        var log = new EventLogViewModel();
+        var log = new EventLogViewModel { SelectedDeviceOnly = false };
         log.Add(Make(kind: AudioEventKind.VolumeChanged, seconds: 0, detail: "Volume set to 50%", deviceName: "Speakers"));
         log.Add(Make(kind: AudioEventKind.DefaultChanged, seconds: 1, detail: "Became default output", deviceName: "Jabra Evolve3 75"));
 

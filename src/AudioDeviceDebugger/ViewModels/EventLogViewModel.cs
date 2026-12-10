@@ -88,7 +88,7 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         }
     }
 
-    private bool _selectedDeviceOnly;
+    private bool _selectedDeviceOnly = true;
     public bool SelectedDeviceOnly { get => _selectedDeviceOnly; set { if (SetField(ref _selectedDeviceOnly, value)) ApplyFilter(); } }
 
     public string SearchText

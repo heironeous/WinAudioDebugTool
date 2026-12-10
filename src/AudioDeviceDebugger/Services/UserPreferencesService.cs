@@ -28,7 +28,7 @@ public sealed record UserPreferences
     public bool EventShowVolume { get; init; } = true;
     public bool EventShowTests { get; init; } = true;
     public bool EventShowApps { get; init; } = true;
-    public bool EventSelectedDeviceOnly { get; init; }
+    public bool EventSelectedDeviceOnly { get; init; } = true;
 
     /// <summary>"System", "Dark", or "Light".</summary>
     public string ThemePreference { get; init; } = "System";
