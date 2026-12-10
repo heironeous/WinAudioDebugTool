@@ -594,7 +594,7 @@
     <Style x:Key="PanelTab" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Padding" Value="10,6,10,6"/>
+        <Setter Property="Padding" Value="8,6,8,6"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -604,7 +604,7 @@
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                        <Border x:Name="Underline" Height="2" CornerRadius="1" Margin="10,0" VerticalAlignment="Bottom"
+                        <Border x:Name="Underline" Height="2" CornerRadius="1" Margin="8,0" VerticalAlignment="Bottom"
                                 Background="{DynamicResource Accent}" Visibility="Hidden"/>
                     </Grid>
                     <ControlTemplate.Triggers>

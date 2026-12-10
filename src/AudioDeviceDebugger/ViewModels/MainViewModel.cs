@@ -464,8 +464,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (value == SidePanel.Settings)
             {
                 LoadSelectedEndpointSettings(SelectedDevice);
-                ReadDuckingPreference();
-                _ = RefreshAudioServicesAsync();
             }
             else if (previous == SidePanel.Settings)
             {
@@ -1846,9 +1844,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SyncSelectedChannelBalances(deviceId);
     }
 
-    // ---- Settings tab: Windows audio services health & restart (AdminOnly) -----------------------------------------
+    // ---- Global settings: Windows audio services health & restart (AdminOnly) --------------------------------------
 
-    /// <summary>Status of <c>Audiosrv</c> and <c>AudioEndpointBuilder</c>, read whenever the Settings tab opens.</summary>
+    /// <summary>Refreshes system-wide values shown in the global Settings window (communications ducking and Windows audio services).</summary>
+    public void RefreshGlobalSettings()
+    {
+        ReadDuckingPreference();
+        _ = RefreshAudioServicesAsync();
+    }
+
+    /// <summary>Status of <c>Audiosrv</c> and <c>AudioEndpointBuilder</c>, read whenever the global Settings window opens.</summary>
     public ObservableCollection<AudioServiceStatus> AudioServices { get; } = new();
 
     private bool _isRestartingAudioServices;
@@ -1959,7 +1964,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    // ---- Settings tab: communications ducking (all devices) ------------------------------------------------------------
+    // ---- Global settings: communications ducking (all devices) -----------------------------------------------------
 
     private DuckingPreference _duckingPreference = DuckingPreference.ReduceBy80;
 
@@ -1975,7 +1980,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string DuckingText => CommunicationsDuckingService.Label(_duckingPreference);
 
-    /// <summary>Re-read whenever the Settings tab opens (the Sound control panel may have changed it meanwhile).</summary>
+    /// <summary>Re-read whenever the global Settings window opens (the Sound control panel may have changed it meanwhile).</summary>
     private void ReadDuckingPreference()
     {
         try

@@ -58,6 +58,7 @@ public partial class MainWindow : Window
         Closing += OnWindowClosing;
         Closed += OnClosed;
         StateChanged += OnWindowStateChanged;
+        Loaded += (_, _) => FitToolbar();
         ApplySidePanelLayout();
     }
 
@@ -239,7 +240,7 @@ public partial class MainWindow : Window
         double available = Toolbar.ActualWidth;
         if (available <= 0) return;
 
-        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, WindowsShortcutsLabel, EnableLabel, BluetoothLabel, RefreshLabel];
+        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
         foreach (var label in labels) SetToolbarLabelShown(label, true);
         for (int hidden = 0; hidden < labels.Length && ToolbarContentWidth() > available; hidden++)
         {
@@ -272,7 +273,7 @@ public partial class MainWindow : Window
 
     // Width the side panel had when last open (keeps the user's splitter position across collapse/expand).
     private GridLength _sidePanelWidth = new(3, GridUnitType.Star);
-    private const double SidePanelMinWidth = 520; // the row of tabs
+    private const double SidePanelMinWidth = 560; // the row of tabs
 
     /// <summary>Shows the open panel (properties, events, processes, raw recording, driver or settings) in the right-hand column. With
     /// none open the column shrinks to the row of tabs, beside the header card, and the graph below takes the full
@@ -710,19 +711,11 @@ public partial class MainWindow : Window
     private void OpenSpatialSoundSettingsButton_Click(object sender, RoutedEventArgs e) =>
         _viewModel.OpenWindowsSetting(WindowsSettingTarget.SoundSettings);
 
-    private async void RefreshAudioServicesButton_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.RefreshAudioServicesAsync();
-
-    private async void RestartAudioServicesButton_Click(object sender, RoutedEventArgs e)
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        var confirm = MessageBox.Show(
-            this,
-            "Restart Windows Audio (Audiosrv) and Audio Endpoint Builder?\n\nAll active audio playback and calls will briefly interrupt while Windows restarts its audio engine.",
-            "Restart Windows audio services",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.Yes) return;
-        await _viewModel.RestartAudioServicesAsync();
+        _viewModel.RefreshGlobalSettings();
+        var dialog = new SettingsWindow(_viewModel) { Owner = this };
+        dialog.ShowDialog();
     }
 
     private async void RemoveGhostButton_Click(object sender, RoutedEventArgs e)
@@ -760,22 +753,6 @@ public partial class MainWindow : Window
         AddItem("Selected device properties (Device Manager)", WindowsSettingTarget.SelectedDeviceProperties,
             enabled: _viewModel.SelectedDevice is not null);
 
-        menu.IsOpen = true;
-    }
-
-    // Settings tab: the four choices of the Sound control panel's Communications tab.
-    private void DuckingButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var preference in CommunicationsDuckingService.All)
-        {
-            bool current = preference == _viewModel.DuckingPreference;
-            var item = new MenuItem { Header = CommunicationsDuckingService.Label(preference), IsChecked = current };
-            if (!current) item.Click += (_, _) => _viewModel.SetDuckingPreference(preference);
-            menu.Items.Add(item);
-        }
         menu.IsOpen = true;
     }
 

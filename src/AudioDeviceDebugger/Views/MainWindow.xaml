@@ -89,17 +89,27 @@
                     AutomationProperties.Name="Windows settings"
                     ToolTip="Open Windows Sound control panel (mmsys.cpl), Sound settings, Microphone privacy, Bluetooth, or Device Manager">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
+                    <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
                                VerticalAlignment="Center"/>
                     <TextBlock x:Name="WindowsShortcutsLabel" Text="Windows" VerticalAlignment="Center" Margin="8,0,0,0"/>
                     <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
                                Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                 </StackPanel>
             </Button>
+            <!-- Global program & system-wide settings (background & tray, communications ducking, Windows audio services). -->
+            <Button x:Name="SettingsButton" Click="SettingsButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
+                    AutomationProperties.Name="Settings"
+                    ToolTip="Open global program settings (background &amp; system tray, communications activity, Windows audio services)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="SettingsLabel" Text="Settings" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </StackPanel>
+            </Button>
             <!-- Administrator rights: restart elevated, or (once elevated) a label instead. Features that need the
                  rights carry local:AdminOnly.IsRequired="True". Which of the two shows is set in MainWindow.xaml.cs. -->
             <Border Width="1" Background="{DynamicResource BorderSubtle}" Margin="0,4,8,4"/>
-            <Button x:Name="RestartAsAdminButton" Click="RestartAsAdminButton_Click" Style="{StaticResource FlatButton}" Padding="12,5"
+            <Button x:Name="RestartAsAdminButton" Click="RestartAsAdminButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
                     IsEnabled="{Binding CanRestartAsAdmin}" AutomationProperties.Name="Restart as admin"
                     ToolTip="Restart the app with administrator rights, for the features that need them. Windows asks for permission first; if you say no, the app keeps running as it is.">
                 <StackPanel Orientation="Horizontal">
@@ -108,7 +118,7 @@
                     <TextBlock x:Name="RestartAsAdminLabel" Text="Restart as admin" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
             </Button>
-            <StackPanel x:Name="AdminBadge" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed"
+            <StackPanel x:Name="AdminBadge" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" Margin="0,0,8,0"
                         Background="Transparent" AutomationProperties.Name="Running as administrator"
                         ToolTip="The app is running with administrator rights">
                 <TextBlock Text="&#xEA18;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
@@ -377,7 +387,7 @@
                  gets the full width (see ApplySidePanelLayout in the code-behind). -->
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" MinWidth="320"/>
+                    <ColumnDefinition Width="2*" MinWidth="290"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition x:Name="SidePanelColumn" Width="3*"/>
                 </Grid.ColumnDefinitions>
@@ -514,7 +524,7 @@
                                         <TextBlock TextWrapping="Wrap">
                                             <Run Text="Channel volumes are unbalanced:"/><LineBreak/>
                                             <Run Text="{Binding SelectedDevice.ChannelImbalanceText, Mode=OneWay}"/><LineBreak/>
-                                            <Run Text="Open Settings → Channel balance to center them."/>
+                                            <Run Text="Open Device Settings → Channel balance to center them."/>
                                         </TextBlock>
                                     </Border.ToolTip>
                                     <Border.Style>
@@ -749,13 +759,13 @@
                                 <TextBlock VerticalAlignment="Center"><Run Text="Driver"/></TextBlock>
                             </StackPanel>
                         </ToggleButton>
-                        <ToggleButton IsChecked="{Binding IsSettingsPanelOpen}" AutomationProperties.Name="Settings">
+                        <ToggleButton IsChecked="{Binding IsSettingsPanelOpen}" AutomationProperties.Name="Device Settings">
                             <ToggleButton.Style>
                                 <Style TargetType="ToggleButton" BasedOn="{StaticResource PanelTab}">
-                                    <Setter Property="ToolTip" Value="Show the selected device's settings (format, exclusive mode, audio enhancements, hardware controls) and what Windows does to other sounds during calls"/>
+                                    <Setter Property="ToolTip" Value="Show the selected device's settings (format, exclusive mode, audio enhancements, spatial sound, channel balance, hardware controls)"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSettingsPanelOpen}" Value="True">
-                                            <Setter Property="ToolTip" Value="Hide the settings panel"/>
+                                            <Setter Property="ToolTip" Value="Hide the device settings panel"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -763,7 +773,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconNormal}"
                                            VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <TextBlock VerticalAlignment="Center"><Run Text="Settings"/></TextBlock>
+                                <TextBlock VerticalAlignment="Center"><Run Text="Device Settings"/></TextBlock>
                             </StackPanel>
                         </ToggleButton>
                     </StackPanel>
@@ -1682,79 +1692,6 @@
                                         <TextBlock Style="{StaticResource SettingsNote}"
                                                    Text="For headsets whose first mic stream after connecting sounds robotic: this app opens the mic for 2 s and closes it, so the next app gets a fresh stream. Only while this app is running; an app that grabs the mic first keeps its stream. The headset may switch to its call mode for a moment."/>
                                     </StackPanel>
-
-                                    <!-- Not per device: the Communications tab's "When Windows detects communications activity". -->
-                                    <TextBlock Text="Communications activity (all devices)" Style="{StaticResource SettingsHeading}"/>
-                                    <TextBlock Text="When a call app uses the default communications device, Windows:" FontSize="{StaticResource FontLabel}"
-                                               Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                    <Button x:Name="DuckingButton" Click="DuckingButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
-                                            HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
-                                            ToolTip="What Windows does to other apps' sound during a call (the Sound control panel's Communications tab). A per-user setting for every device."
-                                            AutomationProperties.Name="{Binding DuckingText, StringFormat='During calls: {0}'}">
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
-                                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                            <TextBlock Text="{Binding DuckingText}" FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
-                                        </DockPanel>
-                                    </Button>
-
-                                    <!-- Windows core audio services (Audiosrv + AudioEndpointBuilder) health and AdminOnly restart. -->
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Click="RefreshAudioServicesButton_Click" Style="{StaticResource FlatButton}"
-                                                Padding="8,2" Margin="8,10,0,0" VerticalAlignment="Center" Content="Check"
-                                                ToolTip="Refresh the status of Windows Audio (Audiosrv) and Audio Endpoint Builder"/>
-                                        <TextBlock Text="Windows audio services" Style="{StaticResource SettingsHeading}"/>
-                                    </DockPanel>
-                                    <ItemsControl ItemsSource="{Binding AudioServices}" Focusable="False" Margin="0,0,0,6">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="0,2" Background="Transparent" ToolTip="{Binding ToolTip}">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="170"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding DisplayName}" FontSize="{StaticResource FontLabel}"
-                                                               Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="{StaticResource FontLabel}">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource Positive}"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Button x:Name="RestartAudioServicesButton" Content="Restart Windows audio services"
-                                            Click="RestartAudioServicesButton_Click" Style="{StaticResource FlatButton}"
-                                            Padding="10,4" HorizontalAlignment="Left" local:AdminOnly.IsRequired="True"
-                                            IsEnabled="{Binding CanRestartAudioServices}"
-                                            ToolTip="Restart Windows Audio (Audiosrv) and Audio Endpoint Builder. Temporarily interrupts all audio streams."/>
-
-                                    <!-- Background & system tray operation (Section 3). -->
-                                    <TextBlock Text="Background &amp; system tray" Style="{StaticResource SettingsHeading}"/>
-                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding MinimizeToTray}" Margin="0,2"
-                                              ToolTip="Hide the window to the notification area when minimized so event logging and Prime mic on connect keep running">
-                                        <TextBlock Text="Minimize to system tray" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding CloseToTray}" Margin="0,4,0,2"
-                                              ToolTip="Clicking the window close button keeps the app running in the tray; use the tray menu's Exit to quit">
-                                        <TextBlock Text="Close button minimizes to system tray" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding StartWithWindows}" Margin="0,4,0,2"
-                                              ToolTip="Launch Audio Device Debugger minimized to the system tray when you sign in to Windows">
-                                        <TextBlock Text="Start with Windows (minimized to tray)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
-                                    </CheckBox>
-                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding NotifyOnAnomalies}" Margin="0,4,0,2"
-                                              ToolTip="Show a Windows notification when Windows unexpectedly switches your default device (e.g. an HDMI monitor waking from sleep) or when a mic drops mid-stream">
-                                        <TextBlock Text="Notify on audio anomalies (default hijack, mid-stream mic drop)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
-                                    </CheckBox>
                                 </StackPanel>
                             </ScrollViewer>
                         </Border>

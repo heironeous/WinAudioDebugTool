@@ -47,6 +47,11 @@ selected, even with the **Disabled** chip off.
 
 **Windows shortcuts** — a **Windows** menu in the toolbar jumps straight to the Sound control panel (`mmsys.cpl`, on the Playback or Recording tab matching the selected device), Windows Sound settings, Microphone privacy settings, Bluetooth settings, Device Manager, or the selected device's Device Manager properties dialog.
 
+**Settings** — a **Settings** button in the toolbar opens global program and system-wide settings:
+- **Background & system tray** — **Minimize to system tray**, **Close button minimizes to system tray**, **Start with Windows** (launches with `--minimized`), and **Notify on audio anomalies** (Windows notifications for unexpected default-device hijacks or mid-stream mic drops). Right-clicking the tray icon lets you switch Default/Comms outputs and mics or toggle mute without opening the window.
+- **Communications activity (all devices)** — what Windows does to other sounds during calls (mute them, reduce them by 80 % or 50 %, or nothing), the setting on the Sound control panel's Communications tab.
+- **Windows audio services** — health of `Audiosrv` and `AudioEndpointBuilder` with an admin-only **Restart Windows audio services** button.
+
 **Administrator rights** — the app runs without them. Features that need them (restarting Windows audio services and removing disconnected ghost endpoints) are greyed out, and their tooltip says so. **Restart as admin** in the toolbar starts the app again with administrator rights: Windows asks for permission first, and if you say no, the app keeps running as it is. Running as administrator, the toolbar shows **Administrator** instead and the title bar says so.
 
 **Tests**
@@ -84,21 +89,18 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   effects (APOs) Windows runs on the endpoint, named, with the driver package that installed them, and the **device
   topology**: the jack, the driver's volume, mute, AGC and other nodes and its pins, with their current values. **Copy**
   puts it on the clipboard as text for a bug report (it contains device instance IDs). For a disconnected (**Not present**) endpoint, **Remove ghost** (admin) uninstalls the stale device node from Windows.
-- **Settings** — the settings Windows keeps several menus deep in the old Sound control panel, for an active device:
+- **Device Settings** — the per-device settings Windows keeps several menus deep in the old Sound control panel, for an active device:
   its **shared-mode format** (the sample rate and bit depth Windows mixes at, from the formats its driver accepts, with
   **Restore default**), whether apps may take **exclusive control** of it (and get priority), **audio
   enhancements** on or off (the driver's effects), **spatial sound** status (Off / Windows Sonic / Dolby Atmos / DTS:X and available encoders, with a shortcut to Windows Sound settings), and **channel balance** sliders with an **Unbalanced** warning and **Center balance** button when channels differ. Changes apply at once and are logged in the Events tab; apps'
   streams on the device restart when the format or the enhancements change. No admin rights needed. A driver can
   still refuse a format it accepts in exclusive mode (the app says so and keeps the old one). **Hardware controls**
   are the driver's own levels and switches, as on the old Levels tab: a dB slider for each volume node (mic boost
-  included, where the driver has one) and switches for mute, automatic gain control (AGC) and loudness. Below them, for all
-  devices: what Windows does to other sounds **during calls** (mute them, reduce them by 80 % or 50 %, or nothing),
-  the setting on the Sound control panel's Communications tab, and **Windows audio services** health (`Audiosrv` and `AudioEndpointBuilder`) with an admin-only **Restart Windows audio services** button.
+  included, where the driver has one) and switches for mute, automatic gain control (AGC) and loudness.
   For a Bluetooth mic (connected or not) there is also **Prime mic on connect**: each time the mic connects, the app
   opens it for 2 seconds and closes it again. That helps headsets whose first mic stream after connecting sounds
   robotic until something reopens the mic (seen on a Jabra Evolve3 75): the next app to use the mic gets a fresh
   stream. It only works while the app is running, and an app that grabs the mic before it keeps its first stream.
-  Under **Background & system tray**, you can enable **Minimize to system tray**, **Close button minimizes to system tray**, **Start with Windows** (launches with `--minimized`), and **Notify on audio anomalies** (Windows notifications for unexpected default-device hijacks or mid-stream mic drops). Right-clicking the tray icon lets you switch Default/Comms outputs and mics or toggle mute without opening the window.
 
 All levels are shown in dBFS (−60…0 dB).
 
