@@ -55,6 +55,34 @@ internal interface IAudioClient2Native
     [PreserveSig] int GetBufferSizeLimits(IntPtr format, int eventDriven, out long minDuration, out long maxDuration);
 }
 
+[ComImport, Guid("7ED4EE07-8E67-4CD4-8C1A-2B7A5987AD42"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioClient3Native
+{
+    // IAudioClient
+    [PreserveSig] int Initialize(int shareMode, int streamFlags, long bufferDuration, long periodicity, IntPtr format, IntPtr audioSessionGuid);
+    [PreserveSig] int GetBufferSize(out uint frames);
+    [PreserveSig] int GetStreamLatency(out long latency);
+    [PreserveSig] int GetCurrentPadding(out uint padding);
+    [PreserveSig] int IsFormatSupported(int shareMode, IntPtr format, out IntPtr closestMatch);
+    [PreserveSig] int GetMixFormat(out IntPtr format);
+    [PreserveSig] int GetDevicePeriod(out long defaultPeriod, out long minimumPeriod);
+    [PreserveSig] int Start();
+    [PreserveSig] int Stop();
+    [PreserveSig] int Reset();
+    [PreserveSig] int SetEventHandle(IntPtr eventHandle);
+    [PreserveSig] int GetService(ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object service);
+
+    // IAudioClient2
+    [PreserveSig] int IsOffloadCapable(AudioStreamCategory category, out int offloadCapable);
+    [PreserveSig] int SetClientProperties(ref AudioClientPropertiesNative properties);
+    [PreserveSig] int GetBufferSizeLimits(IntPtr format, int eventDriven, out long minDuration, out long maxDuration);
+
+    // IAudioClient3
+    [PreserveSig] int GetSharedModeEnginePeriod(IntPtr format, out uint defaultPeriodInFrames, out uint fundamentalPeriodInFrames, out uint minPeriodInFrames, out uint maxPeriodInFrames);
+    [PreserveSig] int GetCurrentSharedModeEnginePeriod(out IntPtr format, out uint currentPeriodInFrames);
+    [PreserveSig] int InitializeSharedAudioStream(int streamFlags, uint periodInFrames, IntPtr format, IntPtr audioSessionGuid);
+}
+
 [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IAudioCaptureClientNative
 {
@@ -97,8 +125,13 @@ internal static class AudioClient2Activator
     // Created by CLSID, not via a [ComImport] class — see lesson 2 in CLAUDE.md / EndpointPropertyReader.
     private static readonly Guid ClsidMMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
     private static readonly Guid IidAudioClient2 = typeof(IAudioClient2Native).GUID;
+    private static readonly Guid IidAudioClient3 = typeof(IAudioClient3Native).GUID;
 
-    public static IAudioClient2Native Activate(string deviceId)
+    public static IAudioClient2Native Activate(string deviceId) => Activate<IAudioClient2Native>(deviceId, IidAudioClient2);
+
+    public static IAudioClient3Native ActivateClient3(string deviceId) => Activate<IAudioClient3Native>(deviceId, IidAudioClient3);
+
+    private static T Activate<T>(string deviceId, Guid iid)
     {
         var enumerator = (IMMDeviceEnumeratorForActivation)Activator.CreateInstance(
             Type.GetTypeFromCLSID(ClsidMMDeviceEnumerator, throwOnError: true)!)!;
@@ -106,11 +139,10 @@ internal static class AudioClient2Activator
         try
         {
             Marshal.ThrowExceptionForHR(enumerator.GetDevice(deviceId, out device));
-            var iid = IidAudioClient2;
             Marshal.ThrowExceptionForHR(device.Activate(ref iid, ClsctxAll, IntPtr.Zero, out var instance));
             try
             {
-                return (IAudioClient2Native)Marshal.GetObjectForIUnknown(instance);
+                return (T)Marshal.GetObjectForIUnknown(instance);
             }
             finally
             {

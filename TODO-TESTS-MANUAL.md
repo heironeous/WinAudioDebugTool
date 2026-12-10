@@ -93,3 +93,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Repeat on a Bluetooth headset mic (e.g. Jabra Evolve3 75 / Link 390); verify the bandwidth verdict shows **Wideband** (~7–8 kHz) or **Narrowband** (~3.5–4 kHz) with the cutoff marker in `SpectrumView`.
   - Click between Raw, Call, and Standard take rows and verify the spectrum and quality metrics update for each take.
   - Mute the mic in hardware (e.g. boom up) and record; verify the dead-mic / all-zero warning appears.
+- [ ] **WASAPI period & latency metrics (Driver tab):**
+  - Select an active output (e.g. Realtek speakers) and open **Driver**; verify **WASAPI periods & latency** shows Default/min period, `IAudioClient3` low-latency engine min/default/max frames, Current engine period, event-driven buffer limits, and Stream latency.
+  - Select an active Bluetooth headset mic and open **Driver**; verify periods show without triggering headset call mode (stream latency is omitted for inputs to avoid opening the mic).

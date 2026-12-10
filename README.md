@@ -86,7 +86,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   HD Audio, Bluetooth, …, and whether Device Manager reports a problem), its driver (provider, version, date, INF, and
   whether it's Windows' generic class driver), for USB devices the vendor and product ID and the speed the device is
   connected at (with a warning when a faster device runs slower because of a USB 2 port or cable), and the audio
-  effects (APOs) Windows runs on the endpoint, named, with the driver package that installed them, and the **device
+  effects (APOs) Windows runs on the endpoint, named, with the driver package that installed them, the **WASAPI periods & latency** metrics (default/minimum period, `IAudioClient3` low-latency shared engine periods, event-driven buffer limits, and stream latency), and the **device
   topology**: the jack, the driver's volume, mute, AGC and other nodes and its pins, with their current values. **Copy**
   puts it on the clipboard as text for a bug report (it contains device instance IDs). For a disconnected (**Not present**) endpoint, **Remove ghost** (admin) uninstalls the stale device node from Windows.
 - **Device Settings** — the per-device settings Windows keeps several menus deep in the old Sound control panel, for an active device:

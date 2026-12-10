@@ -68,8 +68,27 @@ public sealed class DeviceInventoryService : IDeviceInventoryService
             sections.Add(new InventorySection("Audio effects (APOs)", new[] { new InventoryRow("Error", ex.Message) }));
         }
 
+        sections.Add(LatencySection(endpointId));
         sections.Add(TopologySection(endpointId));
         return new DeviceInventory(endpointName, sections);
+    }
+
+    // ---- WASAPI periods & latency ----------------------------------------------------------------------------------
+
+    private static InventorySection LatencySection(string endpointId)
+    {
+        const string title = "WASAPI periods & latency";
+        bool isOutput = endpointId.StartsWith("{0.0.0.", StringComparison.Ordinal);
+        try
+        {
+            var metrics = AudioLatencyService.Query(endpointId, isOutput);
+            return new InventorySection(title, WasapiLatencyFormat.ToInventoryRows(metrics));
+        }
+        catch (Exception ex)
+        {
+            return new InventorySection(title,
+                [new InventoryRow("Latency", "Only shown while the device is active", ex.Message) { IsMuted = true }]);
+        }
     }
 
     // ---- device topology -------------------------------------------------------------------------------------------

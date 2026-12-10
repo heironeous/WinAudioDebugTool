@@ -112,7 +112,7 @@ Goal: after a mic test, report the *audio bandwidth* actually reaching Windows, 
 - *Open questions:* Is the spectrum plot wanted or only the one-line verdict? Should "Record only" be added?
 
 ### Needs first: latency numbers
-- [ ] **Surface WASAPI period & latency metrics.** Display default/minimum device period (`GetDevicePeriod`), stream latency (`GetStreamLatency`), buffer limits (`GetBufferSizeLimits` — already declared on `IAudioClient2Native`), and `IAudioClient3` low-latency engine period in the details/Driver view.
+- [x] **Surface WASAPI period & latency metrics.** Added `IAudioClient3Native` in `Interop/AudioClient2.cs` and `Services/AudioLatencyService.cs`, displaying default/minimum device period (`GetDevicePeriod`), `IAudioClient3` low-latency shared engine periods (`GetSharedModeEnginePeriod` / `GetCurrentSharedModeEnginePeriod`), event-driven buffer limits (`GetBufferSizeLimits`), and shared stream latency (`GetStreamLatency` for outputs) under **WASAPI periods & latency** in the **Driver** tab.
 - [ ] **Acoustic round-trip latency test.** Play a click/chirp on a chosen output, detect it on a mic, report the round-trip delay in ms, and explain what the number means:
   - under ~10 ms: not noticeable, even when monitoring yourself;
   - ~20–30 ms: hearing yourself starts to sound like an echo; musicians feel it;
