@@ -829,7 +829,182 @@ public partial class MainWindow : Window
         propsItem.Click += (_, _) => _viewModel.ReportIncludeAllProperties = propsItem.IsChecked;
         menu.Items.Add(propsItem);
 
+        menu.Items.Add(new Separator());
+
+        var saveSnap = new MenuItem { Header = "Save setup snapshot…" };
+        saveSnap.Click += async (_, _) => await SaveSetupSnapshotAsync();
+        menu.Items.Add(saveSnap);
+
+        var restoreSnap = new MenuItem { Header = "Restore setup snapshot…" };
+        restoreSnap.Click += async (_, _) => await RestoreSetupSnapshotAsync();
+        menu.Items.Add(restoreSnap);
+
+        var diffCurrent = new MenuItem { Header = "Diff snapshot vs. current setup…" };
+        diffCurrent.Click += async (_, _) => await DiffSnapshotWithCurrentAsync();
+        menu.Items.Add(diffCurrent);
+
+        var diffTwo = new MenuItem { Header = "Diff two snapshots…" };
+        diffTwo.Click += async (_, _) => await DiffTwoSnapshotsAsync();
+        menu.Items.Add(diffTwo);
+
         menu.IsOpen = true;
+    }
+
+    private async Task SaveSetupSnapshotAsync()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save audio setup snapshot",
+            FileName = $"audio-snapshot-{DateTime.Now:yyyyMMdd-HHmmss}",
+            Filter = "Audio snapshot JSON (*.json)|*.json",
+            DefaultExt = ".json",
+            AddExtension = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var snapshot = await _viewModel.CaptureSetupSnapshotAsync();
+            await File.WriteAllTextAsync(dialog.FileName, AudioSnapshotService.ToJson(snapshot), new System.Text.UTF8Encoding(false));
+            _viewModel.ShowStatus($"Saved setup snapshot ({snapshot.Devices.Count} endpoints) to {dialog.FileName}.");
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't save setup snapshot: {ex.Message}");
+        }
+    }
+
+    private async Task RestoreSetupSnapshotAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Choose setup snapshot to restore",
+            Filter = "Audio snapshot JSON (*.json)|*.json",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            string json = await File.ReadAllTextAsync(dialog.FileName);
+            var snapshot = AudioSnapshotService.FromJson(json)
+                ?? throw new InvalidDataException("Invalid snapshot file.");
+            var confirm = MessageBox.Show(
+                this,
+                $"Restore audio setup from \"{Path.GetFileName(dialog.FileName)}\" ({snapshot.CapturedAt:yyyy-MM-dd HH:mm})?\n\nThis will update default devices, volumes/mute, endpoint formats, enhancements, and communications ducking for active devices.",
+                "Restore setup snapshot",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            var summary = await _viewModel.RestoreSetupSnapshotAsync(snapshot);
+            if (summary.Notes.Count > 0)
+            {
+                ShowTextDialog("Snapshot Restore Details", $"Applied: {summary.Applied}\nSkipped: {summary.Skipped}\n\n" + string.Join("\n", summary.Notes));
+            }
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't restore snapshot: {ex.Message}");
+        }
+    }
+
+    private async Task DiffSnapshotWithCurrentAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select baseline snapshot to compare against current setup",
+            Filter = "Audio snapshot JSON (*.json)|*.json",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var before = AudioSnapshotService.FromJson(await File.ReadAllTextAsync(dialog.FileName))
+                ?? throw new InvalidDataException("Invalid snapshot file.");
+            var after = await _viewModel.CaptureSetupSnapshotAsync();
+            string text = AudioSnapshotService.FormatDiff(Path.GetFileName(dialog.FileName), before, "Current setup", after);
+            ShowTextDialog("Audio Setup Diff", text);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't diff snapshot: {ex.Message}");
+        }
+    }
+
+    private async Task DiffTwoSnapshotsAsync()
+    {
+        var firstDlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select BEFORE snapshot (e.g. working)",
+            Filter = "Audio snapshot JSON (*.json)|*.json",
+        };
+        if (firstDlg.ShowDialog(this) != true) return;
+
+        var secondDlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select AFTER snapshot (e.g. broken)",
+            Filter = "Audio snapshot JSON (*.json)|*.json",
+        };
+        if (secondDlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            var before = AudioSnapshotService.FromJson(await File.ReadAllTextAsync(firstDlg.FileName))
+                ?? throw new InvalidDataException("Invalid first snapshot file.");
+            var after = AudioSnapshotService.FromJson(await File.ReadAllTextAsync(secondDlg.FileName))
+                ?? throw new InvalidDataException("Invalid second snapshot file.");
+            string text = AudioSnapshotService.FormatDiff(Path.GetFileName(firstDlg.FileName), before, Path.GetFileName(secondDlg.FileName), after);
+            ShowTextDialog("Audio Setup Snapshot Diff", text);
+        }
+        catch (Exception ex)
+        {
+            _viewModel.ShowStatus($"Couldn't diff snapshots: {ex.Message}");
+        }
+    }
+
+    private void ShowTextDialog(string title, string text)
+    {
+        var dlg = new Window
+        {
+            Title = title,
+            Owner = this,
+            Width = 620,
+            Height = 460,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (Brush)FindResource("SurfaceBase"),
+            Foreground = (Brush)FindResource("TextPrimary"),
+        };
+        var root = new DockPanel { Margin = new Thickness(12) };
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        var copyBtn = new Button { Content = "Copy", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        copyBtn.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(text); _viewModel.ShowStatus($"Copied {title.ToLowerInvariant()} to clipboard."); }
+            catch (Exception ex) { _viewModel.ShowStatus($"Couldn't copy: {ex.Message}"); }
+        };
+        var closeBtn = new Button { Content = "Close", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
+        closeBtn.Click += (_, _) => dlg.Close();
+        footer.Children.Add(copyBtn);
+        footer.Children.Add(closeBtn);
+        root.Children.Add(footer);
+
+        var box = new TextBox
+        {
+            Text = text,
+            IsReadOnly = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
+            Background = (Brush)FindResource("SurfacePanel"),
+            Foreground = (Brush)FindResource("TextPrimary"),
+            BorderBrush = (Brush)FindResource("BorderSubtle"),
+            Padding = new Thickness(8),
+        };
+        root.Children.Add(box);
+        dlg.Content = root;
+        dlg.ShowDialog();
     }
 
     private async Task SaveDiagnosticReportAsync(bool isJson)

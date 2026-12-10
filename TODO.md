@@ -127,7 +127,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 - [x] **Privacy redaction ("Redact identifiers", on by default).** `DiagnosticRedactor` deterministically masks USB serials (`<SERIAL-N>`), Bluetooth addresses (`<BT-N>`), machine/user names, and `C:\Users\<USER>\` paths.
 - [x] **Verification.** Unit tests in `tests/AudioDeviceDebugger.Tests/DiagnosticReportTests.cs` verify JSON round-trip, Markdown rendering, and deterministic redaction; live timing/UI responsiveness check tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md).
 - *Open questions:* Default format (Markdown or JSON)? Include all properties by default? Redaction on by default? Include full driver/topology inventory now or behind a toggle?
-- [ ] **Setup snapshots & diff.** Save the whole audio setup (defaults, volumes, mute, formats, enhancements, per-app routes) as JSON, restore a saved snapshot, and diff two snapshots ("what changed between working and broken?").
+- [x] **Setup snapshots & diff.** Added `Services/AudioSnapshotService.cs` (JSON serialization, structured diffing across defaults/volumes/mute/formats/exclusive/enhancements/ducking/app routes) and **Save setup snapshot… / Restore setup snapshot… / Diff snapshot vs. current setup… / Diff two snapshots…** inside the toolbar **Report ▾** menu.
 
 ---
 

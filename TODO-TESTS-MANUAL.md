@@ -113,3 +113,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Click **Report ▾ → Save diagnostic report as Markdown…** (and **Save diagnostic report as JSON…** / **Copy diagnostic report as Markdown**).
   - Verify status bar reports collection progress while the UI stays responsive, total endpoint count matches Active + Unplugged + Disabled + Not present, and **Redact identifiers** masks USB serials, Bluetooth addresses, and your username/PC name.
   - Toggle **Include all property stores** on, re-export, and verify runtime stays quick (< 5 s) and property tables appear for every endpoint.
+- [ ] **Setup snapshots & diff (toolbar Report ▾ menu):**
+  - Click **Report ▾ → Save setup snapshot…** to save a baseline JSON.
+  - Change a volume, mute state, or ducking preference, then click **Report ▾ → Diff snapshot vs. current setup…** and verify the diff dialog highlights the exact change(s).
+  - Click **Report ▾ → Restore setup snapshot…**, confirm, and verify your previous settings are restored cleanly (and **Diff snapshot vs. current setup…** reports no differences).

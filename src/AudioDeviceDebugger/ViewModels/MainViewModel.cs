@@ -3541,6 +3541,165 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Captures a restorable/diffable snapshot of current defaults, volumes, mute, formats, enhancements,
+    /// ducking, and active per-app routes.</summary>
+    public async Task<AudioSetupSnapshot> CaptureSetupSnapshotAsync()
+    {
+        var allDevices = Devices.Select(d => d.Device).ToList();
+        var defOut = allDevices.FirstOrDefault(d => d.Direction == AudioDirection.Output && d.IsDefaultMultimediaDevice);
+        var commsOut = allDevices.FirstOrDefault(d => d.Direction == AudioDirection.Output && d.IsDefaultCommunicationsDevice);
+        var defIn = allDevices.FirstOrDefault(d => d.Direction == AudioDirection.Input && d.IsDefaultMultimediaDevice);
+        var commsIn = allDevices.FirstOrDefault(d => d.Direction == AudioDirection.Input && d.IsDefaultCommunicationsDevice);
+
+        var defaults = new SnapshotDefaults(
+            defOut?.Id, defOut?.FriendlyName,
+            commsOut?.Id, commsOut?.FriendlyName,
+            defIn?.Id, defIn?.FriendlyName,
+            commsIn?.Id, commsIn?.FriendlyName);
+
+        var ducking = _duckingService.Get();
+        var devStates = new List<SnapshotDeviceState>(allDevices.Count);
+        foreach (var d in allDevices)
+        {
+            float? vol = null;
+            bool? muted = null;
+            EndpointSettings? ep = null;
+            if (d.State == DeviceConnectionState.Active)
+            {
+                try
+                {
+                    var v = _volumeService.StartMonitoring(d.Id);
+                    vol = v?.Volume;
+                    muted = v?.Muted;
+                }
+                catch { }
+                try { ep = await _settingsService.ReadAsync(d.Id); } catch { }
+            }
+            devStates.Add(new SnapshotDeviceState(d.Id, d.FriendlyName, d.Direction, d.State,
+                vol, muted, ep?.Format, ep?.ExclusiveAllowed, ep?.ExclusivePriority, ep?.EnhancementsEnabled));
+        }
+
+        // Capture per-app routes for currently known apps on the UI thread (AudioPolicyConfig is STA-bound).
+        var appRoutes = new List<SnapshotAppRoute>();
+        var seenApps = new HashSet<(string, AudioDirection)>();
+        foreach (var (devId, list) in _latestSessions)
+        {
+            var dev = allDevices.FirstOrDefault(x => string.Equals(x.Id, devId, StringComparison.OrdinalIgnoreCase));
+            if (dev is null) continue;
+            foreach (var s in list)
+            {
+                if (s.IsThisApp || s.IsSystemSounds || string.IsNullOrWhiteSpace(s.ExecutablePath)) continue;
+                if (!seenApps.Add((s.ExecutablePath.ToLowerInvariant(), dev.Direction))) continue;
+                string? routedId = null;
+                try
+                {
+                    if (s.ProcessId > 0)
+                    {
+                        routedId = PolicyConfig?.GetAppEndpoint(s.ProcessId, dev.Direction);
+                    }
+                }
+                catch { }
+                string? routedName = routedId is null ? null
+                    : allDevices.FirstOrDefault(x => string.Equals(x.Id, routedId, StringComparison.OrdinalIgnoreCase))?.FriendlyName;
+                appRoutes.Add(new SnapshotAppRoute(s.ExecutablePath, s.AppName, dev.Direction, routedId, routedName));
+            }
+        }
+
+        return new AudioSetupSnapshot(DateTimeOffset.Now, Environment.MachineName, defaults, ducking, devStates, appRoutes);
+    }
+
+    /// <summary>Restores defaults, volumes, mute states, formats, exclusive mode, enhancements, and ducking from a
+    /// saved <see cref="AudioSetupSnapshot"/> (skipping endpoints that are no longer active).</summary>
+    public async Task<SnapshotRestoreSummary> RestoreSetupSnapshotAsync(AudioSetupSnapshot snapshot)
+    {
+        int applied = 0;
+        int skipped = 0;
+        var notes = new List<string>();
+        var activeById = Devices.Where(d => d.IsActive).ToDictionary(d => d.Device.Id, d => d.Device, StringComparer.OrdinalIgnoreCase);
+
+        void TrySetDefault(string? id, DefaultRoles role, string label)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return;
+            if (!activeById.ContainsKey(id))
+            {
+                skipped++;
+                notes.Add($"Skipped {label}: endpoint is not active.");
+                return;
+            }
+            try
+            {
+                if (role == DefaultRoles.Communications) _defaultDeviceService.SetDefaultCommunicationsDevice(id);
+                else _defaultDeviceService.SetDefaultDevice(id);
+                applied++;
+            }
+            catch (Exception ex)
+            {
+                skipped++;
+                notes.Add($"Failed {label}: {ex.Message}");
+            }
+        }
+
+        TrySetDefault(snapshot.Defaults.DefaultOutputId, DefaultRoles.Default, "Default output");
+        TrySetDefault(snapshot.Defaults.CommsOutputId, DefaultRoles.Communications, "Comms output");
+        TrySetDefault(snapshot.Defaults.DefaultInputId, DefaultRoles.Default, "Default mic");
+        TrySetDefault(snapshot.Defaults.CommsInputId, DefaultRoles.Communications, "Comms mic");
+
+        try
+        {
+            _duckingService.Set(snapshot.Ducking);
+            DuckingPreference = _duckingService.Get();
+            applied++;
+        }
+        catch (Exception ex)
+        {
+            skipped++;
+            notes.Add($"Failed communications ducking: {ex.Message}");
+        }
+
+        foreach (var d in snapshot.Devices)
+        {
+            if (!activeById.ContainsKey(d.Id))
+            {
+                if (d.State == DeviceConnectionState.Active)
+                {
+                    skipped++;
+                    notes.Add($"Skipped \"{d.FriendlyName}\": not currently active.");
+                }
+                continue;
+            }
+
+            try
+            {
+                if (d.Volume is { } vol) { _volumeService.SetVolume(d.Id, vol); applied++; }
+                if (d.Muted is { } muted) { _volumeService.SetMute(d.Id, muted); applied++; }
+            }
+            catch (Exception ex)
+            {
+                skipped++;
+                notes.Add($"Volume/mute failed on \"{d.FriendlyName}\": {ex.Message}");
+            }
+
+            try
+            {
+                if (d.Format is { } fmt) { await _settingsService.SetFormatAsync(d.Id, fmt); applied++; }
+                if (d.ExclusiveAllowed is { } exAllowed) { await _settingsService.SetExclusiveAllowedAsync(d.Id, exAllowed); applied++; }
+                if (d.ExclusivePriority is { } exPrio) { await _settingsService.SetExclusivePriorityAsync(d.Id, exPrio); applied++; }
+                if (d.EnhancementsEnabled is { } enh) { await _settingsService.SetEnhancementsEnabledAsync(d.Id, enh); applied++; }
+            }
+            catch (Exception ex)
+            {
+                skipped++;
+                notes.Add($"Endpoint settings failed on \"{d.FriendlyName}\": {ex.Message}");
+            }
+        }
+
+        RequestRefresh();
+        string msg = $"Restored snapshot ({applied} applied, {skipped} skipped).";
+        SetStatus(msg);
+        LogForDevice(null, AudioEventKind.SettingRequested, AudioEventSource.ThisApp, msg);
+        return new SnapshotRestoreSummary(applied, skipped, notes);
+    }
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
