@@ -1,0 +1,5 @@
+// Win32 APIs generated via Microsoft.Windows.CsWin32.
+// Add new documented Win32/COM symbols here instead of hand-writing DllImport / ComImport declarations.
+// Undocumented interfaces (e.g. IPolicyConfig, AudioPolicyConfig) remain hand-written under Interop/.
+DwmSetWindowAttribute
+DWMWINDOWATTRIBUTE
