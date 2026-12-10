@@ -1,0 +1,165 @@
+<Window x:Class="AudioDeviceDebugger.Views.PrivacyHistoryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Microphone &amp; camera access history" Icon="pack://application:,,,/Assets/app.ico"
+        Width="820" Height="540" MinWidth="620" MinHeight="380"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBase}" FontSize="{StaticResource FontLabel}"
+        TextOptions.TextRenderingMode="Grayscale">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header & filters -->
+        <Border Grid.Row="0" Margin="0,0,0,10" Padding="12,10" CornerRadius="6"
+                Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Refresh" Click="RefreshButton_Click" Style="{StaticResource FlatButton}" Padding="10,4"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Windows Capability Access Manager timeline" FontSize="{StaticResource FontTitle}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock x:Name="SummaryText" FontSize="{StaticResource FontCaption}"
+                                   Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <DockPanel Margin="0,10,0,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="ShowMicrophoneBox" Content="Microphone" IsChecked="True"
+                                  Checked="FilterChanged" Unchecked="FilterChanged"
+                                  Style="{StaticResource FilterChip}" Margin="0,0,8,0"/>
+                        <CheckBox x:Name="ShowCameraBox" Content="Camera" IsChecked="True"
+                                  Checked="FilterChanged" Unchecked="FilterChanged"
+                                  Style="{StaticResource FilterChip}" Margin="0,0,8,0"/>
+                        <CheckBox x:Name="ActiveOnlyBox" Content="Active now only" IsChecked="False"
+                                  Checked="FilterChanged" Unchecked="FilterChanged"
+                                  Style="{StaticResource FilterChip}" Margin="0,0,12,0"/>
+                    </StackPanel>
+                    <TextBox x:Name="SearchBox" Width="220" HorizontalAlignment="Right"
+                             Style="{StaticResource SearchBox}" Tag="Search apps or paths…"
+                             TextChanged="SearchBox_TextChanged"
+                             AutomationProperties.Name="Search privacy access history"/>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Timeline table -->
+        <Border Grid.Row="1" Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="HistoryGrid"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserResizeRows="False"
+                          CanUserReorderColumns="False"
+                          CanUserSortColumns="False"
+                          SelectionMode="Single"
+                          SelectionUnit="FullRow"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="None"
+                          Background="Transparent"
+                          RowBackground="Transparent"
+                          BorderThickness="0"
+                          RowHeight="30"
+                          FontSize="{StaticResource FontLabel}"
+                          Foreground="{DynamicResource TextPrimary}"
+                          ColumnHeaderStyle="{StaticResource LogHeaderResizable}"
+                          CellStyle="{StaticResource LogCell}"
+                          RowStyle="{StaticResource LogRow}"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="RESOURCE" Width="110" MinWidth="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding ToolTipText}">
+                                        <TextBlock Text="{Binding ResourceGlyph}" FontFamily="{StaticResource IconFont}"
+                                                   FontSize="{StaticResource IconSmall}" Foreground="{DynamicResource TextSecondary}"
+                                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="{Binding ResourceText}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="APP" Width="190" MinWidth="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding AppName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" ToolTip="{Binding ToolTipText}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="TYPE" Width="76" MinWidth="64">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding AppTypeText}" FontSize="{StaticResource FontCaption}"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="LAST STARTED" Width="148" MinWidth="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StartedText}" Foreground="{DynamicResource TextSecondary}"
+                                               VerticalAlignment="Center" ToolTip="{Binding ToolTipText}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="STATUS / DURATION" Width="120" MinWidth="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" ToolTip="{Binding ToolTipText}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrentlyActive}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Positive}"/>
+                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="PATH / PACKAGE" Width="*" MinWidth="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DetailLocation}" FontSize="{StaticResource FontCaption}"
+                                               Foreground="{DynamicResource TextTertiary}" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" ToolTip="{Binding ToolTipText}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock x:Name="EmptyStateText"
+                           Text="No matching microphone or camera access records found in Windows ConsentStore."
+                           Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="Collapsed"/>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="2" Margin="0,10,0,0" LastChildFill="False">
+            <Button Content="Mic privacy settings" Click="MicPrivacySettingsButton_Click" Style="{StaticResource FlatButton}"
+                    Padding="10,5" Margin="0,0,8,0"/>
+            <Button Content="Camera privacy settings" Click="CameraPrivacySettingsButton_Click" Style="{StaticResource FlatButton}"
+                    Padding="10,5" Margin="0,0,8,0"/>
+            <Button Content="Copy timeline" Click="CopyButton_Click" Style="{StaticResource FlatButton}" Padding="10,5"/>
+            <Button DockPanel.Dock="Right" Content="Close" Click="CloseButton_Click" Style="{StaticResource FlatButton}"
+                    Padding="16,5" IsCancel="True"/>
+        </DockPanel>
+    </Grid>
+</Window>

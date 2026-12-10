@@ -159,7 +159,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 9. Microphone privacy
 
-- [ ] **Mic and camera access history.** Show which apps used the microphone (and camera) and when, from Windows' `CapabilityAccessManager\ConsentStore` registry data, as a per-app timeline.
+- [x] **Mic and camera access history.** Added `Services/PrivacyAccessHistoryService.cs` reading packaged and `NonPackaged` desktop entries from Windows' `CapabilityAccessManager\ConsentStore\microphone` and `webcam` registry hives, displayed in `Views/PrivacyHistoryWindow.xaml` (accessible via **Windows ▾ → Mic & camera access history…** and **Processes → Access history…**) with active-now indicators, Microphone/Camera filters, search, and copy.
 - [ ] **Live alert when an app opens a mic.** Optional tray notification when an app starts capturing, built on session tracking and tray mode (Section 3).
 
 ---

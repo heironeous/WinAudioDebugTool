@@ -156,3 +156,12 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Headset Media vs. Call A/B listening test (Capture tab):**
   - Select an active Bluetooth headset or USB headset dongle speaker (or mic) that has a paired active mic/speaker, open **Capture**, and verify the **Media vs. Call A/B** button appears (and does NOT appear on built-in PC speakers/mic).
   - Click **Media vs. Call A/B** and listen through the three phases: Media mode (full highs/hi-hats), Call mode (paired mic opens — headset drops to call codec), and Media mode restored (paired mic closes — highs return); verify Events logs all three phases.
+
+---
+
+## Section 9 — Microphone privacy
+
+- [ ] **Mic and camera access history (Windows ▾ menu / Processes tab → Access history…):**
+  - Open **Windows ▾ → Mic & camera access history…** (or click **Access history…** in the **Processes** tab) and verify desktop and Store apps that previously used the microphone or camera appear with local start timestamps, durations, and executable paths/package names.
+  - Open an app that uses the microphone or camera (e.g. Voice Recorder, Camera, or a browser meeting tab), click **Refresh**, and verify it moves to the top with a green **Active now** indicator.
+  - Test the **Microphone**, **Camera**, and **Active now only** filter chips, search box, **Copy timeline**, and the **Mic / Camera privacy settings** shortcut buttons.

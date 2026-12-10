@@ -1373,6 +1373,10 @@ public partial class MainWindow : Window
         AddItem($"Sound control panel ({cplTab}) — mmsys.cpl", WindowsSettingTarget.SoundControlPanel);
         AddItem("Windows Sound settings", WindowsSettingTarget.SoundSettings);
         AddItem("Microphone privacy settings", WindowsSettingTarget.MicrophonePrivacy);
+        AddItem("Camera privacy settings", WindowsSettingTarget.CameraPrivacy);
+        var historyItem = new MenuItem { Header = "Mic & camera access history…" };
+        historyItem.Click += (_, _) => OpenPrivacyHistory();
+        menu.Items.Add(historyItem);
         AddItem("Bluetooth & devices", WindowsSettingTarget.BluetoothSettings);
         menu.Items.Add(new Separator());
         AddItem("Device Manager", WindowsSettingTarget.DeviceManager);
@@ -1380,6 +1384,14 @@ public partial class MainWindow : Window
             enabled: _viewModel.SelectedDevice is not null);
 
         menu.IsOpen = true;
+    }
+
+    private void PrivacyHistoryButton_Click(object sender, RoutedEventArgs e) => OpenPrivacyHistory();
+
+    private void OpenPrivacyHistory()
+    {
+        var dialog = new PrivacyHistoryWindow(msg => _viewModel.ShowStatus(msg)) { Owner = this };
+        dialog.ShowDialog();
     }
 
     // The elevated copy is already starting when this one closes (closing first would lose the app if the user

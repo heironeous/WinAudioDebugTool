@@ -1166,6 +1166,9 @@
                             <DockPanel Margin="10,8,10,8">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                                        <Button Content="Access history…" Click="PrivacyHistoryButton_Click" Style="{StaticResource FlatButton}"
+                                                Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                ToolTip="Show which apps accessed the microphone or camera and when (from Windows ConsentStore)"/>
                                         <Button Content="Also play on..." Click="MirrorOutputButton_Click" Style="{StaticResource FlatButton}"
                                                 Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center"
                                                 Visibility="{Binding CanMirrorSelectedOutput, Converter={StaticResource BoolToVisibility}}"

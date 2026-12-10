@@ -8,6 +8,7 @@ public enum WindowsSettingTarget
     SoundControlPanel,
     SoundSettings,
     MicrophonePrivacy,
+    CameraPrivacy,
     BluetoothSettings,
     DeviceManager,
     SelectedDeviceProperties,
@@ -26,6 +27,7 @@ public static class WindowsSettingsLauncher
         WindowsSettingTarget.SoundControlPanel => new LaunchSpec("control.exe", isInput ? "mmsys.cpl,,1" : "mmsys.cpl,,0", UseShellExecute: true),
         WindowsSettingTarget.SoundSettings => new LaunchSpec("ms-settings:sound", "", UseShellExecute: true),
         WindowsSettingTarget.MicrophonePrivacy => new LaunchSpec("ms-settings:privacy-microphone", "", UseShellExecute: true),
+        WindowsSettingTarget.CameraPrivacy => new LaunchSpec("ms-settings:privacy-webcam", "", UseShellExecute: true),
         WindowsSettingTarget.BluetoothSettings => new LaunchSpec("ms-settings:bluetooth", "", UseShellExecute: true),
         WindowsSettingTarget.DeviceManager => new LaunchSpec("devmgmt.msc", "", UseShellExecute: true),
         WindowsSettingTarget.SelectedDeviceProperties when !string.IsNullOrWhiteSpace(deviceInstanceId) =>
