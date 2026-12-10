@@ -60,17 +60,20 @@ public sealed class TrayAndAnomalyTests
             Assert.False(prefs.CloseToTray);
             Assert.False(prefs.StartWithWindows);
             Assert.False(prefs.NotifyOnAnomalies);
+            Assert.False(prefs.NotifyOnMicAccess);
 
             prefs.MinimizeToTray = true;
             prefs.CloseToTray = true;
             prefs.StartWithWindows = true;
             prefs.NotifyOnAnomalies = true;
+            prefs.NotifyOnMicAccess = true;
 
             var reloaded = new BackgroundPreferences(appKey, runKey, () => @"C:\Tools\AudioDeviceDebugger.exe");
             Assert.True(reloaded.MinimizeToTray);
             Assert.True(reloaded.CloseToTray);
             Assert.True(reloaded.StartWithWindows);
             Assert.True(reloaded.NotifyOnAnomalies);
+            Assert.True(reloaded.NotifyOnMicAccess);
 
             using (var rk = Registry.CurrentUser.OpenSubKey(runKey))
             {
@@ -84,6 +87,26 @@ public sealed class TrayAndAnomalyTests
         {
             Registry.CurrentUser.DeleteSubKeyTree($@"Software\AudioDeviceDebugger.Tests\{suffix}", throwOnMissingSubKey: false);
         }
+    }
+
+    [Fact]
+    public void AnomalyDetector_raises_mic_access_alert_with_cooldown()
+    {
+        var detector = new AudioAnomalyDetector();
+        var t0 = new DateTimeOffset(2026, 12, 10, 14, 0, 0, TimeSpan.Zero);
+
+        var alert = detector.EvaluateMicAccessStart("{0.0.1}.{1}", "Intel Mic Array", "Webex", 4242, t0);
+        Assert.NotNull(alert);
+        Assert.False(alert.IsWarning);
+        Assert.Contains("Webex", alert.Title);
+        Assert.Contains("Intel Mic Array", alert.Message);
+        Assert.Contains("4242", alert.Message);
+
+        // Same app+device within cooldown is suppressed.
+        Assert.Null(detector.EvaluateMicAccessStart("{0.0.1}.{1}", "Intel Mic Array", "Webex", 4242, t0.AddSeconds(2)));
+
+        // After cooldown, a new alert is raised.
+        Assert.NotNull(detector.EvaluateMicAccessStart("{0.0.1}.{1}", "Intel Mic Array", "Webex", 4242, t0.AddSeconds(6)));
     }
 
     [Fact]

@@ -165,3 +165,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Open **Windows ▾ → Mic & camera access history…** (or click **Access history…** in the **Processes** tab) and verify desktop and Store apps that previously used the microphone or camera appear with local start timestamps, durations, and executable paths/package names.
   - Open an app that uses the microphone or camera (e.g. Voice Recorder, Camera, or a browser meeting tab), click **Refresh**, and verify it moves to the top with a green **Active now** indicator.
   - Test the **Microphone**, **Camera**, and **Active now only** filter chips, search box, **Copy timeline**, and the **Mic / Camera privacy settings** shortcut buttons.
+- [ ] **Live alert when an app opens a microphone (Settings → Background & system tray):**
+  - Open **Settings** (top toolbar) **→ Background & system tray** and enable **Notify when an app opens a microphone**; verify the tray icon appears.
+  - Open another app that captures audio (e.g. Sound Recorder, Audacity, or a browser meeting/mic test) and verify a Windows notification pops up naming the app, PID, and microphone.
+  - Verify selecting a microphone inside Audio Device Debugger itself (for metering) does NOT trigger a self-notification.

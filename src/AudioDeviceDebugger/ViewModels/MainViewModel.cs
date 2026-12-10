@@ -1309,11 +1309,31 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool ShouldShowTrayIcon => MinimizeToTray || CloseToTray || NotifyOnAnomalies;
+    public bool NotifyOnMicAccess
+    {
+        get => _backgroundPreferences.NotifyOnMicAccess;
+        set
+        {
+            if (_backgroundPreferences.NotifyOnMicAccess == value) return;
+            _backgroundPreferences.NotifyOnMicAccess = value;
+            OnPropertyChanged(nameof(NotifyOnMicAccess));
+            OnPropertyChanged(nameof(ShouldShowTrayIcon));
+        }
+    }
+
+    public bool ShouldShowTrayIcon => MinimizeToTray || CloseToTray || NotifyOnAnomalies || NotifyOnMicAccess;
 
     private void RaiseAnomalyAlert(AudioAnomalyAlert? alert)
     {
         if (alert is not null && NotifyOnAnomalies)
+        {
+            AnomalyAlertRaised?.Invoke(this, alert);
+        }
+    }
+
+    private void RaiseMicAccessAlert(AudioAnomalyAlert? alert)
+    {
+        if (alert is not null && NotifyOnMicAccess)
         {
             AnomalyAlertRaised?.Invoke(this, alert);
         }
@@ -2891,6 +2911,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     ? $"{s.AppName} started streaming (PID {s.ProcessId})"
                     : $"{s.AppName} was already streaming when the log started (PID {s.ProcessId})";
                 LogForDevice(s.DeviceId, AudioEventKind.SessionStarted, AudioEventSource.Windows, detail, snapshot.Timestamp);
+
+                if (_sessionsBaselined && IsInputDeviceId(s.DeviceId, out string micName))
+                {
+                    RaiseMicAccessAlert(_anomalyDetector.EvaluateMicAccessStart(
+                        s.DeviceId, micName, s.AppName, s.ProcessId, snapshot.Timestamp));
+                }
             }
             else if (!isStreaming && wasStreaming)
             {
@@ -2910,6 +2936,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _sessionStates = current;
         _sessionsBaselined = true;
+    }
+
+    private bool IsInputDeviceId(string deviceId, out string friendlyName)
+    {
+        if (_knownDevices.TryGetValue(deviceId, out var known))
+        {
+            friendlyName = known.FriendlyName;
+            return known.Direction == AudioDirection.Input;
+        }
+        friendlyName = deviceId;
+        return deviceId.StartsWith("{0.0.1.", StringComparison.OrdinalIgnoreCase);
     }
 
     // ---- event timeline ----------------------------------------------------------------------------------------

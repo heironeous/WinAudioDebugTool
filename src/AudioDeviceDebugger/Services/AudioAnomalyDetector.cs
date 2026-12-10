@@ -81,6 +81,26 @@ public sealed class AudioAnomalyDetector
             IsWarning: true);
     }
 
+    /// <summary>Evaluates another application starting a live capture stream on a microphone.</summary>
+    public AudioAnomalyAlert? EvaluateMicAccessStart(
+        string deviceId,
+        string deviceName,
+        string appName,
+        int processId,
+        DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(appName)) return null;
+
+        string cooldownKey = $"mic|{deviceId}|{appName}|{processId}";
+        if (IsInCooldown(cooldownKey, now)) return null;
+
+        string pidPart = processId > 0 ? $" (PID {processId})" : "";
+        return new AudioAnomalyAlert(
+            $"Microphone opened by {appName}",
+            $"{appName}{pidPart} started recording on {deviceName}.",
+            IsWarning: false);
+    }
+
     private bool IsInCooldown(string key, DateTimeOffset now)
     {
         if (_lastAlertByKey.TryGetValue(key, out var last) && now - last < CooldownWindow)

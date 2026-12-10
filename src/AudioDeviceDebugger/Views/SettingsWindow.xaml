@@ -68,6 +68,10 @@
                               ToolTip="Show a Windows notification when Windows unexpectedly switches your default device (e.g. an HDMI monitor waking from sleep) or when a mic drops mid-stream">
                         <TextBlock Text="Notify on audio anomalies (default hijack, mid-stream mic drop)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
                     </CheckBox>
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding NotifyOnMicAccess}" Margin="0,4,0,2"
+                              ToolTip="Show a Windows tray notification whenever another application opens a microphone and starts capturing (ignores this app's own meter stream)">
+                        <TextBlock Text="Notify when an app opens a microphone" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                    </CheckBox>
 
                     <!-- System-wide Communications tab setting: "When Windows detects communications activity". -->
                     <TextBlock Text="Communications activity (all devices)" Style="{StaticResource SettingsHeading}"/>

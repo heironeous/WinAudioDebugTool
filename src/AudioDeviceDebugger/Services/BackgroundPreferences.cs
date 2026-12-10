@@ -9,6 +9,7 @@ public interface IBackgroundPreferences
     bool CloseToTray { get; set; }
     bool StartWithWindows { get; set; }
     bool NotifyOnAnomalies { get; set; }
+    bool NotifyOnMicAccess { get; set; }
 }
 
 /// <summary>
@@ -24,6 +25,7 @@ public sealed class BackgroundPreferences : IBackgroundPreferences
     private const string MinimizeToTrayValue = "MinimizeToTray";
     private const string CloseToTrayValue = "CloseToTray";
     private const string NotifyOnAnomaliesValue = "NotifyOnAnomalies";
+    private const string NotifyOnMicAccessValue = "NotifyOnMicAccess";
 
     private readonly string _appKeyPath;
     private readonly string _runKeyPath;
@@ -55,6 +57,12 @@ public sealed class BackgroundPreferences : IBackgroundPreferences
     {
         get => ReadBool(NotifyOnAnomaliesValue, defaultValue: false);
         set => WriteBool(NotifyOnAnomaliesValue, value);
+    }
+
+    public bool NotifyOnMicAccess
+    {
+        get => ReadBool(NotifyOnMicAccessValue, defaultValue: false);
+        set => WriteBool(NotifyOnMicAccessValue, value);
     }
 
     public bool StartWithWindows
