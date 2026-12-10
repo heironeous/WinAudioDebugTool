@@ -194,7 +194,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 13. Property names
 
-- [ ] **Name more undocumented property keys.** ~170 endpoint keys still show as raw `{fmtid},pid`; confirm and add verified entries to `PropertyKeyNames.Undocumented` as they are proven.
+- [x] **Name more undocumented property keys.** Confirmed and added 10 verified endpoint property keys to `Interop/PropertyKeyNames.cs` (`PKEY_AudioEngine_OEMPeriod` in `ManualNames`, plus 9 empirically verified entries in `Undocumented`: exclusive-mode allowed/priority, topology filter interface path, last state timestamp, audio engine shared mix format & default period, parent device Hardware IDs & Compatible IDs cross-checked against `HKLM\SYSTEM\CurrentControlSet\Enum`, and topology connector pin path). Remaining vendor/APO-private keys stay raw.
 
 ---
 

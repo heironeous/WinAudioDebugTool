@@ -21,6 +21,8 @@ internal static partial class PropertyKeyNames
         // match: "{1}.USB\VID_…" device instance path / "{2}.\\?\usb#…" device interface path).
         [(new Guid("b3f8fa53-0004-438e-9003-51a46e139bfc"), 2)] = "PKEY_Device_ControllerDeviceId",
         [(new Guid("233164c8-1b2c-4c7d-bc68-b671687a2567"), 1)] = "PKEY_Device_InterfaceKey",
+        // Documented in Microsoft Learn INF audio engine properties, omitted from Win32 metadata winmd.
+        [(new Guid("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04"), 6)] = "PKEY_AudioEngine_OEMPeriod",
     };
 
     /// <summary>
@@ -50,6 +52,35 @@ internal static partial class PropertyKeyNames
             "The audio device's driver: INF file, a hash, install section, driver version and the hardware ID it was "
             + "matched on. Recorded when the endpoint was last registered — an older version than the installed "
             + "driver means the endpoint predates the driver update."),
+        [(new Guid("b3f8fa53-0004-438e-9003-51a46e139bfc"), 3)] = new("Endpoint: Allow Exclusive Mode",
+            "Backing setting (VT_UI4: 1 allowed, 0 denied) for the Sound control panel Advanced tab checkbox 'Allow "
+            + "applications to take exclusive control of this device'. Confirmed by toggling off and observing "
+            + "AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED."),
+        [(new Guid("b3f8fa53-0004-438e-9003-51a46e139bfc"), 4)] = new("Endpoint: Exclusive Mode Priority",
+            "Backing setting (VT_UI4: 1 priority, 0 none) for the Sound control panel Advanced tab checkbox 'Give "
+            + "exclusive mode applications priority'. Confirmed via EndpointSettingsService."),
+        [(new Guid("b3f8fa53-0004-438e-9003-51a46e139bfc"), 11)] = new("Endpoint: Topology Filter Interface Path",
+            @"The KS topology filter's device interface path ({2}.\\?\...#{6994ad04-...}\topo...), distinct from the "
+            + "wave filter interface path in PKEY_Device_InterfaceKey. Verified across 10 HD Audio endpoints."),
+        [(new Guid("b3f8fa53-0004-438e-9003-51a46e139bfc"), 15)] = new("Endpoint: Last State Timestamp",
+            "16-byte SYSTEMTIME recording when the endpoint's registration or state was last updated. Verified across "
+            + "34 MMDevices endpoints."),
+        [(new Guid("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04"), 0)] = new("Audio Engine: Shared Mix Format",
+            "WAVEFORMATEXTENSIBLE blob holding the Windows audio engine's shared-mode mix format for this endpoint, "
+            + "matching IAudioClient::GetMixFormat."),
+        [(new Guid("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04"), 1)] = new("Audio Engine: Default Period",
+            "64-bit integer in 100-ns units (e.g. 100,000 = 10.0 ms) storing the audio engine's default processing "
+            + "period for this endpoint, matching IAudioClient::GetDevicePeriod."),
+        [(new Guid("9dad2fed-3c19-4cde-b3c9-1bd56be25698"), 0)] = new("Audio Device: Hardware IDs",
+            @"Multi-string list of PnP hardware IDs of the parent audio device. Verified against "
+            + @"HKLM\SYSTEM\CurrentControlSet\Enum\...\HardwareID (18/26 exact match; remaining 8 reflect cached prior "
+            + "firmware revisions)."),
+        [(new Guid("9dad2fed-48d0-4651-84a3-00ffd31a81ae"), 0)] = new("Audio Device: Compatible IDs",
+            @"Multi-string list of PnP compatible IDs of the parent audio device. Verified against "
+            + @"HKLM\SYSTEM\CurrentControlSet\Enum\...\CompatibleIDs (22/22 exact match)."),
+        [(new Guid("9dad2fed-2266-4b18-a759-47e7816c60bf"), 0)] = new("Endpoint: Topology Connector Path",
+            "Multi-string listing the KS filter device interface path and Software_IO / Software_Fixed / Physical pin "
+            + "chain connecting the endpoint to its hardware jack. Verified across 26 MMDevices endpoints."),
     };
 
     /// <summary>The display name and note for a confirmed undocumented key, or null.</summary>

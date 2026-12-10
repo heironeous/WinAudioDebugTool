@@ -182,4 +182,31 @@ public class PropertyValueFormatterTests
         Assert.Equal("(null)", PropertyValueFormatter.FormatRaw(null));
         Assert.Equal("byte[2] 0A0B", PropertyValueFormatter.FormatRaw(new byte[] { 10, 11 }));
     }
+
+    [Theory]
+    [InlineData("b3f8fa53-0004-438e-9003-51a46e139bfc", 3, "Endpoint: Allow Exclusive Mode")]
+    [InlineData("b3f8fa53-0004-438e-9003-51a46e139bfc", 4, "Endpoint: Exclusive Mode Priority")]
+    [InlineData("b3f8fa53-0004-438e-9003-51a46e139bfc", 11, "Endpoint: Topology Filter Interface Path")]
+    [InlineData("b3f8fa53-0004-438e-9003-51a46e139bfc", 15, "Endpoint: Last State Timestamp")]
+    [InlineData("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04", 0, "Audio Engine: Shared Mix Format")]
+    [InlineData("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04", 1, "Audio Engine: Default Period")]
+    [InlineData("9dad2fed-3c19-4cde-b3c9-1bd56be25698", 0, "Audio Device: Hardware IDs")]
+    [InlineData("9dad2fed-48d0-4651-84a3-00ffd31a81ae", 0, "Audio Device: Compatible IDs")]
+    [InlineData("9dad2fed-2266-4b18-a759-47e7816c60bf", 0, "Endpoint: Topology Connector Path")]
+    public void Verified_undocumented_keys_resolve_with_verification_notes(string guid, int pid, string expectedName)
+    {
+        var entry = AudioDeviceDebugger.Interop.PropertyKeyNames.TryGetUndocumented(new Guid(guid), pid);
+        Assert.NotNull(entry);
+        Assert.Equal(expectedName, entry!.DisplayName);
+        Assert.False(string.IsNullOrWhiteSpace(entry.Note));
+    }
+
+    [Fact]
+    public void AudioEngine_OEMPeriod_resolves_in_manual_symbols()
+    {
+        string? symbol = AudioDeviceDebugger.Interop.PropertyKeyNames.TryGetSymbol(
+            new Guid("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04"), 6);
+        Assert.Equal("PKEY_AudioEngine_OEMPeriod", symbol);
+        Assert.Equal("Audio Engine: OEM Period", AudioDeviceDebugger.Interop.PropertyKeyNames.ToDisplayName(symbol!));
+    }
 }
