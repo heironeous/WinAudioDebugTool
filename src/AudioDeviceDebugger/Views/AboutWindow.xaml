@@ -1,0 +1,83 @@
+<Window x:Class="AudioDeviceDebugger.Views.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About Audio Device Debugger" Icon="pack://application:,,,/Assets/app.ico"
+        Width="440" SizeToContent="Height"
+        ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBase}" FontSize="{StaticResource FontLabel}"
+        TextOptions.TextRenderingMode="Grayscale">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Identity card -->
+        <Border Grid.Row="0" Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="6" Padding="14,12">
+            <StackPanel>
+                <DockPanel>
+                    <Image DockPanel.Dock="Left" Source="pack://application:,,,/Assets/app.ico" Width="40" Height="40"
+                           Margin="0,0,12,0" VerticalAlignment="Top"/>
+                    <StackPanel>
+                        <TextBlock Text="Windows Audio Device Debugger" FontSize="{StaticResource FontTitle}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock x:Name="VersionText" FontSize="{StaticResource FontLabel}"
+                                   Foreground="{DynamicResource Accent}" Margin="0,2,0,0"/>
+                        <TextBlock Text="Inspect, test, monitor, and troubleshoot Windows Core Audio devices."
+                                   FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
+                                   TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Height="1" Background="{DynamicResource Separator}" Margin="0,12,0,10"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="96"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Runtime" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="RuntimeText" Foreground="{DynamicResource TextPrimary}" Margin="0,2"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Operating system" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="OsText" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,2"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="License" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="MIT License · Copyright (c) 2026 Aral Kaymaz"
+                               Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" Margin="0,2"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Opt-in manual update check -->
+        <Border Grid.Row="1" Margin="0,10,0,0" Background="{DynamicResource SurfacePanel}"
+                BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="14,10">
+            <StackPanel>
+                <DockPanel>
+                    <Button x:Name="CheckUpdatesButton" DockPanel.Dock="Right" Content="Check for updates"
+                            Click="CheckUpdatesButton_Click" Style="{StaticResource FlatButton}" Padding="10,4"/>
+                    <TextBlock Text="Updates" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock x:Name="UpdateStatusText"
+                           Text="Automatic update checks are disabled. Click Check for updates to query GitHub Releases."
+                           FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
+                           TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <Button x:Name="OpenReleaseButton" Content="Open release page on GitHub" Click="OpenReleaseButton_Click"
+                        Style="{StaticResource FlatButton}" Padding="10,4" HorizontalAlignment="Left" Margin="0,8,0,0"
+                        Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
+            <Button Content="GitHub repository" Click="OpenRepoButton_Click" Style="{StaticResource FlatButton}" Padding="10,5"/>
+            <Button DockPanel.Dock="Right" Content="Close" Click="CloseButton_Click" Style="{StaticResource FlatButton}"
+                    Padding="16,5" IsCancel="True"/>
+        </DockPanel>
+    </Grid>
+</Window>

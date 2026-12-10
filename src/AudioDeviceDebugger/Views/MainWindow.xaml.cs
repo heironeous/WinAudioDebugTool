@@ -312,6 +312,9 @@ public partial class MainWindow : Window
         menu.Items.Add(muteIn);
 
         menu.Items.Add(new Separator());
+        var aboutItem = new MenuItem { Header = "About Audio Device Debugger…" };
+        aboutItem.Click += (_, _) => new AboutWindow { Owner = IsVisible ? this : null }.ShowDialog();
+        menu.Items.Add(aboutItem);
         var exitItem = new MenuItem { Header = "Exit" };
         exitItem.Click += (_, _) => ExitFromTray();
         menu.Items.Add(exitItem);

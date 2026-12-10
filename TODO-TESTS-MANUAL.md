@@ -192,3 +192,11 @@ This checklist tracks every manual hardware verification test, interactive UI ch
     - **Polarity / phase** — first 2 s sounds centered and solid (in-phase); after a short gap the second 2 s sounds wide/hollow (out-of-phase R inverted).
     - **Spoken L / R labels** — clearly speaks "Left" in the left speaker only and "Right" in the right speaker only, highlighting each active channel in the strip.
   - Right-click an output row in the device list → **Play test signal** and verify picking a signal starts playback immediately and logs the signal name in **Events**.
+
+---
+
+## Section 14 — Project, release & code
+
+- [ ] **About dialog & opt-in update check (Settings → About… / tray menu):**
+  - Open **Settings → About…** and verify version, .NET runtime, OS version, MIT license, and **GitHub repository** button render cleanly in Dark, Light, and High Contrast themes.
+  - Click **Check for updates** and verify it queries GitHub Releases only on click, reports whether a newer version exists (or that you are up to date), and opens the release page when **Open release page on GitHub** is clicked.

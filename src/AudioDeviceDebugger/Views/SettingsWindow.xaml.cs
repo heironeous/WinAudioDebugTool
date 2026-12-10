@@ -88,5 +88,11 @@ public partial class SettingsWindow : Window
         await _viewModel.RestartAudioServicesAsync();
     }
 
+    private void AboutButton_Click(object sender, RoutedEventArgs e)
+    {
+        var about = new AboutWindow { Owner = this };
+        about.ShowDialog();
+    }
+
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 }

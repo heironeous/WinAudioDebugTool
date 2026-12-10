@@ -6,6 +6,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
     <RootNamespace>AudioDeviceDebugger</RootNamespace>
     <AssemblyName>AudioDeviceDebugger</AssemblyName>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
