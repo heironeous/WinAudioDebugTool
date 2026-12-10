@@ -21,6 +21,7 @@ x86/
 *_wpftmp.csproj
 
 # Publish output (the shared *.pubxml profile stays tracked; per-user overrides don't)
+dist/
 publish/
 [Pp]ublish[Oo]utput/
 *.pubxml.user
