@@ -8,11 +8,11 @@ public interface IAudioTestService
     /// ends by itself after the clip (~5.5 s), or early when <see cref="AudioTestSession.Stop"/> is called.</summary>
     AudioTestSession StartTestSound(string outputDeviceId);
 
-    /// <summary>Starts recording from the given input device; when recording ends (by itself after a fixed
-    /// duration, or early via <see cref="AudioTestSession.Stop"/>) the captured audio is played back through
-    /// <paramref name="outputDeviceId"/> (or the current default output device if null). Calling
-    /// <see cref="AudioTestSession.Stop"/> again during playback cuts the playback short.</summary>
-    AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId);
+    /// <summary>Starts recording from the given input device; when recording ends (by itself after
+    /// <paramref name="duration"/>, or via <see cref="AudioTestSession.Stop"/> when <paramref name="duration"/> is
+    /// <see cref="TimeSpan.Zero"/> for manual stop) the captured audio is played back through
+    /// <paramref name="outputDeviceId"/> unless <paramref name="recordOnly"/> is true.</summary>
+    AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
 
     /// <summary>Plays the test music (mono) on one output channel only — or, given several channels, on each in turn
     /// (a 1.5 s excerpt per channel) — with all other channels silent. <see cref="AudioTestSession.Channel"/> reports
@@ -23,10 +23,9 @@ public interface IAudioTestService
     /// <paramref name="outputDeviceId"/> (or the default output if null).</summary>
     AudioTestSession StartChannelPlayback(RecordedTake take, string inputName, IReadOnlyList<int> channels, string? outputDeviceId);
 
-    /// <summary>A/B recording: records the same few seconds from one mic in the Raw, Call (communications) and
-    /// Standard processing modes at once, then plays the Raw and Call takes back to back. The takes end up in
-    /// <see cref="AudioTestSession.ModeTakes"/>; <see cref="AudioTestSession.PlayingMode"/> tracks the playback.</summary>
-    AudioTestSession StartModeComparison(string inputDeviceId, string? outputDeviceId);
+    /// <summary>A/B recording: records from one mic in the Raw, Call (communications) and Standard processing modes
+    /// at once, then plays the Raw and Call takes back to back unless <paramref name="recordOnly"/> is true.</summary>
+    AudioTestSession StartModeComparison(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
 
     /// <summary>Plays whole recordings (all channels, mixed to the output) one after another.</summary>
     AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId);

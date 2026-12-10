@@ -67,7 +67,7 @@ Manage what Windows hides several menus deep. Per-app routing, per-app volume an
 ## 4. Seeing the signal: loopback, analysis & richer testing
 
 - [x] **Selectable playback output for mic tests & A/B playback.** Exposed `PlaybackOutputDeviceId` via the **Play on: Default output ▾** selector in the Raw recording tab, wired into `StartRecordAndPlayback`, `StartModeComparison`, `StartTakePlayback`, and `StartChannelPlayback`, with automatic fallback to Windows default if the chosen output disconnects.
-- [ ] **Export A/B recordings as WAV.** Allow saving Raw / Call / Standard takes to `.wav` files for sharing in IT/vendor bug reports, plus configurable recording duration (3 s / 5 s / 10 s / manual stop) and a **"Record only"** option (skip automatic playback).
+- [x] **Export A/B recordings as WAV.** Added `Services/TakeWavExporter.cs` (16-bit PCM WAV export via per-take **WAV** buttons), configurable recording duration (`3 s` / `5 s` / `10 s` / `Manual stop`), and a **Record only** checkbox (skips automatic playback) in the Raw recording tab.
 - [ ] **Waveform view & glitch/clip markers for takes.** Visually compare Raw vs. Call takes (noise floor, clipping spikes, silence gaps, WASAPI discontinuity markers).
 - [ ] **Live mic monitoring ("Listen to this device" / sidetone).** Low-latency toggle routing the selected mic to a chosen output so you can hear the immediate effect of toggling Enhancements, AGC, Boost, or Format.
 - [ ] **Exclusive-mode playback test.** Verify an output actually opens and plays in exclusive mode at a selected format (not just `IsFormatSupported`).

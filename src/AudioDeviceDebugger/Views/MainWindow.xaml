@@ -1244,6 +1244,18 @@
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"
                                                 Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
+                                        <Button Click="RecordingDurationButton_Click" Padding="8,3" Margin="0,0,6,0"
+                                                Style="{StaticResource FlatButton}"
+                                                ToolTip="Choose recording length for mic tests and Record A/B (3 s, 5 s, 10 s, or manual stop)">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBlock Text="{Binding RecordingDurationLabel}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Button>
+                                        <CheckBox Content="Record only" IsChecked="{Binding RecordOnly}" Style="{StaticResource FlatCheckBox}"
+                                                  VerticalAlignment="Center" Margin="0,0,8,0"
+                                                  ToolTip="Skip automatic playback after recording (use Play or Save WAV on each take instead)"/>
                                         <Button Click="PlaybackOutputButton_Click" Padding="8,3" Margin="0,0,6,0"
                                                 Style="{StaticResource FlatButton}" MaxWidth="190"
                                                 ToolTip="Choose which output plays back mic tests and A/B recordings (useful when the default output is broken, muted, or the Bluetooth headset being tested)">
@@ -1350,6 +1362,7 @@
                                                         <ColumnDefinition Width="70"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
@@ -1393,6 +1406,10 @@
                                                                Foreground="{DynamicResource TextSecondary}" Margin="0,0,12,0"/>
                                                     <TextBlock Grid.Column="4" Text="{Binding EffectsText}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center"
                                                                Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                                    <Button Grid.Column="5" Grid.RowSpan="2" Content="WAV" Click="TakeExportWavButton_Click"
+                                                            Style="{StaticResource FlatButton}" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                            Visibility="{Binding HasTake, Converter={StaticResource BoolToVisibility}}"
+                                                            ToolTip="Export this recording as a 16-bit PCM .wav file"/>
                                                     <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Text="{Binding Description}" FontSize="{StaticResource FontCaption}"
                                                                Margin="0,2,0,0" Foreground="{DynamicResource TextTertiary}" TextTrimming="CharacterEllipsis"/>
                                                 </Grid>

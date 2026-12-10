@@ -672,6 +672,58 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private string? _playbackOutputDeviceId;
+    private int _recordingDurationSeconds = 5;
+    private bool _recordOnly;
+
+    /// <summary>Supported mic recording durations in seconds (0 = manual stop up to 60 s).</summary>
+    public static readonly int[] RecordingDurationOptions = [3, 5, 10, 0];
+
+    /// <summary>Recording duration in seconds (3, 5, 10, or 0 for manual stop).</summary>
+    public int RecordingDurationSeconds
+    {
+        get => _recordingDurationSeconds;
+        set
+        {
+            if (_recordingDurationSeconds == value) return;
+            _recordingDurationSeconds = value;
+            OnPropertyChanged(nameof(RecordingDurationSeconds));
+            OnPropertyChanged(nameof(RecordingDurationLabel));
+        }
+    }
+
+    public string RecordingDurationLabel => FormatRecordingDuration(_recordingDurationSeconds);
+
+    public static string FormatRecordingDuration(int seconds) => seconds <= 0 ? "Manual stop" : $"{seconds} s";
+
+    /// <summary>When true, mic tests and Record A/B stop after recording without automatic playback.</summary>
+    public bool RecordOnly
+    {
+        get => _recordOnly;
+        set
+        {
+            if (_recordOnly == value) return;
+            _recordOnly = value;
+            OnPropertyChanged(nameof(RecordOnly));
+        }
+    }
+
+    private TimeSpan RecordingDurationSpan => _recordingDurationSeconds <= 0
+        ? TimeSpan.Zero
+        : TimeSpan.FromSeconds(_recordingDurationSeconds);
+
+    public void ExportTakeToWav(TakeRowViewModel line, string path)
+    {
+        if (line.Take is not { } take) return;
+        try
+        {
+            TakeWavExporter.WriteWav(take, path);
+            SetStatus($"Saved {line.Name} recording to {System.IO.Path.GetFileName(path)}.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't export WAV: {ex.Message}");
+        }
+    }
 
     /// <summary>Output endpoint ID used for mic-test and A/B take playback, or null for the Windows default Multimedia output.</summary>
     public string? PlaybackOutputDeviceId
@@ -728,8 +780,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         string name = row.Device.FriendlyName;
-        await RunTestAsync(id, name, _testService.StartModeComparison(id, EffectivePlaybackOutputDeviceId),
-            $"Recording from \"{name}\" in Raw, Call and Standard at the same time — speak now… click Stop to end early.",
+        string durationHint = RecordingDurationSeconds <= 0 ? "until you click Stop" : $"for {RecordingDurationSeconds} s";
+        await RunTestAsync(id, name, _testService.StartModeComparison(id, EffectivePlaybackOutputDeviceId, RecordingDurationSpan, RecordOnly),
+            $"Recording from \"{name}\" ({durationHint}) in Raw, Call and Standard at the same time — speak now… click Stop to end early.",
             "A/B recording (Raw, Call, Standard)");
     }
 
@@ -1279,9 +1332,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         else
         {
-            await RunTestAsync(id, name, _testService.StartRecordAndPlayback(id, EffectivePlaybackOutputDeviceId),
-                $"Recording from \"{name}\"… click stop to end recording early and play it back.",
-                "Mic test (record, then play back)");
+            await RunTestAsync(id, name, _testService.StartRecordAndPlayback(id, EffectivePlaybackOutputDeviceId, RecordingDurationSpan, RecordOnly),
+                RecordOnly
+                    ? $"Recording from \"{name}\"… click stop to end recording."
+                    : $"Recording from \"{name}\"… click stop to end recording early and play it back.",
+                RecordOnly ? "Mic recording (record only)" : "Mic test (record, then play back)");
         }
     }
 

@@ -542,6 +542,41 @@ public partial class MainWindow : Window
     private void ClearTakesButton_Click(object sender, RoutedEventArgs e) =>
         _viewModel.ClearSelectedTakes();
 
+    private void RecordingDurationButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (int seconds in MainViewModel.RecordingDurationOptions)
+        {
+            int captured = seconds;
+            var item = new MenuItem
+            {
+                Header = MainViewModel.FormatRecordingDuration(captured),
+                IsChecked = _viewModel.RecordingDurationSeconds == captured,
+            };
+            item.Click += (_, _) => _viewModel.RecordingDurationSeconds = captured;
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void TakeExportWavButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: TakeRowViewModel line } || line.Take is null) return;
+        string deviceName = _viewModel.SelectedDevice?.Device.FriendlyName ?? "mic";
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = $"Export {line.Name} recording as WAV",
+            Filter = "WAV audio (*.wav)|*.wav",
+            DefaultExt = ".wav",
+            FileName = TakeWavExporter.SuggestedFileName(deviceName, line.Mode, line.Take.RecordedAt),
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            _viewModel.ExportTakeToWav(line, dialog.FileName);
+        }
+    }
+
     private void PlaybackOutputButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;

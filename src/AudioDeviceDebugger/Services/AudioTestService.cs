@@ -9,7 +9,13 @@ namespace AudioDeviceDebugger.Services;
 
 public sealed class AudioTestService : IAudioTestService
 {
-    private static readonly TimeSpan RecordDuration = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultRecordDuration = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan MaxManualRecordDuration = TimeSpan.FromSeconds(60);
+
+    private static TimeSpan EffectiveRecordDuration(TimeSpan? duration) =>
+        duration is null ? DefaultRecordDuration
+        : duration.Value <= TimeSpan.Zero ? MaxManualRecordDuration
+        : duration.Value;
 
     public AudioTestService()
     {
@@ -19,8 +25,8 @@ public sealed class AudioTestService : IAudioTestService
     public AudioTestSession StartTestSound(string outputDeviceId) =>
         new(AudioTestPhase.PlayingTestSound, session => PlayTestSound(outputDeviceId, session));
 
-    public AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId) =>
-        new(AudioTestPhase.Recording, session => RecordAndPlayback(inputDeviceId, outputDeviceId, session));
+    public AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
+        new(AudioTestPhase.Recording, session => RecordAndPlayback(inputDeviceId, outputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
 
     public AudioTestSession StartChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels) =>
         new(AudioTestPhase.PlayingTestSound, session => PlayChannelTestSound(outputDeviceId, channels, session));
@@ -28,8 +34,8 @@ public sealed class AudioTestService : IAudioTestService
     public AudioTestSession StartChannelPlayback(RecordedTake take, string inputName, IReadOnlyList<int> channels, string? outputDeviceId) =>
         new(AudioTestPhase.PlayingBack, session => PlayTakeChannels(take, inputName, channels, outputDeviceId, session));
 
-    public AudioTestSession StartModeComparison(string inputDeviceId, string? outputDeviceId) =>
-        new(AudioTestPhase.Recording, session => RecordModesAndPlayback(inputDeviceId, outputDeviceId, session));
+    public AudioTestSession StartModeComparison(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
+        new(AudioTestPhase.Recording, session => RecordModesAndPlayback(inputDeviceId, outputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
 
     public AudioTestSession StartTakePlayback(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId) =>
         new(AudioTestPhase.PlayingBack, session => PlayTakes(takes, inputName, outputDeviceId, session));
@@ -85,7 +91,7 @@ public sealed class AudioTestService : IAudioTestService
     /// Records the same few seconds from one mic in several processing modes at once — one shared-mode stream per
     /// mode, all started together, so every take holds the same sound — then plays the Raw and Call takes back to back.
     /// </summary>
-    private static TestOutcome RecordModesAndPlayback(string inputDeviceId, string? outputDeviceId, AudioTestSession session)
+    private static TestOutcome RecordModesAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan recordDuration, bool recordOnly, AudioTestSession session)
     {
         var captures = new List<ModeCapture>();
         var errors = new Dictionary<CaptureMode, string>();
@@ -117,7 +123,7 @@ public sealed class AudioTestService : IAudioTestService
             var failedCaptures = new HashSet<ModeCapture>();
             Exception? fatalError = null;
             TimeSpan failedAfter = default;
-            while (DateTime.UtcNow - started < RecordDuration)
+            while (DateTime.UtcNow - started < recordDuration)
             {
                 foreach (var capture in captures)
                 {
@@ -193,7 +199,8 @@ public sealed class AudioTestService : IAudioTestService
             string recordPart = $"Recorded {takes[0].Duration.TotalSeconds:0.0}s{(stoppedEarly ? " (stopped early)" : "")} " +
                                 $"from \"{inputName}\" as {recorded} at the same time.{failed}";
 
-            // Phase 2: play Raw, then Call (what the other side hears), back to back.
+            // Phase 2: play Raw, then Call (what the other side hears), back to back — unless Record only is enabled.
+            if (recordOnly) return TestOutcome.Ok(recordPart);
             var playback = ComparisonPlayback
                 .Select(mode => takes.FirstOrDefault(t => t.Mode == mode))
                 .OfType<RecordedTake>()
@@ -329,7 +336,7 @@ public sealed class AudioTestService : IAudioTestService
         }
     }
 
-    private static TestOutcome RecordAndPlayback(string inputDeviceId, string? outputDeviceId, AudioTestSession session)
+    private static TestOutcome RecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan recordDuration, bool recordOnly, AudioTestSession session)
     {
         try
         {
@@ -354,7 +361,7 @@ public sealed class AudioTestService : IAudioTestService
             var recordingStarted = DateTime.UtcNow;
             session.Report($"Recording from \"{inputName}\" ({FormatText(capture.WaveFormat)})");
             int signalled = WaitHandle.WaitAny(
-                new[] { session.CurrentStopToken.WaitHandle, captureStopped.WaitHandle }, RecordDuration);
+                new[] { session.CurrentStopToken.WaitHandle, captureStopped.WaitHandle }, recordDuration);
             bool recordingStoppedEarly = signalled == 0;
             var recordingElapsed = DateTime.UtcNow - recordingStarted;
             capture.StopRecording();
@@ -380,7 +387,11 @@ public sealed class AudioTestService : IAudioTestService
                 ? $"Recorded {recordedLength.TotalSeconds:0.0}s (stopped early)"
                 : $"Recorded {recordedLength.TotalSeconds:0.0}s";
 
-            // Phase 2: play back what was captured — even if recording was stopped early.
+            // Phase 2: play back what was captured — unless Record only is enabled.
+            if (recordOnly)
+            {
+                return TestOutcome.Ok($"{recordPart} from \"{inputName}\" (record only).");
+            }
             var playbackToken = session.BeginPhase(AudioTestPhase.PlayingBack);
 
             using var outputDevice = outputDeviceId is null

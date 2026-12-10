@@ -51,3 +51,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Selectable playback output for mic tests & A/B playback:**
   - Select an active microphone, open **Raw recording**, click **Play on: Default output**, and pick a non-default active output (e.g. speakers while a Bluetooth headset is default).
   - Run both a plain mic **Test** and **Record A/B** (plus channel-strip playback) and verify audio plays back on the chosen output rather than the default output.
+- [ ] **Export A/B recordings as WAV, duration, and Record only (Raw recording tab):**
+  - Change recording duration to **3 s**, **10 s**, and **Manual stop**, verify **Record A/B** and plain mic **Test** respect the chosen duration (and stop when clicked in Manual stop mode).
+  - Tick **Record only**, run **Record A/B**, verify recording finishes without playing back automatically, then click **WAV** on a take row, save the `.wav` file, and play it in Windows Media Player / Audacity to verify clear audio.
