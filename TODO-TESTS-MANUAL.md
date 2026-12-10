@@ -169,3 +169,13 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Open **Settings** (top toolbar) **→ Background & system tray** and enable **Notify when an app opens a microphone**; verify the tray icon appears.
   - Open another app that captures audio (e.g. Sound Recorder, Audacity, or a browser meeting/mic test) and verify a Windows notification pops up naming the app, PID, and microphone.
   - Verify selecting a microphone inside Audio Device Debugger itself (for metering) does NOT trigger a self-notification.
+
+---
+
+## Section 10 — Mini meter window
+
+- [ ] **Always-on-top mini meter window (toolbar Mini meter button & tray menu):**
+  - Click **Mini meter** in the top toolbar and verify a compact floating window opens showing every active output and input with live dB level bars, numeric dB readouts, and mute toggle buttons.
+  - Switch focus to another application (e.g. a browser or call app) and verify the mini meter stays on top; click its pin icon to unpin and verify it drops behind other windows, then re-pin it.
+  - Toggle mute on a device inside the mini meter and verify the row outlines in red with `"Muted"` and stays in sync with the main window; plug/unplug a headset and verify the mini meter adds/removes the device automatically.
+  - Minimize the main window to tray and verify the mini meter stays visible and accessible from the tray context menu (**Mini meter window**).

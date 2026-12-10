@@ -1,0 +1,185 @@
+<Window x:Class="AudioDeviceDebugger.Views.MiniMeterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mini Meter — Audio Device Debugger" Icon="pack://application:,,,/Assets/app.ico"
+        Width="350" MinWidth="280" SizeToContent="Height" MaxHeight="520"
+        Topmost="{Binding IsAlwaysOnTop}"
+        ResizeMode="CanResizeWithGrip" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource SurfaceBase}" FontSize="{StaticResource FontLabel}"
+        TextOptions.TextRenderingMode="Grayscale">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+    </Window.Resources>
+
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Compact header: count + always-on-top pin + focus main window -->
+        <DockPanel Grid.Row="0" Margin="2,0,2,6">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ToggleButton IsChecked="{Binding IsAlwaysOnTop, Mode=TwoWay}"
+                              ToolTip="{Binding PinToolTip}"
+                              AutomationProperties.Name="Always on top"
+                              Padding="6,2" Margin="0,0,4,0">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource FlatIconToggle}">
+                            <Setter Property="BorderBrush" Value="{DynamicResource ControlOutline}"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                    <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                    <TextBlock Text="&#xE718;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                               VerticalAlignment="Center"/>
+                </ToggleButton>
+                <Button Click="OpenMainButton_Click" Style="{StaticResource FlatButton}" Padding="6,2"
+                        ToolTip="Show main Audio Device Debugger window" AutomationProperties.Name="Show main window">
+                    <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                               VerticalAlignment="Center"/>
+                </Button>
+            </StackPanel>
+            <TextBlock Text="{Binding SummaryText}" FontSize="{StaticResource FontCaption}"
+                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+
+        <!-- Active device rows -->
+        <Border Grid.Row="1" Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1" CornerRadius="6" Padding="6,4">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+                    <ItemsControl ItemsSource="{Binding ActiveDevices}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,2" Padding="6,4" CornerRadius="4" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+                                            <Setter Property="BorderBrush" Value="Transparent"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Negative}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Mute toggle button -->
+                                        <ToggleButton Grid.RowSpan="2" Grid.Column="0"
+                                                      IsChecked="{Binding IsMuted, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      IsEnabled="{Binding HasVolume}"
+                                                      Width="26" Height="26" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <ToggleButton.Style>
+                                                <Style TargetType="ToggleButton" BasedOn="{StaticResource FlatIconToggle}">
+                                                    <Setter Property="ToolTip" Value="Mute"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                            <Setter Property="ToolTip" Value="Unmute"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ToggleButton.Style>
+                                            <TextBlock FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconNormal}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="&#xE720;"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsOutput}" Value="True">
+                                                                <Setter Property="Text" Value="&#xE767;"/>
+                                                            </DataTrigger>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding IsOutput}" Value="True"/>
+                                                                    <Condition Binding="{Binding IsMuted}" Value="True"/>
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Text" Value="&#xE74F;"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                                            </MultiDataTrigger>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding IsOutput}" Value="False"/>
+                                                                    <Condition Binding="{Binding IsMuted}" Value="True"/>
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Text" Value="&#xEC54;"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                                            </MultiDataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </ToggleButton>
+
+                                        <!-- Device name + optional muted/dB readout -->
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Device.FriendlyName}"
+                                                   ToolTip="{Binding Device.FriendlyName}"
+                                                   FontSize="{StaticResource FontCaption}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,0,6,2"/>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="2" FontSize="{StaticResource FontCaption}"
+                                                   HorizontalAlignment="Right" Margin="0,0,0,2">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{Binding LevelText}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                            <Setter Property="Text" Value="Muted"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+
+                                        <!-- Live dB bar -->
+                                        <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                                                     Style="{StaticResource FlatMeter}" Height="6"
+                                                     Minimum="0" Maximum="1"
+                                                     Value="{Binding MeterLevel, Mode=OneWay}"
+                                                     ToolTip="{Binding LevelText}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="No active audio devices." Foreground="{DynamicResource TextTertiary}"
+                               HorizontalAlignment="Center" Margin="0,12">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasActiveDevices}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

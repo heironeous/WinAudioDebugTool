@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly IAudioSessionService _sessionService;
     private readonly MainViewModel _viewModel;
     private readonly TrayIcon _trayIcon = new();
+    private MiniMeterWindow? _miniMeterWindow;
     private bool _exitRequested;
     private bool _startMinimizedToTray;
 
@@ -257,6 +258,9 @@ public partial class MainWindow : Window
         var openItem = new MenuItem { Header = "Open Audio Device Debugger", FontWeight = FontWeights.SemiBold };
         openItem.Click += (_, _) => RestoreFromTray();
         menu.Items.Add(openItem);
+        var miniMeterItem = new MenuItem { Header = "Mini meter window", IsChecked = _miniMeterWindow is not null };
+        miniMeterItem.Click += (_, _) => ToggleMiniMeterWindow();
+        menu.Items.Add(miniMeterItem);
         menu.Items.Add(new Separator());
 
         MenuItem BuildRoleMenu(string header, AudioDirection direction, DefaultRoles role)
@@ -370,7 +374,7 @@ public partial class MainWindow : Window
         double available = Toolbar.ActualWidth;
         if (available <= 0) return;
 
-        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, PreCallCheckLabel, ReportLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
+        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, MiniMeterLabel, PreCallCheckLabel, ReportLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
         foreach (var label in labels) SetToolbarLabelShown(label, true);
         for (int hidden = 0; hidden < labels.Length && ToolbarContentWidth() > available; hidden++)
         {
@@ -812,6 +816,8 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _miniMeterWindow?.Close();
+        _miniMeterWindow = null;
         SaveUserPreferences();
         ThemeManager.ThemeChanged -= OnThemeChanged;
         _viewModel.AnomalyAlertRaised -= OnAnomalyAlertRaised;
@@ -1098,6 +1104,25 @@ public partial class MainWindow : Window
     {
         var dialog = new PreCallCheckWindow(_viewModel) { Owner = this };
         dialog.ShowDialog();
+    }
+
+    private void MiniMeterButton_Click(object sender, RoutedEventArgs e) => ToggleMiniMeterWindow();
+
+    private void ToggleMiniMeterWindow()
+    {
+        if (_miniMeterWindow is not null)
+        {
+            if (_miniMeterWindow.WindowState == WindowState.Minimized)
+                _miniMeterWindow.WindowState = WindowState.Normal;
+            _miniMeterWindow.Activate();
+            return;
+        }
+
+        var vm = new MiniMeterViewModel(_viewModel.Devices);
+        var win = new MiniMeterWindow(vm, RestoreFromTray);
+        win.Closed += (_, _) => _miniMeterWindow = null;
+        _miniMeterWindow = win;
+        win.Show();
     }
 
     private void ReportButton_Click(object sender, RoutedEventArgs e)

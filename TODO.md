@@ -166,7 +166,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 10. Mini meter window
 
-- [ ] **Always-on-top mini meter window.** A compact floating window with one live dB level bar per active device (plus mute status) for watching during a call.
+- [x] **Always-on-top mini meter window.** Added `ViewModels/MiniMeterViewModel.cs` and `Views/MiniMeterWindow.xaml`, a compact floating `Topmost` window (accessible from the **Mini meter** toolbar button and system tray menu) showing live dB level bars and direct mute toggles for every active output and input device, with pin/unpin toggle and live theme sync.
 
 ---
 
