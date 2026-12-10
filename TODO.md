@@ -178,7 +178,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 12. Architecture, performance & testability
 
-- [ ] **Consolidate duplicated Core Audio COM interop.** Extract duplicated `IMMDeviceEnumeratorRaw`, `IMMDeviceRaw`, `IDeviceTopology`, `IConnector`, and `IPart` declarations from `AudioClient2.cs`, `EndpointPropertyReader.cs`, `DeviceTopology.cs`, and `BluetoothAudioControl.cs` into a shared `Interop/CoreAudioNative.cs` with one safe singleton enumerator activator.
+- [x] **Consolidate duplicated Core Audio COM interop.** Extracted `IMMDeviceEnumeratorRaw`, `IMMDeviceRaw`, `IPropertyStoreRaw`, `RawPropVariant`, `IDeviceTopology`, `IConnector`, `IPart`, `IPartsList`, `IControlInterface`, and one safe singleton `CoreAudioNative.CreateEnumerator()` / `Activate<T>()` into `Interop/CoreAudioNative.cs`, removing the duplicated declarations from `AudioClient2.cs`, `EndpointPropertyReader.cs`, `DeviceTopology.cs`, and `BluetoothAudioControl.cs`.
 - [ ] **Decompose `MainViewModel` (2,193 lines) and `MainWindow.xaml` (1,447 lines).**
   - Split each side panel into its own ViewModel + `UserControl` (`Properties`, `Events`, `Processes`, `Recordings`, `Driver`, `Settings`) plus focused `AudioTestCoordinator` and `MicPrimingController` classes.
   - Replace code-behind `*_Click` handlers and `async void` event handlers with `ICommand` / async commands (e.g., `RelayCommand` or `CommunityToolkit.Mvvm` source generators).

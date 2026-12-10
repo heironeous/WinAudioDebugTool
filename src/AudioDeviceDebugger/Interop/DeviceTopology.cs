@@ -12,13 +12,9 @@ namespace AudioDeviceDebugger.Interop;
 /// </summary>
 internal static class DeviceTopologyReader
 {
-    private const int ClsCtxAll = 0x17;
     private const int PartTypeConnector = 0;
     private const int ConnectorSoftwareIo = 3;
     private const int MaxParts = 200; // a cycle guard; real topologies have a few dozen parts
-
-    // Created by CLSID: NAudio already declares a class for it (lesson 2).
-    private static readonly Guid ClsidMMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
 
     internal static readonly Guid IidAudioVolumeLevel = new("7FB7B48F-531D-44A2-BCB3-5AD5A134B3DC");
     internal static readonly Guid IidAudioMute = new("DF45AEEA-B74A-4B6B-AFAD-2366B6AA012E");
@@ -101,25 +97,15 @@ internal static class DeviceTopologyReader
     /// part: it is released afterwards.</summary>
     private static void Walk(string endpointId, bool isOutput, Action<IPart> visit)
     {
-        var enumerator = CreateEnumerator();
+        var enumerator = CoreAudioNative.CreateEnumerator();
         var toRelease = new List<object>();
         try
         {
             Check(enumerator.GetDevice(endpointId, out var device));
             toRelease.Add(device);
-            var iid = typeof(IDeviceTopology).GUID;
-            Check(device.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out var unknown));
-            object topology;
-            try
-            {
-                topology = Marshal.GetObjectForIUnknown(unknown);
-            }
-            finally
-            {
-                Marshal.Release(unknown);
-            }
+            var topology = CoreAudioNative.Activate<IDeviceTopology>(device, typeof(IDeviceTopology).GUID);
             toRelease.Add(topology);
-            Check(((IDeviceTopology)topology).GetConnector(0, out var endpointConnector));
+            Check(topology.GetConnector(0, out var endpointConnector));
             toRelease.Add(endpointConnector);
             Check(endpointConnector.GetConnectedTo(out var filterConnector));
 
@@ -259,7 +245,7 @@ internal static class DeviceTopologyReader
 
     private static object? Activate(IPart part, Guid iid)
     {
-        if (part.Activate(ClsCtxAll, ref iid, out var unknown) < 0 || unknown == IntPtr.Zero) return null;
+        if (part.Activate(CoreAudioNative.ClsCtxAll, ref iid, out var unknown) < 0 || unknown == IntPtr.Zero) return null;
         try
         {
             return Marshal.GetObjectForIUnknown(unknown);
@@ -285,78 +271,7 @@ internal static class DeviceTopologyReader
 
     private static string? TryGetGlobalId(IPart part) => part.GetGlobalId(out string? id) >= 0 ? id : null;
 
-    // Never released: the enumerator is a singleton, and creating it by CLSID can hand back the same RCW that
-    // NAudio's MMDeviceEnumerator wraps (lesson 15); ReleaseComObject on it would break NAudio's.
-    private static IMMDeviceEnumeratorRaw CreateEnumerator() =>
-        (IMMDeviceEnumeratorRaw)Activator.CreateInstance(Type.GetTypeFromCLSID(ClsidMMDeviceEnumerator, throwOnError: true)!)!;
-
     private static void Check(int hr) => Marshal.ThrowExceptionForHR(hr);
-
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumeratorRaw
-    {
-        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
-        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr endpoint);
-        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDeviceRaw device);
-    }
-
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceRaw
-    {
-        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, out IntPtr instance);
-    }
-
-    [ComImport, Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IDeviceTopology
-    {
-        [PreserveSig] int GetConnectorCount(out uint count);
-        [PreserveSig] int GetConnector(uint index, out IConnector connector);
-        [PreserveSig] int GetSubunitCount(out uint count);
-        [PreserveSig] int GetSubunit(uint index, out IntPtr subunit);
-        [PreserveSig] int GetPartById(uint id, out IntPtr part);
-        [PreserveSig] int GetDeviceId([MarshalAs(UnmanagedType.LPWStr)] out string deviceId);
-    }
-
-    [ComImport, Guid("9C2C4058-23F5-41DE-877A-DF3AF236A09E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IConnector
-    {
-        [PreserveSig] int GetType(out int type);
-        [PreserveSig] int GetDataFlow(out int flow);
-        [PreserveSig] int ConnectTo(IConnector connectTo);
-        [PreserveSig] int Disconnect();
-        [PreserveSig] int IsConnected(out bool connected);
-        [PreserveSig] int GetConnectedTo(out IConnector connectedTo);
-    }
-
-    [ComImport, Guid("AE2DE0E4-5BCA-4F2D-AA46-5D13F8FDB3A9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPart
-    {
-        [PreserveSig] int GetName([MarshalAs(UnmanagedType.LPWStr)] out string? name);
-        [PreserveSig] int GetLocalId(out uint id);
-        [PreserveSig] int GetGlobalId([MarshalAs(UnmanagedType.LPWStr)] out string? id);
-        [PreserveSig] int GetPartType(out int type);
-        [PreserveSig] int GetSubType(out Guid subType);
-        [PreserveSig] int GetControlInterfaceCount(out uint count);
-        [PreserveSig] int GetControlInterface(uint index, out IControlInterface? controlInterface);
-        [PreserveSig] int EnumPartsIncoming(out IPartsList? parts);
-        [PreserveSig] int EnumPartsOutgoing(out IPartsList? parts);
-        [PreserveSig] int GetTopologyObject(out IDeviceTopology? topology);
-        [PreserveSig] int Activate(int clsContext, ref Guid iid, out IntPtr instance);
-    }
-
-    [ComImport, Guid("6DAA848C-5EB0-45CC-AEA5-998A2CDA1FFB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPartsList
-    {
-        [PreserveSig] int GetCount(out uint count);
-        [PreserveSig] int GetPart(uint index, out IPart part);
-    }
-
-    [ComImport, Guid("45D37C3F-5140-444A-AE24-400789F3CBF3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IControlInterface
-    {
-        [PreserveSig] int GetName([MarshalAs(UnmanagedType.LPWStr)] out string? name);
-        [PreserveSig] int GetIID(out Guid iid);
-    }
 
     // IPerChannelDbLevel's methods; IAudioVolumeLevel adds none.
     [ComImport, Guid("7FB7B48F-531D-44A2-BCB3-5AD5A134B3DC"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

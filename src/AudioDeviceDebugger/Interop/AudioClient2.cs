@@ -117,13 +117,9 @@ internal struct AudioEffectNative
     public int State; // AUDIO_EFFECT_STATE: 0 off, 1 on
 }
 
-/// <summary>Activates an <see cref="IAudioClient2Native"/> on an endpoint by device ID.</summary>
+/// <summary>Activates an <see cref="IAudioClient2Native"/> or <see cref="IAudioClient3Native"/> on an endpoint by device ID.</summary>
 internal static class AudioClient2Activator
 {
-    private const int ClsctxAll = 23;
-
-    // Created by CLSID, not via a [ComImport] class — see lesson 2 in CLAUDE.md / EndpointPropertyReader.
-    private static readonly Guid ClsidMMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
     private static readonly Guid IidAudioClient2 = typeof(IAudioClient2Native).GUID;
     private static readonly Guid IidAudioClient3 = typeof(IAudioClient3Native).GUID;
 
@@ -133,43 +129,17 @@ internal static class AudioClient2Activator
 
     private static T Activate<T>(string deviceId, Guid iid)
     {
-        var enumerator = (IMMDeviceEnumeratorForActivation)Activator.CreateInstance(
-            Type.GetTypeFromCLSID(ClsidMMDeviceEnumerator, throwOnError: true)!)!;
-        IMMDeviceForActivation? device = null;
+        var enumerator = CoreAudioNative.CreateEnumerator();
+        IMMDeviceRaw? device = null;
         try
         {
             Marshal.ThrowExceptionForHR(enumerator.GetDevice(deviceId, out device));
-            Marshal.ThrowExceptionForHR(device.Activate(ref iid, ClsctxAll, IntPtr.Zero, out var instance));
-            try
-            {
-                return (T)Marshal.GetObjectForIUnknown(instance);
-            }
-            finally
-            {
-                Marshal.Release(instance);
-            }
+            return CoreAudioNative.Activate<T>(device, iid);
         }
         finally
         {
             if (device is not null) Marshal.ReleaseComObject(device);
-            // Never release the enumerator: CLSID_MMDeviceEnumerator is a singleton, and creating it by CLSID
-            // can hand back the same RCW that NAudio's MMDeviceEnumerator wraps (lesson 15); ReleaseComObject
-            // on it would detach NAudio's wrapper.
         }
-    }
-
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumeratorForActivation
-    {
-        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
-        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr endpoint);
-        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDeviceForActivation device);
-    }
-
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceForActivation
-    {
-        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, out IntPtr instance);
     }
 }
 

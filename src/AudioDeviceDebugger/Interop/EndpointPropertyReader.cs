@@ -21,12 +21,7 @@ internal sealed class EndpointPropertyReader : IDisposable
     private const ushort VtClsid = 72;
     private const ushort VtBlob = 65;
 
-    // Created by CLSID rather than via a [ComImport] class: NAudio already declares a class for this CLSID, and
-    // the runtime hands back an RCW of *that* type, which can't be cast to a second ComImport class.
-    private static readonly Guid ClsidMMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
-
-    private IMMDeviceEnumeratorRaw? _enumerator =
-        (IMMDeviceEnumeratorRaw)Activator.CreateInstance(Type.GetTypeFromCLSID(ClsidMMDeviceEnumerator, throwOnError: true)!)!;
+    private IMMDeviceEnumeratorRaw? _enumerator = CoreAudioNative.CreateEnumerator();
 
     public string? TryGetString(string deviceId, PropertyKey key) =>
         Read(deviceId, key, value => value.vt == VtLpwstr ? Marshal.PtrToStringUni(value.pointerValue) : null);
@@ -70,7 +65,7 @@ internal sealed class EndpointPropertyReader : IDisposable
             }
             finally
             {
-                PropVariantClear(ref value);
+                CoreAudioNative.PropVariantClear(ref value);
             }
         }
         catch
@@ -86,47 +81,7 @@ internal sealed class EndpointPropertyReader : IDisposable
 
     public void Dispose()
     {
-        // Never ReleaseComObject on _enumerator: CLSID_MMDeviceEnumerator is a singleton, and creating it by CLSID
-        // can hand back the same RCW that NAudio's MMDeviceEnumerator wraps (lesson 15); releasing it here would
-        // detach NAudio's wrapper.
+        // Never ReleaseComObject on _enumerator (shared CLSID_MMDeviceEnumerator singleton).
         _enumerator = null;
-    }
-
-    [DllImport("ole32.dll")]
-    private static extern int PropVariantClear(ref RawPropVariant pvar);
-
-    /// <summary>PROPVARIANT layout (24 bytes on x64): the first union member, and the second (a BLOB's pointer).</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RawPropVariant
-    {
-        public ushort vt;
-        public ushort reserved1;
-        public ushort reserved2;
-        public ushort reserved3;
-        public IntPtr pointerValue;
-        public IntPtr padding;
-    }
-
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumeratorRaw
-    {
-        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
-        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr endpoint);
-        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDeviceRaw device);
-    }
-
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceRaw
-    {
-        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, out IntPtr instance);
-        [PreserveSig] int OpenPropertyStore(int access, out IPropertyStoreRaw store);
-    }
-
-    [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPropertyStoreRaw
-    {
-        [PreserveSig] int GetCount(out int count);
-        [PreserveSig] int GetAt(int index, out PropertyKey key);
-        [PreserveSig] int GetValue(ref PropertyKey key, out RawPropVariant value);
     }
 }
