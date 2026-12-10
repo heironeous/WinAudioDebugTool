@@ -735,6 +735,33 @@ public partial class MainWindow : Window
 
     private void RestoreDefaultFormatButton_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreDefaultFormat();
 
+    private void TestExclusiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || _viewModel.SelectedEndpointSettings is not { IsOutput: true } settings) return;
+
+        if (_viewModel.IsSelectedDeviceTesting && _viewModel.SelectedDevice is { } selected)
+        {
+            _ = _viewModel.ToggleTestAsync(selected);
+            return;
+        }
+
+        var formats = settings.Formats.Count > 0
+            ? settings.Formats
+            : settings.CurrentFormat is { } cur ? new[] { cur } : Array.Empty<EndpointFormat>();
+        if (formats.Count == 0) return;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var format in formats)
+        {
+            var captured = format;
+            bool isCurrent = captured.SameChoiceAs(settings.CurrentFormat);
+            var item = new MenuItem { Header = isCurrent ? $"{captured.Label} (current)" : captured.Label, IsChecked = isCurrent };
+            item.Click += (_, _) => _ = _viewModel.TestExclusiveModeAsync(captured);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
     private void CenterBalanceButton_Click(object sender, RoutedEventArgs e) => _viewModel.CenterSelectedChannelBalance();
 
     private void OpenSpatialSoundSettingsButton_Click(object sender, RoutedEventArgs e) =>

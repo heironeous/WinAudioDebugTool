@@ -8,6 +8,10 @@ public interface IAudioTestService
     /// ends by itself after the clip (~5.5 s), or early when <see cref="AudioTestSession.Stop"/> is called.</summary>
     AudioTestSession StartTestSound(string outputDeviceId);
 
+    /// <summary>Verifies an output actually opens and plays in WASAPI exclusive mode at <paramref name="format"/>
+    /// (handling <c>AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED</c> retry).</summary>
+    AudioTestSession StartExclusiveTestSound(string outputDeviceId, EndpointFormat format);
+
     /// <summary>Starts recording from the given input device; when recording ends (by itself after
     /// <paramref name="duration"/>, or via <see cref="AudioTestSession.Stop"/> when <paramref name="duration"/> is
     /// <see cref="TimeSpan.Zero"/> for manual stop) the captured audio is played back through

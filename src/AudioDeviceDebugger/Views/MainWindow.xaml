@@ -1642,6 +1642,30 @@
                                                   Margin="0,4,0,2" ToolTip="An exclusive-mode app may take the device even while other apps are playing or recording on it">
                                             <TextBlock Text="Give exclusive-mode apps priority" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
                                         </CheckBox>
+                                        <DockPanel LastChildFill="False" Margin="0,6,0,0"
+                                                   Visibility="{Binding IsOutput, Converter={StaticResource BoolToVisibility}}">
+                                            <Button Click="TestExclusiveButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                                    IsEnabled="{Binding CanChangeExclusivePriority}" ToolTipService.ShowOnDisabled="True"
+                                                    ToolTip="Verify this output actually opens and plays in WASAPI exclusive mode at a chosen format (not just IsFormatSupported)"
+                                                    AutomationProperties.Name="Test exclusive playback">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <TextBlock FontSize="{StaticResource FontLabel}" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="Test exclusive playback"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DataContext.IsSelectedDeviceTesting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                        <Setter Property="Text" Value="Stop test"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </DockPanel>
+                                            </Button>
+                                        </DockPanel>
 
                                         <TextBlock Text="Audio enhancements" Style="{StaticResource SettingsHeading}"/>
                                         <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding EnhancementsEnabled}" IsEnabled="{Binding CanChangeEnhancements}"

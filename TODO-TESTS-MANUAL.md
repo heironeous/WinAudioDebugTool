@@ -66,3 +66,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Speak and verify low-latency sidetone plays cleanly; adjust the **Monitor level** slider (0–150%) and verify gain responds smoothly.
   - Toggle **Audio enhancements**, **AGC**, **Boost**, or **Shared-mode format** while listening and verify sidetone resumes automatically and the sound changes immediately.
   - Select laptop speakers as monitor output and verify the amber **Feedback warning** appears; click **Stop** (or **Stop listening**) and verify capture/render closes cleanly.
+- [ ] **Exclusive-mode playback test (Device Settings tab):**
+  - Select an active output with exclusive mode allowed, open **Device Settings → Exclusive mode**, click **Test exclusive playback ▾**, and pick the current format (and another supported rate/depth if offered).
+  - Verify the test clip plays cleanly in exclusive mode, other apps' sound is bypassed while it plays, and the Events tab logs the buffer size/period and pass verdict.
+  - Uncheck **Allow apps to take exclusive control of this device**, verify **Test exclusive playback** disables cleanly (or fails with `AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED` if disallowed externally).

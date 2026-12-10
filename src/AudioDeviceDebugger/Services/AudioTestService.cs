@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using AudioDeviceDebugger.Interop;
 using AudioDeviceDebugger.Models;
 using NAudio.CoreAudioApi;
@@ -24,6 +25,9 @@ public sealed class AudioTestService : IAudioTestService
 
     public AudioTestSession StartTestSound(string outputDeviceId) =>
         new(AudioTestPhase.PlayingTestSound, session => PlayTestSound(outputDeviceId, session));
+
+    public AudioTestSession StartExclusiveTestSound(string outputDeviceId, EndpointFormat format) =>
+        new(AudioTestPhase.PlayingTestSound, session => PlayExclusiveTestSound(outputDeviceId, format, session));
 
     public AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
         new(AudioTestPhase.Recording, session => RecordAndPlayback(inputDeviceId, outputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
@@ -543,6 +547,139 @@ public sealed class AudioTestService : IAudioTestService
             throw new PlaybackFailedException(outputName, elapsed, error);
         }
         return (false, elapsed);
+    }
+
+    private static TestOutcome PlayExclusiveTestSound(string outputDeviceId, EndpointFormat format, AudioTestSession session)
+    {
+        const int ShareModeExclusive = 1;
+        const int StreamFlagsEventCallback = 0x00040000;
+        const uint BufferFlagsSilent = 2;
+
+        string outputName = NameOf(outputDeviceId);
+        IAudioClient2Native? client = null;
+        IAudioRenderClientNative? renderClient = null;
+        IntPtr formatPtr = IntPtr.Zero;
+
+        try
+        {
+            byte[] formatBytes = format.ToBytes();
+            formatPtr = Marshal.AllocCoTaskMem(formatBytes.Length);
+            Marshal.Copy(formatBytes, 0, formatPtr, formatBytes.Length);
+
+            client = AudioClient2Activator.Activate(outputDeviceId);
+            Marshal.ThrowExceptionForHR(client.GetDevicePeriod(out long defaultPeriod, out _));
+            long period = defaultPeriod > 0 ? defaultPeriod : 100_000; // fallback 10 ms
+
+            int hr = client.Initialize(ShareModeExclusive, StreamFlagsEventCallback, period, period, formatPtr, IntPtr.Zero);
+            if (hr == AudioErrorText.BufferSizeNotAligned)
+            {
+                // Official WASAPI exclusive-mode retry: ask the driver for its aligned frame count, compute the exact
+                // 100-ns period, release and re-activate IAudioClient, then re-initialize.
+                Marshal.ThrowExceptionForHR(client.GetBufferSize(out uint alignedFrames));
+                period = SampleFormatEncoder.AlignedPeriod100Ns(alignedFrames, format.SampleRate);
+                Marshal.ReleaseComObject(client);
+                client = AudioClient2Activator.Activate(outputDeviceId);
+                hr = client.Initialize(ShareModeExclusive, StreamFlagsEventCallback, period, period, formatPtr, IntPtr.Zero);
+            }
+            Marshal.ThrowExceptionForHR(hr);
+
+            Marshal.ThrowExceptionForHR(client.GetBufferSize(out uint bufferFrames));
+            using var waitEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
+            Marshal.ThrowExceptionForHR(client.SetEventHandle(waitEvent.SafeWaitHandle.DangerousGetHandle()));
+
+            Guid iidRender = typeof(IAudioRenderClientNative).GUID;
+            Marshal.ThrowExceptionForHR(client.GetService(ref iidRender, out object serviceObj));
+            renderClient = (IAudioRenderClientNative)serviceObj;
+
+            var music = TestMusic.Create(WaveFormat.CreateIeeeFloatWaveFormat(format.SampleRate, format.Channels));
+            int frameBytes = SampleFormatEncoder.FrameSizeBytes(format);
+            var floatBuf = new float[bufferFrames * format.Channels];
+            var byteBuf = new byte[bufferFrames * frameBytes];
+
+            // Pre-fill the initial exclusive buffer before starting the clock.
+            bool finished = FillExclusiveBuffer(renderClient, music, format, bufferFrames, floatBuf, byteBuf, out _);
+
+            var stop = session.CurrentStopToken;
+            var handles = new WaitHandle[] { waitEvent, stop.WaitHandle };
+            Marshal.ThrowExceptionForHR(client.Start());
+            var started = DateTime.UtcNow;
+            double periodMs = period / 10_000.0;
+            session.Report($"Exclusive playback started ({format.Label}, buffer {bufferFrames} frames / {periodMs:0.#} ms)");
+
+            bool stoppedEarly = false;
+            int trailingSilentBuffers = 0;
+
+            while (true)
+            {
+                int signalled = WaitHandle.WaitAny(handles, TimeSpan.FromSeconds(2));
+                if (signalled == 1)
+                {
+                    stoppedEarly = true;
+                    break;
+                }
+                if (signalled == WaitHandle.WaitTimeout)
+                {
+                    throw new PlaybackFailedException(outputName, DateTime.UtcNow - started, null);
+                }
+
+                if (finished)
+                {
+                    Marshal.ThrowExceptionForHR(renderClient.GetBuffer(bufferFrames, out _));
+                    Marshal.ThrowExceptionForHR(renderClient.ReleaseBuffer(bufferFrames, BufferFlagsSilent));
+                    trailingSilentBuffers++;
+                    if (trailingSilentBuffers >= 2) break;
+                }
+                else
+                {
+                    finished = FillExclusiveBuffer(renderClient, music, format, bufferFrames, floatBuf, byteBuf, out _);
+                }
+            }
+
+            client.Stop();
+            var elapsed = DateTime.UtcNow - started;
+            return stoppedEarly
+                ? TestOutcome.Ok($"Exclusive-mode playback on \"{outputName}\" ({format.Label}) stopped after {elapsed.TotalSeconds:0.0} s.")
+                : TestOutcome.Ok($"Exclusive-mode playback succeeded on \"{outputName}\" ({format.Label}, {bufferFrames} frames / {periodMs:0.#} ms).");
+        }
+        catch (PlaybackFailedException ex)
+        {
+            return TestOutcome.Fail($"Exclusive-mode test failed on \"{outputName}\" ({format.Label}): {ex.Message}.");
+        }
+        catch (Exception ex)
+        {
+            return TestOutcome.Fail($"Exclusive-mode test failed on \"{outputName}\" ({format.Label}): {AudioErrorText.Describe(ex)}.");
+        }
+        finally
+        {
+            if (renderClient is not null) Marshal.ReleaseComObject(renderClient);
+            if (client is not null) Marshal.ReleaseComObject(client);
+            if (formatPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(formatPtr);
+        }
+    }
+
+    private static bool FillExclusiveBuffer(
+        IAudioRenderClientNative renderClient,
+        ISampleProvider source,
+        EndpointFormat format,
+        uint bufferFrames,
+        float[] floatBuf,
+        byte[] byteBuf,
+        out int framesWritten)
+    {
+        int samplesNeeded = (int)bufferFrames * format.Channels;
+        int read = source.Read(floatBuf, 0, samplesNeeded);
+        if (read < samplesNeeded)
+        {
+            Array.Clear(floatBuf, read, samplesNeeded - read);
+        }
+
+        int bytes = SampleFormatEncoder.Encode(floatBuf.AsSpan(0, samplesNeeded), format, byteBuf);
+        Marshal.ThrowExceptionForHR(renderClient.GetBuffer(bufferFrames, out IntPtr dataPtr));
+        Marshal.Copy(byteBuf, 0, dataPtr, bytes);
+        Marshal.ThrowExceptionForHR(renderClient.ReleaseBuffer(bufferFrames, 0));
+
+        framesWritten = read / format.Channels;
+        return read < samplesNeeded;
     }
 
     private static string FormatText(WaveFormat format) =>

@@ -63,6 +63,13 @@ internal interface IAudioCaptureClientNative
     [PreserveSig] int GetNextPacketSize(out uint frames);
 }
 
+[ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioRenderClientNative
+{
+    [PreserveSig] int GetBuffer(uint numFramesRequested, out IntPtr data);
+    [PreserveSig] int ReleaseBuffer(uint numFramesWritten, uint flags);
+}
+
 /// <summary>IAudioEffectsManager (Windows 11): lists the effects the audio engine applies to one stream.</summary>
 [ComImport, Guid("4460B3AE-4B44-4527-8676-7548A8ACD260"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IAudioEffectsManagerNative

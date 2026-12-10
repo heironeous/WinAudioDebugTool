@@ -1396,6 +1396,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Stops any active test on the selected device, or runs an exclusive-mode playback test at
+    /// <paramref name="format"/> to verify the output genuinely opens and renders in exclusive mode.</summary>
+    public async Task TestExclusiveModeAsync(EndpointFormat format)
+    {
+        var row = SelectedDevice;
+        if (row is null || !row.IsOutput || !row.IsActive) return;
+
+        string id = row.Device.Id;
+        if (_activeTests.TryGetValue(id, out var running))
+        {
+            running.Stop();
+            return;
+        }
+
+        string name = row.Device.FriendlyName;
+        await RunTestAsync(id, name, _testService.StartExclusiveTestSound(id, format),
+            $"Testing exclusive-mode playback on \"{name}\" at {format.Label}… click Stop to end early.",
+            $"Exclusive-mode test ({format.Label})");
+    }
+
     /// <summary>Tracks a running test (row button state, channel highlight, status) until it completes; keeps a
     /// mic test's recording for per-channel playback.</summary>
     private async Task RunTestAsync(string id, string deviceName, AudioTestSession session, string startStatus, string testLabel)

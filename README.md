@@ -91,7 +91,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   puts it on the clipboard as text for a bug report (it contains device instance IDs). For a disconnected (**Not present**) endpoint, **Remove ghost** (admin) uninstalls the stale device node from Windows.
 - **Device Settings** — the per-device settings Windows keeps several menus deep in the old Sound control panel, for an active device:
   its **shared-mode format** (the sample rate and bit depth Windows mixes at, from the formats its driver accepts, with
-  **Restore default**), whether apps may take **exclusive control** of it (and get priority), **audio
+  **Restore default**), whether apps may take **exclusive control** of it (and get priority, plus **Test exclusive playback** to verify an output genuinely opens and plays in WASAPI exclusive mode at a chosen format), **audio
   enhancements** on or off (the driver's effects), **spatial sound** status (Off / Windows Sonic / Dolby Atmos / DTS:X and available encoders, with a shortcut to Windows Sound settings), and **channel balance** sliders with an **Unbalanced** warning and **Center balance** button when channels differ. Changes apply at once and are logged in the Events tab; apps'
   streams on the device restart when the format or the enhancements change. No admin rights needed. A driver can
   still refuse a format it accepts in exclusive mode (the app says so and keeps the old one). **Hardware controls**
