@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
+using ICommand = System.Windows.Input.ICommand;
 using System.Windows.Threading;
 using AudioDeviceDebugger.Interop;
 using AudioDeviceDebugger.Models;
@@ -45,6 +46,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IAudioGlitchMonitor _glitchMonitor;
     private readonly IWindowsSystemLogService _systemLogService;
     private readonly AudioAnomalyDetector _anomalyDetector = new();
+    private readonly MicPrimingController _micPrimingController;
+    private readonly AudioTestCoordinator _testCoordinator = new();
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
@@ -145,6 +148,60 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (!_volumeCoalescer.HasPending) _volumeFlushTimer.Stop();
         };
 
+        _micPrimingController = new MicPrimingController(
+            _primingPreferences,
+            _testService,
+            id => _knownDevices.TryGetValue(id, out var d) ? d : null,
+            id => _activeTests.ContainsKey(id),
+            SessionsOf,
+            UpdateCaptureStream,
+            (id, kind, source, detail) => LogForDevice(id, kind, source, detail),
+            msg => SetStatus(msg),
+            settleDelay: PrimeSettleDelay,
+            primeDuration: PrimeDuration,
+            releaseDelay: PrimeReleaseDelay);
+
+        PropertiesPanel = new PropertiesPanelViewModel();
+        DriverPanel = new DriverPanelViewModel();
+        ProcessesPanel = new ProcessesPanelViewModel();
+        RecordingsPanel = new RecordingsPanelViewModel();
+
+        // Bindable ICommands replacing boilerplate code-behind *_Click and async void handlers.
+        RefreshCommand = new RelayCommand(Refresh);
+        SetDefaultCommand = new RelayCommand(() => SetSelectedAsDefault(DefaultRoles.Default));
+        SetCommsCommand = new RelayCommand(() => SetSelectedAsDefault(DefaultRoles.Communications));
+        SetBothCommand = new RelayCommand(() => SetSelectedAsDefault(DefaultRoles.Both));
+        ToggleBluetoothCommand = new AsyncRelayCommand(ToggleBluetoothConnectionAsync, onError: ex => SetStatus($"Bluetooth error: {ex.Message}"));
+        ToggleEndpointEnabledCommand = new RelayCommand(ToggleSelectedEndpointEnabled);
+        ToggleAutoMonitorMicCommand = new RelayCommand(() => AutoMonitorSelectedMic = !AutoMonitorSelectedMic);
+        ToggleTestCommand = new AsyncRelayCommand<DeviceRowViewModel>(
+            row => row is not null ? ToggleTestAsync(row) : Task.CompletedTask,
+            onError: ex => SetStatus($"Test error: {ex.Message}"));
+        ToggleChannelTestCommand = new AsyncRelayCommand<ChannelPeakViewModel>(
+            ch => ToggleChannelTestAsync(ch),
+            onError: ex => SetStatus($"Channel test error: {ex.Message}"));
+        CycleChannelsCommand = new AsyncRelayCommand(
+            () => ToggleChannelTestAsync(null),
+            onError: ex => SetStatus($"Channel test error: {ex.Message}"));
+        ToggleRecordAbCommand = new AsyncRelayCommand(ToggleRecordAbAsync, onError: ex => SetStatus($"Recording error: {ex.Message}"));
+        ClearTakesCommand = new RelayCommand(ClearSelectedTakes);
+        LatencyTestCommand = new AsyncRelayCommand(MeasureAcousticLatencyAsync, onError: ex => SetStatus($"Latency test error: {ex.Message}"));
+        HeadsetModeAbCommand = new AsyncRelayCommand(ToggleHeadsetModeAbAsync, onError: ex => SetStatus($"Headset A/B error: {ex.Message}"));
+        ToggleTakePlaybackCommand = new AsyncRelayCommand<TakeRowViewModel>(
+            line => line is not null ? ToggleTakePlaybackAsync(line) : Task.CompletedTask,
+            onError: ex => SetStatus($"Playback error: {ex.Message}"));
+        ToggleGlitchMonitorCommand = new RelayCommand(ToggleGlitchMonitor);
+        ExitEventHistoryCommand = new RelayCommand(() => EventLog.ExitHistoryMode());
+        OpenLogFolderCommand = new RelayCommand(OpenEventLogFolder);
+        ClearEventsCommand = new RelayCommand(() => EventLog.Clear());
+        StopMirrorCommand = new RelayCommand(StopMirroringAudio);
+        ToggleMicMonitorCommand = new RelayCommand(ToggleSelectedMicMonitor);
+        StopMicMonitorCommand = new RelayCommand(StopMicMonitor);
+        RestoreDefaultFormatCommand = new RelayCommand(RestoreDefaultFormat);
+        TestRawPlaybackCommand = new AsyncRelayCommand(TestRawPlaybackAsync, onError: ex => SetStatus($"Raw playback error: {ex.Message}"));
+        CenterBalanceCommand = new RelayCommand(CenterSelectedChannelBalance);
+        OpenSpatialSoundSettingsCommand = new RelayCommand(() => OpenWindowsSetting(WindowsSettingTarget.SoundSettings));
+
         _enumerationService.DevicesChanged += OnDevicesChanged;
         _enumerationService.EndpointNotified += OnEndpointNotified;
         _levelMeterService.LevelsUpdated += OnLevelsUpdated;
@@ -173,6 +230,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>The event timeline (device, default, volume and test events), shown in the EVENTS panel.</summary>
     public EventLogViewModel EventLog { get; } = new();
+
+    public PropertiesPanelViewModel PropertiesPanel { get; }
+    public DriverPanelViewModel DriverPanel { get; }
+    public ProcessesPanelViewModel ProcessesPanel { get; }
+    public RecordingsPanelViewModel RecordingsPanel { get; }
+    internal AudioTestCoordinator TestCoordinator => _testCoordinator;
+    internal MicPrimingController MicPriming => _micPrimingController;
+
+    public ICommand RefreshCommand { get; }
+    public ICommand SetDefaultCommand { get; }
+    public ICommand SetCommsCommand { get; }
+    public ICommand SetBothCommand { get; }
+    public ICommand ToggleBluetoothCommand { get; }
+    public ICommand ToggleEndpointEnabledCommand { get; }
+    public ICommand ToggleAutoMonitorMicCommand { get; }
+    public ICommand ToggleTestCommand { get; }
+    public ICommand ToggleChannelTestCommand { get; }
+    public ICommand CycleChannelsCommand { get; }
+    public ICommand ToggleRecordAbCommand { get; }
+    public ICommand ClearTakesCommand { get; }
+    public ICommand LatencyTestCommand { get; }
+    public ICommand HeadsetModeAbCommand { get; }
+    public ICommand ToggleTakePlaybackCommand { get; }
+    public ICommand ToggleGlitchMonitorCommand { get; }
+    public ICommand ExitEventHistoryCommand { get; }
+    public ICommand OpenLogFolderCommand { get; }
+    public ICommand ClearEventsCommand { get; }
+    public ICommand StopMirrorCommand { get; }
+    public ICommand ToggleMicMonitorCommand { get; }
+    public ICommand StopMicMonitorCommand { get; }
+    public ICommand RestoreDefaultFormatCommand { get; }
+    public ICommand TestRawPlaybackCommand { get; }
+    public ICommand CenterBalanceCommand { get; }
+    public ICommand OpenSpatialSoundSettingsCommand { get; }
 
     // Every endpoint ever seen (never pruned), so events for a removed device can still be named, and a state
     // change can show the state it changed *from* (the notification is logged before the debounced Refresh).
@@ -501,7 +592,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsSelectedMicMeterOpen =>
         _autoMonitorSelectedMic && !_isWindowMinimized
         && SelectedDevice is { IsOutput: false, IsActive: true } row
-        && !_primingMics.Contains(row.Device.Id);
+        && !_micPrimingController.IsPriming(row.Device.Id);
 
     public bool IsSelectedMicMeterPaused =>
         !_autoMonitorSelectedMic && SelectedDevice is { IsOutput: false, IsActive: true };
@@ -509,7 +600,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateCaptureStream() =>
         _levelMeterService.SetCaptureStreamDevice(
             _autoMonitorSelectedMic && !_isWindowMinimized && SelectedDevice?.Device.Direction == AudioDirection.Input
-                                    && !_primingMics.Contains(SelectedDevice.Device.Id)
+                                    && !_micPrimingController.IsPriming(SelectedDevice.Device.Id)
                 ? SelectedDevice.Device.Id
                 : null);
 
@@ -596,95 +687,67 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private IReadOnlyList<PropertyEntry>? _selectedDeviceProperties;
-    private string _propertySearchText = "";
-    private bool _knownPropertyKeysOnly;
-
     /// <summary>The selected device's property-store dump; null while the panel is closed or still loading.</summary>
     public IReadOnlyList<PropertyEntry>? SelectedDeviceProperties
     {
-        get => _selectedDeviceProperties;
+        get => PropertiesPanel.AllProperties;
         private set
         {
-            if (SetField(ref _selectedDeviceProperties, value))
-            {
-                OnPropertyChanged(nameof(FilteredDeviceProperties));
-                OnPropertyChanged(nameof(PropertiesCountText));
-            }
+            if (ReferenceEquals(PropertiesPanel.AllProperties, value)) return;
+            PropertiesPanel.AllProperties = value;
+            OnPropertyChanged(nameof(SelectedDeviceProperties));
+            OnPropertyChanged(nameof(FilteredDeviceProperties));
+            OnPropertyChanged(nameof(PropertiesCountText));
         }
     }
 
     public string PropertySearchText
     {
-        get => _propertySearchText;
+        get => PropertiesPanel.SearchText;
         set
         {
             string next = value ?? "";
-            if (SetField(ref _propertySearchText, next))
-            {
-                OnPropertyChanged(nameof(FilteredDeviceProperties));
-                OnPropertyChanged(nameof(PropertiesCountText));
-            }
+            if (PropertiesPanel.SearchText == next) return;
+            PropertiesPanel.SearchText = next;
+            OnPropertyChanged(nameof(PropertySearchText));
+            OnPropertyChanged(nameof(FilteredDeviceProperties));
+            OnPropertyChanged(nameof(PropertiesCountText));
         }
     }
 
     public bool KnownPropertyKeysOnly
     {
-        get => _knownPropertyKeysOnly;
+        get => PropertiesPanel.KnownKeysOnly;
         set
         {
-            if (SetField(ref _knownPropertyKeysOnly, value))
-            {
-                OnPropertyChanged(nameof(FilteredDeviceProperties));
-                OnPropertyChanged(nameof(PropertiesCountText));
-            }
+            if (PropertiesPanel.KnownKeysOnly == value) return;
+            PropertiesPanel.KnownKeysOnly = value;
+            OnPropertyChanged(nameof(KnownPropertyKeysOnly));
+            OnPropertyChanged(nameof(FilteredDeviceProperties));
+            OnPropertyChanged(nameof(PropertiesCountText));
         }
     }
 
-    public IReadOnlyList<PropertyEntry>? FilteredDeviceProperties =>
-        FilterProperties(_selectedDeviceProperties, _propertySearchText, _knownPropertyKeysOnly);
+    public IReadOnlyList<PropertyEntry>? FilteredDeviceProperties => PropertiesPanel.FilteredProperties;
 
-    public string PropertiesCountText
-    {
-        get
-        {
-            if (_selectedDeviceProperties is null) return "";
-            var shown = FilteredDeviceProperties?.Count ?? 0;
-            return shown == _selectedDeviceProperties.Count
-                ? $"{shown} keys"
-                : $"{shown} of {_selectedDeviceProperties.Count} keys";
-        }
-    }
+    public string PropertiesCountText => PropertiesPanel.CountText;
 
-    public static IReadOnlyList<PropertyEntry>? FilterProperties(IReadOnlyList<PropertyEntry>? source, string? search, bool knownOnly)
-    {
-        if (source is null) return null;
-        string? q = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
-        if (!knownOnly && q is null) return source;
-        return source.Where(p =>
-            (!knownOnly || p.IsKnown)
-            && (q is null
-                || p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || p.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || p.RawKey.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || (p.KeyLabel?.Contains(q, StringComparison.OrdinalIgnoreCase) == true))).ToList();
-    }
+    public static IReadOnlyList<PropertyEntry>? FilterProperties(IReadOnlyList<PropertyEntry>? source, string? search, bool knownOnly) =>
+        PropertiesPanelViewModel.Filter(source, search, knownOnly);
 
-    public string FormatShownPropertiesForCopy()
-    {
-        var list = FilteredDeviceProperties;
-        if (list is null || list.Count == 0) return "";
-        return string.Join(Environment.NewLine, list.Select(p => $"{p.Name}\t{p.Value}\t{p.KeyLabel}{p.RawKey}"));
-    }
-
-    private DeviceInventory? _selectedDeviceInventory;
+    public string FormatShownPropertiesForCopy() => PropertiesPanel.FormatShownForCopy();
 
     /// <summary>The selected device's driver, USB connection and audio effects (the Driver tab); null while the tab
     /// is closed or still loading.</summary>
     public DeviceInventory? SelectedDeviceInventory
     {
-        get => _selectedDeviceInventory;
-        private set => SetField(ref _selectedDeviceInventory, value);
+        get => DriverPanel.Inventory;
+        private set
+        {
+            if (ReferenceEquals(DriverPanel.Inventory, value)) return;
+            DriverPanel.Inventory = value;
+            OnPropertyChanged(nameof(SelectedDeviceInventory));
+        }
     }
 
     private string? _statusMessage;
@@ -1633,39 +1696,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private static readonly TimeSpan PrimeDuration = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan PrimeReleaseDelay = TimeSpan.FromSeconds(0.5);
 
-    // Mics being primed: the selected mic's meter stream stays closed meanwhile (UpdateCaptureStream).
-    private readonly HashSet<string> _primingMics = new();
-
     /// <summary>The option only applies to Bluetooth mics (connected or not).</summary>
     public bool CanPrimeSelectedMic => SelectedDevice?.Device is { Direction: AudioDirection.Input, IsBluetooth: true };
 
     /// <summary>"Prime mic on connect" for the selected mic, kept per endpoint across restarts.</summary>
     public bool PrimeSelectedMicOnConnect
     {
-        get
-        {
-            if (!CanPrimeSelectedMic) return false;
-            try
-            {
-                return _primingPreferences.IsEnabled(SelectedDevice!.Device.Id);
-            }
-            catch
-            {
-                return false;
-            }
-        }
+        get => CanPrimeSelectedMic && _micPrimingController.IsEnabled(SelectedDevice!.Device.Id);
         set
         {
             if (!CanPrimeSelectedMic) return;
             var device = SelectedDevice!.Device;
             try
             {
-                _primingPreferences.SetEnabled(device.Id, value);
-                LogForDevice(device.Id, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
-                    $"Prime mic on connect: {(value ? "on" : "off")}");
-                SetStatus(value
-                    ? $"\"{device.FriendlyName}\" will be primed each time it connects (while this app is running)."
-                    : $"\"{device.FriendlyName}\" won't be primed any more.");
+                _micPrimingController.SetEnabled(device, value);
             }
             catch (Exception ex)
             {
@@ -1681,71 +1725,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PrimeSelectedMicOnConnect));
     }
 
-    /// <summary>Called when a Bluetooth mic turns Active (connected — by this app, Windows or the headset itself). If
-    /// the user turned priming on for it: waits for the connection to settle, then opens the mic for a moment and
-    /// closes it again, with this app's own meter stream on it closed meanwhile.</summary>
-    private async Task PrimeMicAfterConnectAsync(string id)
-    {
-        bool enabled;
-        try
-        {
-            enabled = _primingPreferences.IsEnabled(id);
-        }
-        catch
-        {
-            return;
-        }
-        if (!enabled || !_primingMics.Add(id)) return;
-
-        try
-        {
-            await Task.Delay(PrimeSettleDelay, _shutdown.Token);
-            if (_disposed) return;
-            if (!_knownDevices.TryGetValue(id, out var info) || info.State != DeviceConnectionState.Active)
-            {
-                LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp, "Didn't prime the mic: it disconnected again");
-                return;
-            }
-            if (_activeTests.ContainsKey(id))
-            {
-                LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp, "Didn't prime the mic: a test is using it");
-                return;
-            }
-
-            UpdateCaptureStream();
-            LogForDevice(id, AudioEventKind.MicPrimed, AudioEventSource.ThisApp,
-                $"Priming the mic after it connected: opening it for {PrimeDuration.TotalSeconds:0.#} s");
-            SetStatus($"Priming \"{info.FriendlyName}\": opening the mic for {PrimeDuration.TotalSeconds:0.#} s and closing it again…");
-            var outcome = await _testService.PrimeMicAsync(id, PrimeDuration);
-            if (_disposed) return;
-
-            // Other apps that opened the mic meanwhile keep their (first) stream: priming can't restart it.
-            var holders = SessionsOf(id)
-                .Where(s => !s.IsThisApp && !s.IsSystemSounds && s.State == AudioSessionActivity.Active)
-                .Select(s => s.AppName)
-                .Distinct()
-                .ToList();
-            string message = outcome.Message;
-            if (outcome.Success && holders.Count > 0)
-            {
-                message += $" {string.Join(", ", holders)} had it open too, so {(holders.Count == 1 ? "that stream wasn't" : "those streams weren't")} restarted.";
-            }
-            LogForDevice(id, outcome.Success ? AudioEventKind.MicPrimed : AudioEventKind.Error, AudioEventSource.ThisApp, message);
-            SetStatus($"\"{info.FriendlyName}\": {message}");
-
-            // Let the endpoint's stream shut down before this app's meter opens the mic again.
-            await Task.Delay(PrimeReleaseDelay, _shutdown.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // App is closing.
-        }
-        finally
-        {
-            _primingMics.Remove(id);
-            if (!_disposed) UpdateCaptureStream();
-        }
-    }
+    private Task PrimeMicAfterConnectAsync(string id) =>
+        _micPrimingController.PrimeAfterConnectAsync(id, _shutdown.Token);
 
     /// <summary>Schedules a Refresh shortly from now, restarting the delay if one is already pending.</summary>
     private void RequestRefresh()

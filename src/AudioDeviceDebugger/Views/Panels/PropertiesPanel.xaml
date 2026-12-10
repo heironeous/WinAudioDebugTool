@@ -1,0 +1,96 @@
+<UserControl x:Class="AudioDeviceDebugger.Views.Panels.PropertiesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{DynamicResource SurfacePanel}"
+            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="0,0,0,2">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="10,8,10,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <CheckBox Content="Known keys only" IsChecked="{Binding KnownPropertyKeysOnly}"
+                              Style="{StaticResource FlatCheckBox}" VerticalAlignment="Center" Margin="8,0,10,0"
+                              ToolTip="Hide unnamed/undocumented raw GUID property keys"/>
+                    <Button Content="Copy all" Click="CopyAllButton_Click"
+                            Style="{StaticResource FlatButton}" Padding="8,3"
+                            ToolTip="Copy all currently shown properties as tab-separated text (or press Ctrl+C to copy the selected row)"/>
+                </StackPanel>
+                <TextBox x:Name="PropertySearchBox" Width="200" HorizontalAlignment="Left"
+                         Style="{StaticResource SearchBox}" Tag="Search properties…"
+                         Text="{Binding PropertySearchText, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Search properties"/>
+                <TextBlock Text="{Binding PropertiesCountText}" FontSize="{StaticResource FontCaption}"
+                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </DockPanel>
+            <DataGrid x:Name="PropertiesGrid"
+                      ItemsSource="{Binding FilteredDeviceProperties}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
+                      CanUserResizeRows="False"
+                      CanUserResizeColumns="True"
+                      CanUserReorderColumns="False"
+                      CanUserSortColumns="False"
+                      SelectionMode="Single"
+                      SelectionUnit="FullRow"
+                      HeadersVisibility="Column"
+                      GridLinesVisibility="None"
+                      Background="Transparent"
+                      RowBackground="Transparent"
+                      BorderThickness="0"
+                      RowHeight="24"
+                      FontSize="{StaticResource FontLabel}"
+                      ClipboardCopyMode="ExcludeHeader"
+                      CopyingRowClipboardContent="PropertiesGrid_CopyingRowClipboardContent"
+                      Foreground="{DynamicResource TextPrimary}"
+                      ColumnHeaderStyle="{StaticResource LogHeaderResizable}"
+                      CellStyle="{StaticResource LogCell}"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.VirtualizationMode="Recycling"
+                      TextOptions.TextRenderingMode="Grayscale">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="BorderBrush" Value="{DynamicResource Separator}"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="PROPERTY" Width="260" MinWidth="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" ToolTip="{Binding NameToolTip}" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsKnown}" Value="False">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="VALUE" Width="320" MinWidth="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Value}" ToolTip="{Binding ValueToolTip}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="KEY" Width="330" MinWidth="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding KeyLabel, Mode=OneWay}"/>
+                                    <Run Text="{Binding RawKey, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </Border>
+</UserControl>

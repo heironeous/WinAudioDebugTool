@@ -1,0 +1,315 @@
+<UserControl x:Class="AudioDeviceDebugger.Views.Panels.DeviceSettingsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource SurfacePanel}"
+            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,0,10,8">
+            <StackPanel>
+                <!-- Active live mic monitor ("Listen to this device" / sidetone) bar. -->
+                <Border Margin="0,8,0,4" Padding="8,6" CornerRadius="4"
+                        Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                        Visibility="{Binding IsMonitoringMic, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Stop" Command="{Binding StopMicMonitorCommand}"
+                                    Style="{StaticResource FlatButton}" Padding="10,2" Margin="8,0,0,0"/>
+                            <TextBlock Text="{Binding MicMonitorStatusText}" FontSize="{StaticResource FontLabel}"
+                                       Foreground="{DynamicResource Accent}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="42"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Monitor level" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0"
+                                       ToolTip="Live sidetone playback volume (0–150%)"/>
+                            <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" Minimum="0" Maximum="150"
+                                    SmallChange="5" LargeChange="20" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                                    Value="{Binding MicMonitorLevelPercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Live mic monitor level"/>
+                            <TextBlock Grid.Column="2" Text="{Binding MicMonitorLevelText}" FontSize="{StaticResource FontCaption}"
+                                       Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock Text="{Binding MicMonitorFeedbackWarning}" FontSize="{StaticResource FontCaption}"
+                                   Foreground="{DynamicResource Caution}" TextWrapping="Wrap" Margin="0,4,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MicMonitorFeedbackWarning}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <!-- Live mic monitoring (sidetone) controls for active microphones. -->
+                <StackPanel Visibility="{Binding IsSelectedActiveInput, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Live mic monitoring (sidetone)" Style="{StaticResource SettingsHeading}"/>
+                    <DockPanel LastChildFill="False">
+                        <Button Content="{Binding MicMonitorButtonText}" Command="{Binding ToggleMicMonitorCommand}"
+                                Padding="10,3" Margin="0,0,8,0" IsEnabled="{Binding CanMonitorSelectedMic}"
+                                ToolTip="Route this microphone directly to the chosen output at low latency so you can hear Enhancements, AGC, Boost, and Format changes live">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMonitoringSelectedMic}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Click="MicMonitorOutputButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                ToolTip="Choose which output plays the live microphone monitor"
+                                AutomationProperties.Name="{Binding MicMonitorOutputLabel}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding MicMonitorOutputLabel}" FontSize="{StaticResource FontLabel}"
+                                           MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource SettingsNote}"
+                               Text="Low-latency 'Listen to this device': hear the immediate effect of toggling Enhancements, AGC, Boost, or Format below. Use headphones to avoid speaker feedback."/>
+                </StackPanel>
+
+                <TextBlock Text="{Binding SettingsPlaceholder}" Margin="0,8,0,0" FontSize="{StaticResource FontCaption}"
+                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedEndpointSettings}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <StackPanel DataContext="{Binding SelectedEndpointSettings}">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+
+                    <TextBlock Text="Shared-mode format" Style="{StaticResource SettingsHeading}"/>
+                    <DockPanel LastChildFill="False">
+                        <Button x:Name="FormatButton" Click="FormatButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                MinWidth="170" HorizontalContentAlignment="Stretch" IsEnabled="{Binding CanChangeFormat}"
+                                ToolTipService.ShowOnDisabled="True" ToolTip="The sample rate and bit depth Windows runs this device at in shared mode (Default Format in the Sound control panel)"
+                                AutomationProperties.Name="{Binding SelectedFormat.Label, StringFormat='Format: {0}', FallbackValue='Format'}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Text="{Binding SelectedFormat.Label, FallbackValue='Unknown', TargetNullValue='Unknown'}"
+                                           FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Button>
+                        <Button Content="Restore default"
+                                Command="{Binding DataContext.RestoreDefaultFormatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                Style="{StaticResource FlatButton}"
+                                Padding="10,3" Margin="8,0,0,0" IsEnabled="{Binding CanRestoreDefault}" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="{Binding DriverDefaultText}"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding DriverDefaultText}" Style="{StaticResource SettingsNote}"/>
+                    <TextBlock Text="{Binding FormatNote}" Style="{StaticResource SettingsNote}"/>
+
+                    <TextBlock Text="Exclusive mode" Style="{StaticResource SettingsHeading}"/>
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding ExclusiveAllowed}" IsEnabled="{Binding IsIdle}"
+                              Margin="0,2" ToolTip="Lets an app (e.g. a music player or a DAW) use the device on its own, bypassing the Windows mixer">
+                        <TextBlock Text="Allow apps to take exclusive control of this device" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                    </CheckBox>
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding ExclusivePriority}" IsEnabled="{Binding CanChangeExclusivePriority}"
+                              Margin="0,4,0,2" ToolTip="An exclusive-mode app may take the device even while other apps are playing or recording on it">
+                        <TextBlock Text="Give exclusive-mode apps priority" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                    </CheckBox>
+                    <DockPanel LastChildFill="False" Margin="0,6,0,0"
+                               Visibility="{Binding IsOutput, Converter={StaticResource BoolToVisibility}}">
+                        <Button Click="TestExclusiveButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                IsEnabled="{Binding CanChangeExclusivePriority}" ToolTipService.ShowOnDisabled="True"
+                                ToolTip="Verify this output actually opens and plays in WASAPI exclusive mode at a chosen format (not just IsFormatSupported)"
+                                AutomationProperties.Name="Test exclusive playback">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock FontSize="{StaticResource FontLabel}" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Test exclusive playback"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DataContext.IsSelectedDeviceTesting, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                    <Setter Property="Text" Value="Stop test"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+
+                    <TextBlock Text="Audio enhancements" Style="{StaticResource SettingsHeading}"/>
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding EnhancementsEnabled}" IsEnabled="{Binding CanChangeEnhancements}"
+                              Margin="0,2" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding EnhancementsNote}">
+                        <TextBlock Text="Audio enhancements (the driver's effects)" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                    </CheckBox>
+                    <TextBlock Text="{Binding EnhancementsNote}" Style="{StaticResource SettingsNote}"/>
+                    <Button Command="{Binding DataContext.TestRawPlaybackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Style="{StaticResource FlatButton}" Padding="10,3"
+                            HorizontalAlignment="Left" Margin="0,6,0,0"
+                            Visibility="{Binding IsOutput, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Play the test clip through this output with AUDCLNT_STREAMOPTIONS_RAW (bypasses render APO processing, without changing the Enhancements toggle)">
+                        <TextBlock FontSize="{StaticResource FontLabel}" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Test raw playback"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.IsSelectedDeviceTesting, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                            <Setter Property="Text" Value="Stop test"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Button>
+
+                    <!-- Spatial sound mode (outputs only; WinRT SpatialAudioDeviceConfiguration). -->
+                    <StackPanel Visibility="{Binding HasSpatialAudioSection, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Sound settings..."
+                                    Command="{Binding DataContext.OpenSpatialSoundSettingsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Style="{StaticResource FlatButton}" Padding="8,2" Margin="8,10,0,0" VerticalAlignment="Center"
+                                    ToolTip="Open Windows Sound settings to switch Spatial Sound (Windows restricts changing spatial audio to Windows Settings or the codec app)"/>
+                            <TextBlock Text="Spatial sound" Style="{StaticResource SettingsHeading}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding SpatialAudioStatusText}" FontSize="{StaticResource FontLabel}" Margin="0,2,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSpatialAudioActive}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding SpatialAudioNote}" Style="{StaticResource SettingsNote}"/>
+                    </StackPanel>
+
+                    <!-- Per-channel volume balance (IAudioEndpointVolume), with accidental L/R imbalance warning. -->
+                    <StackPanel Visibility="{Binding HasChannelBalance, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Center balance"
+                                    Command="{Binding DataContext.CenterBalanceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Style="{StaticResource FlatButton}" Padding="8,2" Margin="8,10,0,0" VerticalAlignment="Center"
+                                    IsEnabled="{Binding CanCenterBalance}" ToolTipService.ShowOnDisabled="True"
+                                    ToolTip="Set every channel to the same level (matches the loudest channel)"/>
+                            <TextBlock Text="Channel balance" Style="{StaticResource SettingsHeading}"/>
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding ChannelBalances}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="52"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="42"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                   VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" Minimum="0" Maximum="100"
+                                                VerticalAlignment="Center" IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10"
+                                                Value="{Binding VolumePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Channel balance: {0}'}"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding VolumePercent, StringFormat={}{0:0}%}"
+                                                   FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding ChannelImbalanceText}" Foreground="{DynamicResource Caution}"
+                                   FontSize="{StaticResource FontCaption}" TextWrapping="Wrap" Margin="0,2,0,2">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ChannelImbalanceText}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+
+                    <!-- The driver's volume / boost nodes and AGC / mute / loudness switches (device topology). -->
+                    <TextBlock Text="Hardware controls" Style="{StaticResource SettingsHeading}"/>
+                    <ItemsControl x:Name="HardwareControlsList" ItemsSource="{Binding HardwareControls}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2,0,4">
+                                    <Grid Visibility="{Binding IsLevel, Converter={StaticResource BoolToVisibility}}"
+                                          ToolTip="{Binding RangeText, StringFormat='Range {0}; sets every channel to the same level'}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="70"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontLabel}" Foreground="{DynamicResource TextSecondary}"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" VerticalAlignment="Center"
+                                                Minimum="{Binding MinDb}" Maximum="{Binding MaxDb}" SmallChange="{Binding StepDb}" LargeChange="{Binding LargeStepDb}"
+                                                TickFrequency="{Binding StepDb}" IsSnapToTickEnabled="{Binding HasCoarseStep}"
+                                                Value="{Binding LevelDb, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                AutomationProperties.Name="{Binding Name}"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding LevelText}" FontSize="{StaticResource FontLabel}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding IsOn}"
+                                              Visibility="{Binding IsSwitch, Converter={StaticResource BoolToVisibility}}"
+                                              IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                              AutomationProperties.Name="{Binding SwitchLabel}">
+                                        <TextBlock Text="{Binding SwitchLabel}" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                                    </CheckBox>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding HardwareNote}" Style="{StaticResource SettingsNote}"/>
+                </StackPanel>
+
+                <!-- Bluetooth mics only: Prime mic on connect -->
+                <StackPanel Visibility="{Binding CanPrimeSelectedMic, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="When this Bluetooth mic connects" Style="{StaticResource SettingsHeading}"/>
+                    <CheckBox Style="{StaticResource FlatCheckBox}" IsChecked="{Binding PrimeSelectedMicOnConnect}" Margin="0,2"
+                              AutomationProperties.Name="Prime mic on connect"
+                              ToolTip="Each time this mic connects, this app opens it for 2 s and closes it again, so the next app to use it gets a fresh stream">
+                        <TextBlock Text="Prime mic on connect" TextWrapping="Wrap" FontSize="{StaticResource FontLabel}"/>
+                    </CheckBox>
+                    <TextBlock Style="{StaticResource SettingsNote}"
+                               Text="For headsets whose first mic stream after connecting sounds robotic: this app opens the mic for 2 s and closes it, so the next app gets a fresh stream. Only while this app is running; an app that grabs the mic first keeps its stream. The headset may switch to its call mode for a moment."/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

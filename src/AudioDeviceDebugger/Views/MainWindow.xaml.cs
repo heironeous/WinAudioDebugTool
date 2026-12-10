@@ -141,8 +141,8 @@ public partial class MainWindow : Window
         {
             TextBox target = _viewModel.OpenSidePanel switch
             {
-                SidePanel.Properties => PropertySearchBox,
-                SidePanel.Events => EventSearchBox,
+                SidePanel.Properties => PropertiesPanel.SearchBox,
+                SidePanel.Events => EventsPanel.SearchBox,
                 _ => DeviceSearchBox,
             };
             target.Focus();
@@ -198,14 +198,14 @@ public partial class MainWindow : Window
 
         if (!inTextInput && modifiers == ModifierKeys.Control && e.Key == Key.C)
         {
-            if (IsDescendantOf(Keyboard.FocusedElement as DependencyObject, EventsGrid)
-                && EventsGrid.SelectedItem is AudioEvent ev)
+            if (IsDescendantOf(Keyboard.FocusedElement as DependencyObject, EventsPanel.Grid)
+                && EventsPanel.Grid.SelectedItem is AudioEvent ev)
             {
                 TryCopy($"{ev.TimeText}\t{ev.KindText}\t{ev.SourceText}\t{ev.DeviceText}\t{ev.Detail}", "event row");
                 e.Handled = true;
                 return;
             }
-            if (IsDescendantOf(Keyboard.FocusedElement as DependencyObject, PropertiesGrid))
+            if (IsDescendantOf(Keyboard.FocusedElement as DependencyObject, PropertiesPanel.Grid))
             {
                 // PropertiesGrid handles Ctrl+C natively via CopyingRowClipboardContent.
                 return;
@@ -445,9 +445,6 @@ public partial class MainWindow : Window
         DeviceColumn.Width = new DataGridLength(Math.Max(DeviceColumn.MinWidth, e.ViewportWidth - others));
     }
 
-    private void ToggleAutoMonitorMicButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.AutoMonitorSelectedMic = !_viewModel.AutoMonitorSelectedMic;
-
     private void CopyIdButton_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedDevice is not { } row) return;
@@ -462,109 +459,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CopyEventsButton_Click(object sender, RoutedEventArgs e)
+    private void EventsPanel_DeviceActivated(object? sender, string deviceId)
     {
-        var events = _viewModel.EventLog.ShownEventsOldestFirst();
-        if (events.Count == 0)
+        if (_viewModel.SelectDeviceById(deviceId))
         {
-            _viewModel.ShowStatus("No events to copy.");
-            return;
+            DeviceGrid.ScrollIntoView(_viewModel.SelectedDevice);
         }
-        try
-        {
-            Clipboard.SetText(EventLogExporter.ToText(events, EventLogFormat.PlainText));
-            _viewModel.ShowStatus($"Copied {events.Count} event(s) to the clipboard.");
-        }
-        catch (Exception ex)
-        {
-            _viewModel.ShowStatus($"Couldn't copy the events: {ex.Message}");
-        }
-    }
-
-    private void ExportEventsButton_Click(object sender, RoutedEventArgs e)
-    {
-        var events = _viewModel.EventLog.ShownEventsOldestFirst();
-        if (events.Count == 0)
-        {
-            _viewModel.ShowStatus("No events to export.");
-            return;
-        }
-
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Export events",
-            FileName = $"audio-events-{DateTime.Now:yyyyMMdd-HHmmss}",
-            Filter = "CSV (*.csv)|*.csv|Markdown (*.md)|*.md|JSON Lines (*.jsonl)|*.jsonl",
-            DefaultExt = ".csv",
-            AddExtension = true,
-        };
-        if (dialog.ShowDialog(this) != true) return;
-
-        try
-        {
-            using var writer = new StreamWriter(dialog.FileName, append: false, new System.Text.UTF8Encoding(false));
-            EventLogExporter.Write(events, EventLogExporter.FormatFromExtension(dialog.FileName), writer);
-            _viewModel.ShowStatus($"Exported {events.Count} event(s) to {dialog.FileName}.");
-        }
-        catch (Exception ex)
-        {
-            _viewModel.ShowStatus($"Couldn't export the events: {ex.Message}");
-        }
-    }
-
-    private void CopyInventoryButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.SelectedDeviceInventory is not { } inventory) return;
-        try
-        {
-            Clipboard.SetText(inventory.ToText());
-            _viewModel.ShowStatus($"Copied the driver details of \"{inventory.EndpointName}\" to the clipboard.");
-        }
-        catch (Exception ex)
-        {
-            _viewModel.ShowStatus($"Couldn't copy the driver details: {ex.Message}");
-        }
-    }
-
-    private void ClearEventsButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.Clear();
-
-    private void EventsGrid_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        if (EventsGrid.SelectedItem is AudioEvent ev && !string.IsNullOrWhiteSpace(ev.DeviceId))
-        {
-            if (_viewModel.SelectDeviceById(ev.DeviceId))
-            {
-                DeviceGrid.ScrollIntoView(_viewModel.SelectedDevice);
-            }
-        }
-    }
-
-    private void CopyAllPropertiesButton_Click(object sender, RoutedEventArgs e)
-    {
-        string text = _viewModel.FormatShownPropertiesForCopy();
-        if (string.IsNullOrEmpty(text))
-        {
-            _viewModel.ShowStatus("No properties to copy.");
-            return;
-        }
-        try
-        {
-            Clipboard.SetText(text);
-            _viewModel.ShowStatus($"Copied {_viewModel.FilteredDeviceProperties?.Count ?? 0} property entries to the clipboard.");
-        }
-        catch (Exception ex)
-        {
-            _viewModel.ShowStatus($"Couldn't copy properties: {ex.Message}");
-        }
-    }
-
-    private void PropertiesGrid_CopyingRowClipboardContent(object sender, DataGridRowClipboardEventArgs e)
-    {
-        if (e.Item is not PropertyEntry prop) return;
-        e.ClipboardRowContent.Clear();
-        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[0], prop.Name));
-        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[1], prop.Value));
-        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[2], $"{prop.KeyLabel}{prop.RawKey}"));
     }
 
     private void DeviceGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -627,9 +527,7 @@ public partial class MainWindow : Window
         AddAction("Copy endpoint ID", () => CopyIdButton_Click(sender, new RoutedEventArgs()));
     }
 
-    private void GlitchMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleGlitchMonitor();
-
-    private async void ReliabilityStatsButton_Click(object sender, RoutedEventArgs e)
+    private async void ReliabilityStatsButton_Click(object? sender, EventArgs e)
     {
         try
         {
@@ -681,62 +579,6 @@ public partial class MainWindow : Window
         {
             _viewModel.ShowStatus($"Couldn't compute reliability stats: {ex.Message}");
         }
-    }
-
-    private void SystemLogsButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        void AddRange(string header, TimeSpan lookback)
-        {
-            var item = new MenuItem { Header = header };
-            item.Click += async (_, _) => await _viewModel.PullSystemLogsAsync(lookback);
-            menu.Items.Add(item);
-        }
-        AddRange("Pull last 1 hour (Bluetooth, USB, Power)", TimeSpan.FromHours(1));
-        AddRange("Pull last 6 hours", TimeSpan.FromHours(6));
-        AddRange("Pull last 24 hours", TimeSpan.FromHours(24));
-        menu.IsOpen = true;
-    }
-
-    private void ExitEventHistoryButton_Click(object sender, RoutedEventArgs e) => _viewModel.EventLog.ExitHistoryMode();
-
-    private void OpenLogFolderButton_Click(object sender, RoutedEventArgs e) => _viewModel.OpenEventLogFolder();
-
-    private void EventHistoryButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-
-        var liveItem = new MenuItem { Header = "Live (current session)", IsChecked = !_viewModel.EventLog.IsViewingHistory };
-        liveItem.Click += (_, _) => _viewModel.EventLog.ExitHistoryMode();
-        menu.Items.Add(liveItem);
-
-        var days = _viewModel.ListSavedLogDays();
-        if (days.Count == 0)
-        {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "(No saved daily logs yet)", IsEnabled = false });
-        }
-        else
-        {
-            menu.Items.Add(new Separator());
-            var allDays = new MenuItem { Header = $"All saved days ({days.Count})" };
-            allDays.Click += async (_, _) => await _viewModel.LoadAllSavedLogDaysAsync();
-            menu.Items.Add(allDays);
-            menu.Items.Add(new Separator());
-            foreach (var day in days)
-            {
-                var captured = day;
-                string label = captured == DateOnly.FromDateTime(DateTime.Today)
-                    ? $"{captured:yyyy-MM-dd} (Today)"
-                    : $"{captured:yyyy-MM-dd} ({captured:ddd})";
-                var item = new MenuItem { Header = label };
-                item.Click += async (_, _) => await _viewModel.LoadSavedLogDayAsync(captured);
-                menu.Items.Add(item);
-            }
-        }
-        menu.IsOpen = true;
     }
 
     private void RestoreUserPreferences()
@@ -847,27 +689,6 @@ public partial class MainWindow : Window
         (_detailsService as IDisposable)?.Dispose();
     }
 
-    private void RefreshButton_Click(object sender, RoutedEventArgs e) => _viewModel.Refresh();
-
-    private void TestButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: DeviceRowViewModel row })
-        {
-            _ = _viewModel.ToggleTestAsync(row);
-        }
-    }
-
-    private void ChannelPlayButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: ChannelPeakViewModel channel })
-        {
-            _ = _viewModel.ToggleChannelTestAsync(channel);
-        }
-    }
-
-    private void CycleChannelsButton_Click(object sender, RoutedEventArgs e) =>
-        _ = _viewModel.ToggleChannelTestAsync(null);
-
     private void OutputSignalButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;
@@ -886,248 +707,6 @@ public partial class MainWindow : Window
         }
         menu.IsOpen = true;
     }
-
-    private void RecordAbButton_Click(object sender, RoutedEventArgs e) =>
-        _ = _viewModel.ToggleRecordAbAsync();
-
-    private void ClearTakesButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.ClearSelectedTakes();
-
-    private void LatencyTestButton_Click(object sender, RoutedEventArgs e) =>
-        _ = _viewModel.MeasureAcousticLatencyAsync();
-
-    private void HeadsetModeAbButton_Click(object sender, RoutedEventArgs e) =>
-        _ = _viewModel.ToggleHeadsetModeAbAsync();
-
-    private void RecordingDurationButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (int seconds in MainViewModel.RecordingDurationOptions)
-        {
-            int captured = seconds;
-            var item = new MenuItem
-            {
-                Header = MainViewModel.FormatRecordingDuration(captured),
-                IsChecked = _viewModel.RecordingDurationSeconds == captured,
-            };
-            item.Click += (_, _) => _viewModel.RecordingDurationSeconds = captured;
-            menu.Items.Add(item);
-        }
-        menu.IsOpen = true;
-    }
-
-    private void TakeExportWavButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: TakeRowViewModel line } || line.Take is null) return;
-        string deviceName = _viewModel.SelectedDevice?.Device.FriendlyName ?? "mic";
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = $"Export {line.Name} recording as WAV",
-            Filter = "WAV audio (*.wav)|*.wav",
-            DefaultExt = ".wav",
-            FileName = TakeWavExporter.SuggestedFileName(deviceName, line.Mode, line.Take.RecordedAt),
-        };
-        if (dialog.ShowDialog(this) == true)
-        {
-            _viewModel.ExportTakeToWav(line, dialog.FileName);
-        }
-    }
-
-    private void PlaybackOutputButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-
-        var defItem = new MenuItem { Header = "Windows default output", IsChecked = _viewModel.EffectivePlaybackOutputDeviceId is null };
-        defItem.Click += (_, _) => _viewModel.PlaybackOutputDeviceId = null;
-        menu.Items.Add(defItem);
-
-        var outputs = _viewModel.ActiveOutputDevices;
-        if (outputs.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-            foreach (var output in outputs)
-            {
-                var captured = output;
-                bool isCurrent = string.Equals(_viewModel.EffectivePlaybackOutputDeviceId, captured.Id, StringComparison.OrdinalIgnoreCase);
-                var item = new MenuItem { Header = captured.FriendlyName, IsChecked = isCurrent };
-                item.Click += (_, _) => _viewModel.PlaybackOutputDeviceId = captured.Id;
-                menu.Items.Add(item);
-            }
-        }
-        menu.IsOpen = true;
-    }
-
-    private void TakePlayButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: TakeRowViewModel line })
-        {
-            _ = _viewModel.ToggleTakePlaybackAsync(line);
-        }
-    }
-
-    // Picking a RECORDINGS line makes the channel strip play it. The ListBox's own selection is cleared straight
-    // away: the highlight comes from the view model (which also moves it after an A/B recording), and a cleared
-    // selection lets the same line be picked again later.
-    private void TakesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (sender is not ListBox list || list.SelectedItem is not TakeRowViewModel line) return;
-        _viewModel.SelectStripTake(line);
-        Dispatcher.BeginInvoke(() => list.SelectedItem = null);
-    }
-
-    private void SetDefaultButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SetSelectedAsDefault(DefaultRoles.Default);
-
-    private void SetCommsButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SetSelectedAsDefault(DefaultRoles.Communications);
-
-    private void SetBothButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SetSelectedAsDefault(DefaultRoles.Both);
-
-    private async void BluetoothButton_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.ToggleBluetoothConnectionAsync();
-
-    private void EnableButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.ToggleSelectedEndpointEnabled();
-
-    // An app's device menu (Processes tab): the Windows default, a separator, then the active devices.
-    private void RouteButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: SessionRowViewModel row } button) return;
-
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var choice in _viewModel.AppRouteChoices(row))
-        {
-            if (choice.EndpointId is not null && menu.Items.Count == 1) menu.Items.Add(new Separator());
-            var item = new MenuItem { Header = choice.Name, IsChecked = choice.IsCurrent, IsEnabled = choice.IsAvailable };
-            if (!choice.IsCurrent) item.Click += (_, _) => _viewModel.SetAppRoute(row, choice.EndpointId);
-            menu.Items.Add(item);
-        }
-
-        // "Also play on..." and "Record this app" for output apps (per-app process loopback, Windows 10 2004+).
-        if (row.IsOutput && row.Info.ProcessId > 0 && ProcessLoopbackCapture.IsSupportedOnCurrentOs)
-        {
-            menu.Items.Add(new Separator());
-            var recordApp = new MenuItem { Header = $"Record {row.AppName} only…" };
-            recordApp.Click += (_, _) => _ = _viewModel.RecordAppLoopbackAsync(row);
-            menu.Items.Add(recordApp);
-
-            var targets = _viewModel.MirrorTargetOutputs(row.Info.DeviceId);
-            if (targets.Count > 0)
-            {
-                var alsoPlay = new MenuItem { Header = "Also play on..." };
-                foreach (var target in targets)
-                {
-                    var sub = new MenuItem { Header = target.FriendlyName };
-                    sub.Click += (_, _) => _viewModel.StartMirrorAppTo(row, target);
-                    alsoPlay.Items.Add(sub);
-                }
-                menu.Items.Add(alsoPlay);
-            }
-        }
-        menu.IsOpen = true;
-    }
-
-    private void MirrorOutputButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || _viewModel.SelectedDevice is not { } selected) return;
-        var targets = _viewModel.MirrorTargetOutputs(selected.Device.Id);
-        if (targets.Count == 0) return;
-
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var target in targets)
-        {
-            var item = new MenuItem { Header = target.FriendlyName };
-            item.Click += (_, _) => _viewModel.StartMirrorSelectedOutputTo(target);
-            menu.Items.Add(item);
-        }
-        menu.IsOpen = true;
-    }
-
-    private void StopMirrorButton_Click(object sender, RoutedEventArgs e) => _viewModel.StopMirroringAudio();
-
-    private void ToggleMicMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleSelectedMicMonitor();
-
-    private void StopMicMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.StopMicMonitor();
-
-    private void MicMonitorOutputButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button) return;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-
-        var defItem = new MenuItem { Header = "Windows default output", IsChecked = _viewModel.EffectiveMicMonitorOutputDeviceId is null };
-        defItem.Click += (_, _) => _viewModel.MicMonitorOutputDeviceId = null;
-        menu.Items.Add(defItem);
-
-        var outputs = _viewModel.ActiveOutputDevices;
-        if (outputs.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-            foreach (var output in outputs)
-            {
-                var captured = output;
-                bool isCurrent = string.Equals(_viewModel.EffectiveMicMonitorOutputDeviceId, captured.Id, StringComparison.OrdinalIgnoreCase);
-                var item = new MenuItem { Header = captured.FriendlyName, IsChecked = isCurrent };
-                item.Click += (_, _) => _viewModel.MicMonitorOutputDeviceId = captured.Id;
-                menu.Items.Add(item);
-            }
-        }
-        menu.IsOpen = true;
-    }
-
-    // Settings tab: the formats the driver accepts, the current one checked.
-    private void FormatButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || _viewModel.SelectedEndpointSettings is not { } settings) return;
-
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var format in settings.Formats)
-        {
-            bool current = format.SameChoiceAs(settings.CurrentFormat);
-            var item = new MenuItem { Header = format.Label, IsChecked = current };
-            if (!current) item.Click += (_, _) => settings.SelectedFormat = format;
-            menu.Items.Add(item);
-        }
-        menu.IsOpen = true;
-    }
-
-    private void RestoreDefaultFormatButton_Click(object sender, RoutedEventArgs e) => _viewModel.RestoreDefaultFormat();
-
-    private void TestRawPlaybackButton_Click(object sender, RoutedEventArgs e) => _ = _viewModel.TestRawPlaybackAsync();
-
-    private void TestExclusiveButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || _viewModel.SelectedEndpointSettings is not { IsOutput: true } settings) return;
-
-        if (_viewModel.IsSelectedDeviceTesting && _viewModel.SelectedDevice is { } selected)
-        {
-            _ = _viewModel.ToggleTestAsync(selected);
-            return;
-        }
-
-        var formats = settings.Formats.Count > 0
-            ? settings.Formats
-            : settings.CurrentFormat is { } cur ? new[] { cur } : Array.Empty<EndpointFormat>();
-        if (formats.Count == 0) return;
-
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        foreach (var format in formats)
-        {
-            var captured = format;
-            bool isCurrent = captured.SameChoiceAs(settings.CurrentFormat);
-            var item = new MenuItem { Header = isCurrent ? $"{captured.Label} (current)" : captured.Label, IsChecked = isCurrent };
-            item.Click += (_, _) => _ = _viewModel.TestExclusiveModeAsync(captured);
-            menu.Items.Add(item);
-        }
-        menu.IsOpen = true;
-    }
-
-    private void CenterBalanceButton_Click(object sender, RoutedEventArgs e) => _viewModel.CenterSelectedChannelBalance();
-
-    private void OpenSpatialSoundSettingsButton_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.OpenWindowsSetting(WindowsSettingTarget.SoundSettings);
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
@@ -1405,19 +984,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void RemoveGhostButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.SelectedDevice is not { } row) return;
-        var confirm = MessageBox.Show(
-            this,
-            $"Remove disconnected ghost endpoint \"{row.Device.FriendlyName}\" from Windows?\n\nWindows will recreate it automatically if you plug the device in again.",
-            "Remove ghost endpoint",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (confirm != MessageBoxResult.Yes) return;
-        await _viewModel.RemoveSelectedGhostEndpointAsync();
-    }
-
     private void WindowsShortcutsButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;
@@ -1447,7 +1013,7 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    private void PrivacyHistoryButton_Click(object sender, RoutedEventArgs e) => OpenPrivacyHistory();
+    private void PrivacyHistoryButton_Click(object? sender, EventArgs e) => OpenPrivacyHistory();
 
     private void OpenPrivacyHistory()
     {

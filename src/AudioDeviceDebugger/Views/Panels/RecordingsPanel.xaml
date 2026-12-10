@@ -1,0 +1,192 @@
+<UserControl x:Class="AudioDeviceDebugger.Views.Panels.RecordingsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:AudioDeviceDebugger.Views">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource SurfacePanel}"
+            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
+        <DockPanel Margin="10,8,10,8">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"
+                            Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
+                    <Button Click="RecordingDurationButton_Click" Padding="8,3" Margin="0,0,6,0"
+                            Style="{StaticResource FlatButton}"
+                            ToolTip="Choose recording length for mic tests and Record A/B (3 s, 5 s, 10 s, or manual stop)">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Text="{Binding RecordingDurationLabel}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+                    <CheckBox Content="Record only" IsChecked="{Binding RecordOnly}" Style="{StaticResource FlatCheckBox}"
+                              VerticalAlignment="Center" Margin="0,0,8,0"
+                              ToolTip="Skip automatic playback after recording (use Play or Save WAV on each take instead)"/>
+                    <Button Click="PlaybackOutputButton_Click" Padding="8,3" Margin="0,0,6,0"
+                            Style="{StaticResource FlatButton}" MaxWidth="190"
+                            ToolTip="Choose which output plays back mic tests and A/B recordings (useful when the default output is broken, muted, or the Bluetooth headset being tested)">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            <TextBlock Text="{Binding PlaybackOutputLabel, StringFormat='Play on: {0}'}" FontSize="{StaticResource FontCaption}"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+                    <Button Content="Media vs. Call A/B" Command="{Binding HeadsetModeAbCommand}" Padding="8,3" Margin="0,0,6,0"
+                            Style="{StaticResource FlatButton}"
+                            Visibility="{Binding HasSelectedHeadsetPair, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="{Binding HeadsetModeAbToolTip}"/>
+                    <Button Content="{Binding LatencyTestButtonText}" Command="{Binding LatencyTestCommand}" Padding="8,3" Margin="0,0,6,0"
+                            Style="{StaticResource FlatButton}" IsEnabled="{Binding CanMeasureAcousticLatency}"
+                            ToolTip="Play a short chirp on the output and detect it on the microphone to measure acoustic round-trip latency in ms"/>
+                    <Button Content="Clear" Command="{Binding ClearTakesCommand}" Padding="10,3" Margin="0,0,6,0"
+                            Style="{StaticResource FlatButton}" IsEnabled="{Binding CanClearSelectedTakes}"
+                            ToolTip="Clear the in-memory recordings kept for this microphone"/>
+                    <Button Command="{Binding ToggleRecordAbCommand}" Padding="10,3"
+                            Style="{StaticResource FlatButton}" ToolTip="{Binding RecordAbToolTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding RecordButtonText}" VerticalAlignment="Center"/>
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="{StaticResource IconSmall}"
+                                       FontFamily="{StaticResource IconFont}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE7C8;"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelectedDeviceTesting}" Value="True">
+                                                <Setter Property="Text" Value="&#xE71A;"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <TextBlock FontSize="{StaticResource FontCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding RecordingsSummary}">
+                    <Run Text="{Binding RecordingsSummary, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
+                </TextBlock>
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding RecordingsDescription}" FontSize="{StaticResource FontCaption}"
+                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+            <!-- Recorded bandwidth analysis & mic quality metrics + log-frequency SpectrumView. -->
+            <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="8,6" CornerRadius="4"
+                    Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                    Visibility="{Binding HasSelectedDeviceBandwidth, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding SelectedDeviceBandwidthText}" FontSize="{StaticResource FontCaption}"
+                               Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding SelectedDeviceQualityText}" FontSize="{StaticResource FontCaption}"
+                               Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,4" TextWrapping="Wrap"/>
+                    <views:SpectrumView Height="86" Result="{Binding SelectedDeviceBandwidth}"/>
+                </StackPanel>
+            </Border>
+
+            <ListBox x:Name="TakesList" ItemsSource="{Binding SelectedDeviceTakes}" SelectionChanged="TakesList_SelectionChanged"
+                     Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Top"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip}"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border CornerRadius="4" Padding="4,5,6,5" Margin="0,0,0,4" ToolTip="{Binding ToolTip}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasTake}" Value="True">
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsStripSource}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="34"/>
+                                    <ColumnDefinition Width="72"/>
+                                    <ColumnDefinition Width="70"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Button Grid.Column="0" Grid.RowSpan="2"
+                                        Command="{Binding DataContext.ToggleTakePlaybackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Width="28" Height="22" Padding="0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource FlatButton}"
+                                        IsEnabled="{Binding CanPlay}" ToolTip="{Binding PlayToolTip}"
+                                        ToolTipService.ShowOnDisabled="True">
+                                    <TextBlock FontSize="{StaticResource IconSmall}" FontFamily="{StaticResource IconFont}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="&#xE768;"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Positive}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                        <Setter Property="Text" Value="&#xE71A;"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Negative}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Button>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="{StaticResource FontBody}" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Grid.Column="2" Text="{Binding LevelText}" FontSize="{StaticResource FontLabel}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Grid.Column="3" Text="{Binding DetailText}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondary}" Margin="0,0,12,0"/>
+                                <TextBlock Grid.Column="4" Text="{Binding EffectsText}" FontSize="{StaticResource FontCaption}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="5" Grid.RowSpan="2" Content="WAV" Click="TakeExportWavButton_Click"
+                                        Style="{StaticResource FlatButton}" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding HasTake, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Export this recording as a 16-bit PCM .wav file"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Text="{Binding Description}" FontSize="{StaticResource FontCaption}"
+                                           Margin="0,2,0,0" Foreground="{DynamicResource TextTertiary}" TextTrimming="CharacterEllipsis"/>
+                                <views:WaveformView Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Height="42" Margin="0,4,0,0"
+                                                    Summary="{Binding Waveform}"
+                                                    Visibility="{Binding HasTake, Converter={StaticResource BoolToVisibility}}"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </Border>
+</UserControl>
