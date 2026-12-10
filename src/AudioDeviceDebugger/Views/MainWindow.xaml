@@ -1307,6 +1307,9 @@
                                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                             </DockPanel>
                                         </Button>
+                                         <Button Content="{Binding LatencyTestButtonText}" Click="LatencyTestButton_Click" Padding="8,3" Margin="0,0,6,0"
+                                                Style="{StaticResource FlatButton}" IsEnabled="{Binding CanMeasureAcousticLatency}"
+                                                ToolTip="Play a short chirp on the output and detect it on the microphone to measure acoustic round-trip latency in ms"/>
                                         <Button Content="Clear" Click="ClearTakesButton_Click" Padding="10,3" Margin="0,0,6,0"
                                                 Style="{StaticResource FlatButton}" IsEnabled="{Binding CanClearSelectedTakes}"
                                                 ToolTip="Clear the in-memory recordings kept for this microphone"/>

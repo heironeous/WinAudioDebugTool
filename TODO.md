@@ -113,11 +113,7 @@ Goal: after a mic test, report the *audio bandwidth* actually reaching Windows, 
 
 ### Needs first: latency numbers
 - [x] **Surface WASAPI period & latency metrics.** Added `IAudioClient3Native` in `Interop/AudioClient2.cs` and `Services/AudioLatencyService.cs`, displaying default/minimum device period (`GetDevicePeriod`), `IAudioClient3` low-latency shared engine periods (`GetSharedModeEnginePeriod` / `GetCurrentSharedModeEnginePeriod`), event-driven buffer limits (`GetBufferSizeLimits`), and shared stream latency (`GetStreamLatency` for outputs) under **WASAPI periods & latency** in the **Driver** tab.
-- [ ] **Acoustic round-trip latency test.** Play a click/chirp on a chosen output, detect it on a mic, report the round-trip delay in ms, and explain what the number means:
-  - under ~10 ms: not noticeable, even when monitoring yourself;
-  - ~20–30 ms: hearing yourself starts to sound like an echo; musicians feel it;
-  - > ~45 ms behind video: lip-sync errors become noticeable (ITU-R BT.1359);
-  - one-way call delay: up to ~150 ms is fine; beyond ~400 ms conversation breaks down (ITU-T G.114).
+- [x] **Acoustic round-trip latency test.** Added `Services/AcousticLatencyService.cs` (`AcousticChirpMatcher` log-chirp generator, normalized cross-correlation delay & acoustic-coupling detector, and <10 / 20–35 / 45 / 150 / 400 ms practical guidance) wired to the **Latency test** button in the **Capture** tab (and shared with Pre-call check).
 
 ---
 

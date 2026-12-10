@@ -3389,6 +3389,79 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             SetStatus(message);
         });
 
+    private bool _isMeasuringLatency;
+    public bool IsMeasuringLatency
+    {
+        get => _isMeasuringLatency;
+        private set
+        {
+            if (SetField(ref _isMeasuringLatency, value))
+            {
+                OnPropertyChanged(nameof(CanMeasureAcousticLatency));
+                OnPropertyChanged(nameof(LatencyTestButtonText));
+            }
+        }
+    }
+
+    public bool CanMeasureAcousticLatency => !_isMeasuringLatency && SelectedDevice?.IsActive == true;
+
+    public string LatencyTestButtonText => _isMeasuringLatency ? "Measuring…" : "Latency test";
+
+    public async Task MeasureAcousticLatencyAsync()
+    {
+        var row = SelectedDevice;
+        if (row is null || !row.IsActive || _isMeasuringLatency) return;
+
+        string? outputId;
+        string? inputId;
+        if (row.IsOutput)
+        {
+            outputId = row.Device.Id;
+            inputId = Devices.FirstOrDefault(d => !d.IsOutput && d.IsActive && d.Device.IsDefaultDevice)?.Device.Id
+                ?? Devices.FirstOrDefault(d => !d.IsOutput && d.IsActive)?.Device.Id;
+        }
+        else
+        {
+            inputId = row.Device.Id;
+            outputId = EffectivePlaybackOutputDeviceId
+                ?? Devices.FirstOrDefault(d => d.IsOutput && d.IsActive && d.Device.IsDefaultDevice)?.Device.Id
+                ?? Devices.FirstOrDefault(d => d.IsOutput && d.IsActive)?.Device.Id;
+        }
+
+        if (outputId is null || inputId is null)
+        {
+            SetStatus("Need both an active output and an active microphone to measure acoustic round-trip latency.");
+            return;
+        }
+
+        IsMeasuringLatency = true;
+        SetStatus("Playing a short chirp to measure acoustic round-trip latency…");
+        try
+        {
+            var result = await AcousticLatencyService.MeasureAsync(outputId, inputId, _shutdown.Token);
+            if (_disposed) return;
+            SetStatus(result.Summary);
+            LogForDevice(row.Device.Id, AudioEventKind.TestFinished, AudioEventSource.ThisApp, result.Summary);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown.
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                SetStatus($"Acoustic latency test failed: {AudioErrorText.Describe(ex)}");
+                LogForDevice(row.Device.Id, AudioEventKind.Error, AudioEventSource.ThisApp,
+                    $"Acoustic latency test failed: {AudioErrorText.Describe(ex)}");
+            }
+        }
+        finally
+        {
+            IsMeasuringLatency = false;
+        }
+    }
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 

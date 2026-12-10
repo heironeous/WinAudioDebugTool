@@ -543,6 +543,9 @@ public partial class MainWindow : Window
     private void ClearTakesButton_Click(object sender, RoutedEventArgs e) =>
         _viewModel.ClearSelectedTakes();
 
+    private void LatencyTestButton_Click(object sender, RoutedEventArgs e) =>
+        _ = _viewModel.MeasureAcousticLatencyAsync();
+
     private void RecordingDurationButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button button) return;

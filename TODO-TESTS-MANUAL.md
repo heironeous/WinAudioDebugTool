@@ -96,3 +96,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **WASAPI period & latency metrics (Driver tab):**
   - Select an active output (e.g. Realtek speakers) and open **Driver**; verify **WASAPI periods & latency** shows Default/min period, `IAudioClient3` low-latency engine min/default/max frames, Current engine period, event-driven buffer limits, and Stream latency.
   - Select an active Bluetooth headset mic and open **Driver**; verify periods show without triggering headset call mode (stream latency is omitted for inputs to avoid opening the mic).
+- [ ] **Acoustic round-trip latency test (Capture tab):**
+  - Select laptop speakers (or laptop mic with speakers chosen under **Play on:**) at moderate volume, open **Capture**, and click **Latency test**.
+  - Verify a short chirp plays, the status bar and **Events** log report the round-trip latency in ms + acoustic coupling in dB + threshold explanation (e.g. under 10 ms / 20–35 ms / ITU-R BT.1359 lip-sync).
+  - Repeat with well-isolated headphones (or muted speakers) and verify it cleanly reports that the chirp was not heard by the mic.
