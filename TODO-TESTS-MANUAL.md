@@ -61,3 +61,8 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Waveform view & glitch/clip markers (Raw recording tab):**
   - Run **Record A/B**, speak loudly (inducing a brief clip if possible) and leave a brief pause of silence.
   - Verify stacked waveforms appear under Raw, Call, and Standard showing the noise floor difference, shaded silence gaps, and red clip bars where peaks reach ≥ 0.99.
+- [ ] **Live mic monitoring / sidetone (Device Settings tab):**
+  - Put on headphones, select an active microphone, open **Device Settings**, choose the headphones under **Output: …**, and click **Listen to mic**.
+  - Speak and verify low-latency sidetone plays cleanly; adjust the **Monitor level** slider (0–150%) and verify gain responds smoothly.
+  - Toggle **Audio enhancements**, **AGC**, **Boost**, or **Shared-mode format** while listening and verify sidetone resumes automatically and the sound changes immediately.
+  - Select laptop speakers as monitor output and verify the amber **Feedback warning** appears; click **Stop** (or **Stop listening**) and verify capture/render closes cleanly.

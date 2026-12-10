@@ -688,6 +688,35 @@ public partial class MainWindow : Window
 
     private void StopMirrorButton_Click(object sender, RoutedEventArgs e) => _viewModel.StopMirroringAudio();
 
+    private void ToggleMicMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleSelectedMicMonitor();
+
+    private void StopMicMonitorButton_Click(object sender, RoutedEventArgs e) => _viewModel.StopMicMonitor();
+
+    private void MicMonitorOutputButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+
+        var defItem = new MenuItem { Header = "Windows default output", IsChecked = _viewModel.EffectiveMicMonitorOutputDeviceId is null };
+        defItem.Click += (_, _) => _viewModel.MicMonitorOutputDeviceId = null;
+        menu.Items.Add(defItem);
+
+        var outputs = _viewModel.ActiveOutputDevices;
+        if (outputs.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var output in outputs)
+            {
+                var captured = output;
+                bool isCurrent = string.Equals(_viewModel.EffectiveMicMonitorOutputDeviceId, captured.Id, StringComparison.OrdinalIgnoreCase);
+                var item = new MenuItem { Header = captured.FriendlyName, IsChecked = isCurrent };
+                item.Click += (_, _) => _viewModel.MicMonitorOutputDeviceId = captured.Id;
+                menu.Items.Add(item);
+            }
+        }
+        menu.IsOpen = true;
+    }
+
     // Settings tab: the formats the driver accepts, the current one checked.
     private void FormatButton_Click(object sender, RoutedEventArgs e)
     {

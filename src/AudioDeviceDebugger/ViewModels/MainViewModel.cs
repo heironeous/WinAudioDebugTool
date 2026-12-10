@@ -39,6 +39,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IWindowsAudioServiceControl _audioServiceControl;
     private readonly IGhostEndpointService _ghostEndpointService;
     private readonly IMultiOutputService _multiOutputService;
+    private readonly IMicMonitorService _micMonitorService;
     private readonly IBackgroundPreferences _backgroundPreferences;
     private readonly IAudioGlitchMonitor _glitchMonitor;
     private readonly IWindowsSystemLogService _systemLogService;
@@ -72,6 +73,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IWindowsAudioServiceControl? audioServiceControl = null,
         IGhostEndpointService? ghostEndpointService = null,
         IMultiOutputService? multiOutputService = null,
+        IMicMonitorService? micMonitorService = null,
         IBackgroundPreferences? backgroundPreferences = null,
         IAudioGlitchMonitor? glitchMonitor = null,
         IWindowsSystemLogService? systemLogService = null)
@@ -92,6 +94,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _audioServiceControl = audioServiceControl ?? new WindowsAudioServiceControl();
         _ghostEndpointService = ghostEndpointService ?? new GhostEndpointService();
         _multiOutputService = multiOutputService ?? new MultiOutputService();
+        _micMonitorService = micMonitorService ?? new MicMonitorService();
         _backgroundPreferences = backgroundPreferences ?? new BackgroundPreferences();
         _glitchMonitor = glitchMonitor ?? new AudioGlitchMonitor();
         _systemLogService = systemLogService ?? new WindowsSystemLogService();
@@ -137,6 +140,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _sessionService.PeaksUpdated += OnSessionPeaks;
         _multiOutputService.SessionChanged += OnMultiOutputSessionChanged;
         _multiOutputService.ErrorOccurred += OnMultiOutputError;
+        _micMonitorService.SessionChanged += OnMicMonitorSessionChanged;
+        _micMonitorService.ErrorOccurred += OnMicMonitorError;
         _glitchMonitor.GlitchDetected += OnGlitchDetected;
         _glitchMonitor.ErrorOccurred += OnGlitchMonitorError;
 
@@ -374,6 +379,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPrimingOptionChanged();
             OnPropertyChanged(nameof(CanOpenRecordingsPanel));
             OnPropertyChanged(nameof(CanMirrorSelectedOutput));
+            OnPropertyChanged(nameof(IsSelectedActiveInput));
+            OnPropertyChanged(nameof(CanMonitorSelectedMic));
+            OnPropertyChanged(nameof(IsMonitoringSelectedMic));
+            OnPropertyChanged(nameof(MicMonitorButtonText));
             OnPropertyChanged(nameof(SelectedMicCaptureError));
             if (!CanOpenRecordingsPanel && OpenSidePanel == SidePanel.Recordings)
             {
@@ -1737,6 +1746,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         string id = settings.DeviceId;
         string name = DescribeDevice(id).Name ?? id;
+        // Format / enhancements restart streams on this endpoint; pause live mic monitoring and resume it afterwards
+        // so the user hears the immediate effect without hitting AUDCLNT_E_DEVICE_INVALIDATED.
+        MicMonitorSessionInfo? resumeMonitor =
+            setting is EndpointSetting.Format or EndpointSetting.Enhancements
+            && _micMonitorService.ActiveSession is { } activeMon
+            && string.Equals(activeMon.MicDeviceId, id, StringComparison.OrdinalIgnoreCase)
+                ? activeMon
+                : null;
+        if (resumeMonitor is not null) _micMonitorService.Stop();
+
         settings.IsBusy = true;
         try
         {
@@ -1755,6 +1774,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         finally
         {
             settings.IsBusy = false;
+        }
+
+        if (resumeMonitor is not null && !_disposed)
+        {
+            try
+            {
+                int formFactor = Devices.FirstOrDefault(d => string.Equals(d.Device.Id, resumeMonitor.OutputDeviceId, StringComparison.OrdinalIgnoreCase))?.Device.FormFactor ?? 0;
+                _micMonitorService.Start(resumeMonitor.MicDeviceId, resumeMonitor.MicDeviceName,
+                    resumeMonitor.OutputDeviceId, resumeMonitor.OutputDeviceName, formFactor, resumeMonitor.Gain);
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Couldn't resume live mic monitoring after setting change: {AudioErrorText.Describe(ex)}");
+            }
         }
 
         if (SelectedDevice?.Device.Id != id) return;
@@ -2955,6 +2988,150 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             });
         });
 
+    // ---- Live mic monitoring ("Listen to this device" / sidetone) --------------------------------------------------
+
+    private string? _micMonitorOutputDeviceId;
+
+    public bool IsSelectedActiveInput => SelectedDevice is { IsOutput: false, IsActive: true };
+
+    public bool CanMonitorSelectedMic => IsSelectedActiveInput && ActiveOutputDevices.Count > 0;
+
+    public bool IsMonitoringMic => _micMonitorService.ActiveSession is not null;
+
+    public bool IsMonitoringSelectedMic =>
+        _micMonitorService.ActiveSession is { } s
+        && SelectedDevice is { } row
+        && string.Equals(s.MicDeviceId, row.Device.Id, StringComparison.OrdinalIgnoreCase);
+
+    public string MicMonitorButtonText => IsMonitoringSelectedMic ? "Stop listening" : "Listen to mic";
+
+    public string? MicMonitorStatusText => _micMonitorService.ActiveSession is { } s
+        ? $"Listening: {s.MicDeviceName} → {s.OutputDeviceName}"
+        : null;
+
+    public string? MicMonitorFeedbackWarning => _micMonitorService.ActiveSession?.FeedbackWarning;
+
+    public string? MicMonitorOutputDeviceId
+    {
+        get => _micMonitorOutputDeviceId;
+        set
+        {
+            if (SetField(ref _micMonitorOutputDeviceId, value))
+            {
+                OnPropertyChanged(nameof(EffectiveMicMonitorOutputDeviceId));
+                OnPropertyChanged(nameof(MicMonitorOutputLabel));
+            }
+        }
+    }
+
+    public string? EffectiveMicMonitorOutputDeviceId =>
+        _micMonitorOutputDeviceId is not null
+        && Devices.Any(d => d.IsOutput && d.IsActive && string.Equals(d.Device.Id, _micMonitorOutputDeviceId, StringComparison.OrdinalIgnoreCase))
+            ? _micMonitorOutputDeviceId
+            : null;
+
+    public string MicMonitorOutputLabel
+    {
+        get
+        {
+            if (EffectiveMicMonitorOutputDeviceId is { } id)
+            {
+                var found = Devices.FirstOrDefault(d => string.Equals(d.Device.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (found is not null) return $"Output: {found.Device.FriendlyName}";
+            }
+            return "Output: Default output";
+        }
+    }
+
+    public double MicMonitorLevelPercent
+    {
+        get => MicMonitorHelpers.GainToPercent(_micMonitorService.Gain);
+        set
+        {
+            float next = MicMonitorHelpers.PercentToGain(value);
+            if (Math.Abs(next - _micMonitorService.Gain) < 0.005f) return;
+            _micMonitorService.Gain = next;
+            OnPropertyChanged(nameof(MicMonitorLevelPercent));
+            OnPropertyChanged(nameof(MicMonitorLevelText));
+        }
+    }
+
+    public string MicMonitorLevelText => $"{MicMonitorHelpers.GainToPercent(_micMonitorService.Gain)}%";
+
+    public void ToggleSelectedMicMonitor()
+    {
+        if (IsMonitoringSelectedMic)
+        {
+            StopMicMonitor();
+            return;
+        }
+        if (SelectedDevice is not { IsOutput: false, IsActive: true } mic) return;
+
+        DeviceInfo? output = null;
+        if (EffectiveMicMonitorOutputDeviceId is { } id)
+        {
+            output = Devices.FirstOrDefault(d => d.IsOutput && d.IsActive && string.Equals(d.Device.Id, id, StringComparison.OrdinalIgnoreCase))?.Device;
+        }
+        output ??= Devices.FirstOrDefault(d => d.IsOutput && d.IsActive && d.Device.IsDefaultDevice)?.Device
+                ?? ActiveOutputDevices.FirstOrDefault();
+
+        if (output is null)
+        {
+            SetStatus("No active output device available to monitor the microphone.");
+            return;
+        }
+
+        StartMicMonitor(mic.Device, output);
+    }
+
+    public void StartMicMonitor(DeviceInfo mic, DeviceInfo output)
+    {
+        try
+        {
+            _micMonitorService.Start(mic.Id, mic.FriendlyName, output.Id, output.FriendlyName, output.FormFactor ?? 0, _micMonitorService.Gain);
+            SetStatus($"Listening to \"{mic.FriendlyName}\" on \"{output.FriendlyName}\".");
+            LogForDevice(mic.Id, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
+                $"Started live mic monitoring to {output.FriendlyName}");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Couldn't monitor \"{mic.FriendlyName}\": {AudioErrorText.Describe(ex)}");
+            LogForDevice(mic.Id, AudioEventKind.Error, AudioEventSource.ThisApp,
+                $"Live mic monitor failed: {AudioErrorText.Describe(ex)}");
+        }
+    }
+
+    public void StopMicMonitor()
+    {
+        var previous = _micMonitorService.ActiveSession;
+        _micMonitorService.Stop();
+        if (previous is not null)
+        {
+            SetStatus($"Stopped listening to \"{previous.MicDeviceName}\".");
+            LogForDevice(previous.MicDeviceId, AudioEventKind.SettingRequested, AudioEventSource.ThisApp,
+                $"Stopped live mic monitoring to {previous.OutputDeviceName}");
+        }
+    }
+
+    private void OnMicMonitorSessionChanged(object? sender, MicMonitorSessionInfo? session) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            OnPropertyChanged(nameof(IsMonitoringMic));
+            OnPropertyChanged(nameof(IsMonitoringSelectedMic));
+            OnPropertyChanged(nameof(MicMonitorButtonText));
+            OnPropertyChanged(nameof(MicMonitorStatusText));
+            OnPropertyChanged(nameof(MicMonitorFeedbackWarning));
+            OnPropertyChanged(nameof(MicMonitorLevelPercent));
+            OnPropertyChanged(nameof(MicMonitorLevelText));
+        });
+
+    private void OnMicMonitorError(object? sender, string message) =>
+        _dispatcher.BeginInvoke(() =>
+        {
+            SetStatus(message);
+            LogForDevice(null, AudioEventKind.Error, AudioEventSource.ThisApp, message);
+        });
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
@@ -3151,6 +3328,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _multiOutputService.SessionChanged -= OnMultiOutputSessionChanged;
         _multiOutputService.ErrorOccurred -= OnMultiOutputError;
         _multiOutputService.Dispose();
+        _micMonitorService.SessionChanged -= OnMicMonitorSessionChanged;
+        _micMonitorService.ErrorOccurred -= OnMicMonitorError;
+        _micMonitorService.Dispose();
         _glitchMonitor.GlitchDetected -= OnGlitchDetected;
         _glitchMonitor.ErrorOccurred -= OnGlitchMonitorError;
         _glitchMonitor.Dispose();

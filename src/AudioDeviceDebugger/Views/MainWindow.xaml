@@ -1512,6 +1512,82 @@
                                 BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
                             <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,0,10,8">
                                 <StackPanel>
+                                    <!-- Active live mic monitor ("Listen to this device" / sidetone) bar. -->
+                                    <Border Margin="0,8,0,4" Padding="8,6" CornerRadius="4"
+                                            Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                                            Visibility="{Binding IsMonitoringMic, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Stop" Click="StopMicMonitorButton_Click"
+                                                        Style="{StaticResource FlatButton}" Padding="10,2" Margin="8,0,0,0"/>
+                                                <TextBlock Text="{Binding MicMonitorStatusText}" FontSize="{StaticResource FontLabel}"
+                                                           Foreground="{DynamicResource Accent}" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <Grid Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="42"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Monitor level" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextSecondary}"
+                                                           VerticalAlignment="Center" Margin="0,0,8,0"
+                                                           ToolTip="Live sidetone playback volume (0–150%)"/>
+                                                <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" Minimum="0" Maximum="150"
+                                                        SmallChange="5" LargeChange="20" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                                                        Value="{Binding MicMonitorLevelPercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                        AutomationProperties.Name="Live mic monitor level"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding MicMonitorLevelText}" FontSize="{StaticResource FontCaption}"
+                                                           Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            </Grid>
+                                            <TextBlock Text="{Binding MicMonitorFeedbackWarning}" FontSize="{StaticResource FontCaption}"
+                                                       Foreground="{DynamicResource Caution}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding MicMonitorFeedbackWarning}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Live mic monitoring (sidetone) controls for active microphones. -->
+                                    <StackPanel Visibility="{Binding IsSelectedActiveInput, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="Live mic monitoring (sidetone)" Style="{StaticResource SettingsHeading}"/>
+                                        <DockPanel LastChildFill="False">
+                                            <Button Content="{Binding MicMonitorButtonText}" Click="ToggleMicMonitorButton_Click"
+                                                    Padding="10,3" Margin="0,0,8,0" IsEnabled="{Binding CanMonitorSelectedMic}"
+                                                    ToolTip="Route this microphone directly to the chosen output at low latency so you can hear Enhancements, AGC, Boost, and Format changes live">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMonitoringSelectedMic}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Click="MicMonitorOutputButton_Click" Style="{StaticResource FlatButton}" Padding="8,3"
+                                                    ToolTip="Choose which output plays the live microphone monitor"
+                                                    AutomationProperties.Name="{Binding MicMonitorOutputLabel}">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <TextBlock Text="{Binding MicMonitorOutputLabel}" FontSize="{StaticResource FontLabel}"
+                                                               MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                            </Button>
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource SettingsNote}"
+                                                   Text="Low-latency 'Listen to this device': hear the immediate effect of toggling Enhancements, AGC, Boost, or Format below. Use headphones to avoid speaker feedback."/>
+                                    </StackPanel>
+
                                     <TextBlock Text="{Binding SettingsPlaceholder}" Margin="0,8,0,0" FontSize="{StaticResource FontCaption}"
                                                Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap">
                                         <TextBlock.Style>

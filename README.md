@@ -101,6 +101,7 @@ colour zones (yellow from −12 dB, red from −3 dB), and per-channel meters.
   opens it for 2 seconds and closes it again. That helps headsets whose first mic stream after connecting sounds
   robotic until something reopens the mic (seen on a Jabra Evolve3 75): the next app to use the mic gets a fresh
   stream. It only works while the app is running, and an app that grabs the mic before it keeps its first stream.
+  For any active microphone, **Live mic monitoring (sidetone)** routes the mic directly to a chosen output at low latency (20 ms shared WASAPI) with a 0–150% level slider and speaker feedback warning, automatically resuming across Format and Enhancements edits so you can hear changes immediately.
 
 All levels are shown in dBFS (−60…0 dB).
 
