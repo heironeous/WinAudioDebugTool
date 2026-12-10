@@ -100,3 +100,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Select laptop speakers (or laptop mic with speakers chosen under **Play on:**) at moderate volume, open **Capture**, and click **Latency test**.
   - Verify a short chirp plays, the status bar and **Events** log report the round-trip latency in ms + acoustic coupling in dB + threshold explanation (e.g. under 10 ms / 20–35 ms / ITU-R BT.1359 lip-sync).
   - Repeat with well-isolated headphones (or muted speakers) and verify it cleanly reports that the chirp was not heard by the mic.
+- [ ] **Pre-call check (toolbar Pre-call check button):**
+  - Click **Pre-call check** in the top toolbar and speak a short sentence during the 2.5 s listening phase (let the brief chirp play afterwards).
+  - Verify the green / yellow / red checklist reports: Communications speaker, Communications microphone, Windows microphone privacy, Call mode & engine periods, Level & bandwidth (with embedded `SpectrumView`), and Echo path & round-trip latency, and that **Copy summary** and **Run again** work cleanly.
+  - Test failure/warning paths: mute the comms mic (or toggle hardware mute / boom up), lower speaker volume below 10%, or turn off Windows Microphone privacy for desktop apps, and verify red/yellow checklist items and action hints appear.

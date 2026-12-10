@@ -81,12 +81,12 @@ Manage what Windows hides several menus deep. Per-app routing, per-app volume an
 ## 5. Pre-call check
 One button that answers "am I ready for this meeting?" with a short green / yellow / red checklist for non-experts.
 
-- [ ] **Default & mute check:** Is the right mic/speaker the comms default, active, unmuted (both endpoint and hardware mute node), and at a sensible volume?
-- [ ] **Windows Microphone Privacy check:** Read `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone` (and `NonPackaged`) to immediately warn if Windows privacy settings block desktop apps.
-- [ ] **Dead-mic / hardware-mute detection:** Distinguish all-zero digital buffers (boom-up mute, inline hardware mute, privacy block) from real room noise.
-- [ ] **Level & bandwidth check:** Is the speech level healthy, and is the bandwidth wideband or better (bandwidth analysis, below)?
-- [ ] **Acoustic echo path check:** Play a short chirp and check whether the mic picks it up (acoustic coupling).
-- [ ] **Call-mode, exclusive-lock & latency check:** Is the headset already in call mode (via active mic sessions), is another app holding an exclusive lock, and what is the round-trip latency (below)?
+- [x] **Default & mute check:** Checks comms default speaker & mic active state, endpoint mute, topology hardware mute nodes, and low volume thresholds in `Services/PreCallCheckService.cs` (`PreCallEvaluator`).
+- [x] **Windows Microphone Privacy check:** Added `Services/MicrophonePrivacyService.cs` reading `HKCU`/`HKLM\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone` and `NonPackaged`, surfaced in Pre-call check.
+- [x] **Dead-mic / hardware-mute detection:** Distinguishes all-zero digital buffers (`MicQualityMetrics.IsDeadMic`) from real room noise during Pre-call check and Capture recordings.
+- [x] **Level & bandwidth check:** Captures 2.5 s of speech during Pre-call check and evaluates level, clipping, SNR, and bandwidth via `BandwidthAnalyzer` + embedded `SpectrumView`.
+- [x] **Acoustic echo path check:** Plays a short chirp via `AcousticLatencyService` and reports speaker-to-mic acoustic coupling (dB) and echo guidance.
+- [x] **Call-mode, exclusive-lock & latency check:** Checks active mic sessions (call mode), catches `AUDCLNT_E_DEVICE_IN_USE` exclusive locks, and reports WASAPI periods + acoustic round-trip latency in `Views/PreCallCheckWindow.xaml` (toolbar **Pre-call check** button).
 - [x] **Mic quality metrics:** Extracted alongside bandwidth analysis in `Services/BandwidthAnalyzer.cs` (`MicQualityMetrics`: noise floor, signal RMS, SNR, clipped sample count, DC offset, and all-zero dead-mic detection) and shown in the Capture panel and status bar after every recording.
 
 ### Needs first: call-mode detection from a recording (specified)

@@ -97,6 +97,15 @@
                 </StackPanel>
             </Button>
             <!-- Global program & system-wide settings (background & tray, communications ducking, Windows audio services). -->
+            <Button x:Name="PreCallCheckButton" Click="PreCallCheckButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
+                    AutomationProperties.Name="Pre-call check"
+                    ToolTip="Run a quick meeting-readiness checklist: comms devices, mute &amp; privacy, dead-mic detection, speech bandwidth, echo path, and round-trip latency">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE9D5;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource FontLabel}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PreCallCheckLabel" Text="Pre-call check" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </StackPanel>
+            </Button>
             <Button x:Name="SettingsButton" Click="SettingsButton_Click" Style="{StaticResource FlatButton}" Padding="12,5" Margin="0,0,8,0"
                     AutomationProperties.Name="Settings"
                     ToolTip="Open global program settings (background &amp; system tray, communications activity, Windows audio services)">

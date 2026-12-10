@@ -47,6 +47,8 @@ selected, even with the **Disabled** chip off.
 
 **Windows shortcuts** — a **Windows** menu in the toolbar jumps straight to the Sound control panel (`mmsys.cpl`, on the Playback or Recording tab matching the selected device), Windows Sound settings, Microphone privacy settings, Bluetooth settings, Device Manager, or the selected device's Device Manager properties dialog.
 
+**Pre-call check** — a **Pre-call check** button in the toolbar runs a quick green / yellow / red meeting-readiness checklist on your default communications speaker and microphone: active/mute/volume checks (including hardware mute nodes), Windows Microphone privacy settings, dead-mic / all-zero buffer detection, speech level & bandwidth (`SpectrumView`), active mic apps (call mode) and exclusive locks, acoustic echo coupling, and round-trip latency.
+
 **Settings** — a **Settings** button in the toolbar opens global program and system-wide settings:
 - **Background & system tray** — **Minimize to system tray**, **Close button minimizes to system tray**, **Start with Windows** (launches with `--minimized`), and **Notify on audio anomalies** (Windows notifications for unexpected default-device hijacks or mid-stream mic drops). Right-clicking the tray icon lets you switch Default/Comms outputs and mics or toggle mute without opening the window.
 - **Communications activity (all devices)** — what Windows does to other sounds during calls (mute them, reduce them by 80 % or 50 %, or nothing), the setting on the Sound control panel's Communications tab.

@@ -240,7 +240,7 @@ public partial class MainWindow : Window
         double available = Toolbar.ActualWidth;
         if (available <= 0) return;
 
-        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
+        TextBlock[] labels = [AlsoShowLabel, RestartAsAdminLabel, RefreshLabel, PreCallCheckLabel, WindowsShortcutsLabel, SettingsLabel, EnableLabel, BluetoothLabel];
         foreach (var label in labels) SetToolbarLabelShown(label, true);
         for (int hidden = 0; hidden < labels.Length && ToolbarContentWidth() > available; hidden++)
         {
@@ -780,6 +780,12 @@ public partial class MainWindow : Window
     {
         _viewModel.RefreshGlobalSettings();
         var dialog = new SettingsWindow(_viewModel) { Owner = this };
+        dialog.ShowDialog();
+    }
+
+    private void PreCallCheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new PreCallCheckWindow(_viewModel) { Owner = this };
         dialog.ShowDialog();
     }
 

@@ -3462,6 +3462,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Runs the one-button meeting readiness Pre-call check on the default communications speaker and mic.</summary>
+    public Task<PreCallCheckReport> RunPreCallCheckAsync(IProgress<string>? progress = null, CancellationToken ct = default)
+    {
+        var commsSpeaker = Devices.FirstOrDefault(d => d.IsOutput && d.IsActive && d.Device.IsDefaultCommunicationsDevice)
+            ?? Devices.FirstOrDefault(d => d.IsOutput && d.IsActive && d.Device.IsDefaultDevice);
+        var commsMic = Devices.FirstOrDefault(d => !d.IsOutput && d.IsActive && d.Device.IsDefaultCommunicationsDevice)
+            ?? Devices.FirstOrDefault(d => !d.IsOutput && d.IsActive && d.Device.IsDefaultDevice);
+
+        var spkVol = commsSpeaker is not null ? _volumeService.StartMonitoring(commsSpeaker.Device.Id) : null;
+        var micVol = commsMic is not null ? _volumeService.StartMonitoring(commsMic.Device.Id) : null;
+
+        IReadOnlyList<string> activeMicApps = commsMic is not null && _latestSessions.TryGetValue(commsMic.Device.Id, out var sessions)
+            ? sessions.Where(s => s.State == AudioSessionActivity.Active && !s.IsThisApp).Select(s => s.AppName).Distinct().ToList()
+            : Array.Empty<string>();
+
+        return PreCallCheckService.RunAsync(commsSpeaker?.Device, spkVol, commsMic?.Device, micVol, activeMicApps, progress, ct);
+    }
+
     /// <summary>Shows a message in the status bar (for actions handled in the view, e.g. exporting the event log).</summary>
     public void ShowStatus(string message) => SetStatus(message);
 
