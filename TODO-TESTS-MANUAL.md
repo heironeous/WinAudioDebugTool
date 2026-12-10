@@ -54,3 +54,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Export A/B recordings as WAV, duration, and Record only (Raw recording tab):**
   - Change recording duration to **3 s**, **10 s**, and **Manual stop**, verify **Record A/B** and plain mic **Test** respect the chosen duration (and stop when clicked in Manual stop mode).
   - Tick **Record only**, run **Record A/B**, verify recording finishes without playing back automatically, then click **WAV** on a take row, save the `.wav` file, and play it in Windows Media Player / Audacity to verify clear audio.
+- [ ] **Waveform view & glitch/clip markers (Raw recording tab):**
+  - Run **Record A/B**, speak loudly (inducing a brief clip if possible) and leave a brief pause of silence.
+  - Verify stacked waveforms appear under Raw, Call, and Standard showing the noise floor difference, shaded silence gaps, and red clip bars where peaks reach ≥ 0.99.

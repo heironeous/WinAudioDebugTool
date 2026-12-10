@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AudioDeviceDebugger.Models;
+using AudioDeviceDebugger.Services;
 
 namespace AudioDeviceDebugger.ViewModels;
 
@@ -17,6 +18,8 @@ public sealed class TakeRowViewModel : INotifyPropertyChanged
     public string Description => CaptureModeText.Description(Mode);
 
     public RecordedTake? Take { get; private set; }
+
+    public WaveformSummary? Waveform { get; private set; }
 
     public bool HasTake => Take is not null;
 
@@ -93,6 +96,10 @@ public sealed class TakeRowViewModel : INotifyPropertyChanged
 
     public void Update(RecordedTake? take, string? error, bool isStripSource, bool isPlaying, bool canPlay, string playToolTip)
     {
+        if (!ReferenceEquals(Take, take))
+        {
+            Waveform = take is null ? null : WaveformAnalyzer.Analyze(take);
+        }
         Take = take;
         _error = take is null ? error : null;
         _isStripSource = isStripSource && take is not null;

@@ -179,7 +179,7 @@ public sealed class AudioTestService : IAudioTestService
                     errors.TryAdd(capture.Mode, "no audio arrived");
                     continue;
                 }
-                takes.Add(ToTake(capture.GetRecording(), capture.SampleFormat, capture.Mode, capture.Effects, capture.Glitches));
+                takes.Add(ToTake(capture.GetRecording(), capture.SampleFormat, capture.Mode, capture.Effects, capture.Glitches, capture.DiscontinuityFrames));
             }
             session.SetModeTakes(takes, errors);
             if (failedCaptures.Count == captures.Count && fatalError is not null)
@@ -581,7 +581,7 @@ public sealed class AudioTestService : IAudioTestService
 
     /// <summary>Converts raw captured bytes (in the capture's format) to an interleaved float take.</summary>
     private static RecordedTake ToTake(byte[] bytes, WaveFormat format, CaptureMode mode = CaptureMode.Standard,
-        IReadOnlyList<AudioEffectInfo>? effects = null, int glitches = 0)
+        IReadOnlyList<AudioEffectInfo>? effects = null, int glitches = 0, IReadOnlyList<int>? discontinuityFrames = null)
     {
         var provider = new RawSourceWaveStream(new MemoryStream(bytes), format).ToSampleProvider();
         var samples = new List<float>(bytes.Length / Math.Max(1, format.BitsPerSample / 8));
@@ -591,7 +591,7 @@ public sealed class AudioTestService : IAudioTestService
         {
             for (int i = 0; i < read; i++) samples.Add(buffer[i]);
         }
-        return new RecordedTake(samples.ToArray(), format.Channels, format.SampleRate, mode, effects, glitches);
+        return new RecordedTake(samples.ToArray(), format.Channels, format.SampleRate, mode, effects, glitches, discontinuityFrames);
     }
 
     private static WaveFormat GetMixFormat(MMDevice device)

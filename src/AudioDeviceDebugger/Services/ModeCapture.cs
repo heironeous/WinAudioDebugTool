@@ -20,6 +20,7 @@ internal sealed class ModeCapture : IDisposable
     private IAudioClient2Native? _client;
     private IAudioCaptureClientNative? _capture;
     private readonly MemoryStream _data = new();
+    private readonly List<int> _discontinuityFrames = new();
     private byte[] _scratch = Array.Empty<byte>();
 
     private ModeCapture(CaptureMode mode, IAudioClient2Native client, IAudioCaptureClientNative capture, WaveFormat format,
@@ -46,6 +47,9 @@ internal sealed class ModeCapture : IDisposable
 
     /// <summary>Packets the engine flagged as a discontinuity (audio lost because it wasn't read in time).</summary>
     public int Glitches { get; private set; }
+
+    /// <summary>Frame offsets where WASAPI reported <c>AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY</c>.</summary>
+    public IReadOnlyList<int> DiscontinuityFrames => _discontinuityFrames;
 
     public long BytesCaptured => _data.Length;
 
@@ -120,7 +124,11 @@ internal sealed class ModeCapture : IDisposable
                 {
                     Marshal.Copy(data, _scratch, 0, bytes);
                 }
-                if ((flags & FlagDiscontinuity) != 0 && _data.Length > 0) Glitches++;
+                if ((flags & FlagDiscontinuity) != 0 && _data.Length > 0)
+                {
+                    Glitches++;
+                    _discontinuityFrames.Add((int)(_data.Length / Format.BlockAlign));
+                }
                 _data.Write(_scratch, 0, bytes);
             }
             finally

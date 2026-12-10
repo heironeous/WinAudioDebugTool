@@ -7,7 +7,7 @@ namespace AudioDeviceDebugger.Models;
 public sealed class RecordedTake
 {
     public RecordedTake(float[] interleaved, int channels, int sampleRate, CaptureMode mode = CaptureMode.Standard,
-        IReadOnlyList<AudioEffectInfo>? effects = null, int glitches = 0)
+        IReadOnlyList<AudioEffectInfo>? effects = null, int glitches = 0, IReadOnlyList<int>? discontinuityFrames = null)
     {
         Interleaved = interleaved;
         Channels = channels;
@@ -15,6 +15,7 @@ public sealed class RecordedTake
         Mode = mode;
         Effects = effects;
         Glitches = glitches;
+        DiscontinuityFrames = discontinuityFrames ?? [];
         RecordedAt = DateTime.Now;
 
         var power = new double[channels];
@@ -46,6 +47,9 @@ public sealed class RecordedTake
 
     /// <summary>Gaps the audio engine reported while recording (audio lost because it wasn't read in time).</summary>
     public int Glitches { get; }
+
+    /// <summary>Frame indices where WASAPI flagged <c>AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY</c>.</summary>
+    public IReadOnlyList<int> DiscontinuityFrames { get; }
 
     public DateTime RecordedAt { get; }
 

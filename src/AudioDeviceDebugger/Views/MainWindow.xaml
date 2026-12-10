@@ -1367,6 +1367,7 @@
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
                                                         <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
                                                     </Grid.RowDefinitions>
                                                     <Button Grid.Column="0" Grid.RowSpan="2" Click="TakePlayButton_Click" Width="28" Height="22" Padding="0"
                                                             HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource FlatButton}"
@@ -1412,6 +1413,9 @@
                                                             ToolTip="Export this recording as a 16-bit PCM .wav file"/>
                                                     <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Text="{Binding Description}" FontSize="{StaticResource FontCaption}"
                                                                Margin="0,2,0,0" Foreground="{DynamicResource TextTertiary}" TextTrimming="CharacterEllipsis"/>
+                                                    <local:WaveformView Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="5" Height="42" Margin="0,4,0,0"
+                                                                        Summary="{Binding Waveform}"
+                                                                        Visibility="{Binding HasTake, Converter={StaticResource BoolToVisibility}}"/>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>
