@@ -671,6 +671,48 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
               "before the app's own processing. Standard: what most other apps receive.";
     }
 
+    private string? _playbackOutputDeviceId;
+
+    /// <summary>Output endpoint ID used for mic-test and A/B take playback, or null for the Windows default Multimedia output.</summary>
+    public string? PlaybackOutputDeviceId
+    {
+        get => _playbackOutputDeviceId;
+        set
+        {
+            if (string.Equals(_playbackOutputDeviceId, value, StringComparison.OrdinalIgnoreCase)) return;
+            _playbackOutputDeviceId = value;
+            OnPropertyChanged(nameof(PlaybackOutputDeviceId));
+            OnPropertyChanged(nameof(PlaybackOutputLabel));
+        }
+    }
+
+    /// <summary>Returns the chosen playback output if it is still active, otherwise null (Windows default).</summary>
+    public string? EffectivePlaybackOutputDeviceId => ResolvePlaybackOutputDeviceId(
+        _playbackOutputDeviceId,
+        Devices.Where(d => d.IsOutput && d.IsActive).Select(d => d.Device));
+
+    public string PlaybackOutputLabel => FormatPlaybackOutputLabel(
+        _playbackOutputDeviceId,
+        Devices.Where(d => d.IsOutput && d.IsActive).Select(d => d.Device));
+
+    public IReadOnlyList<DeviceInfo> ActiveOutputDevices =>
+        Devices.Where(d => d.IsOutput && d.IsActive).Select(d => d.Device).ToList();
+
+    internal static string? ResolvePlaybackOutputDeviceId(string? selectedId, IEnumerable<DeviceInfo> activeOutputs)
+    {
+        if (string.IsNullOrWhiteSpace(selectedId)) return null;
+        return activeOutputs.Any(d => string.Equals(d.Id, selectedId, StringComparison.OrdinalIgnoreCase))
+            ? selectedId
+            : null;
+    }
+
+    internal static string FormatPlaybackOutputLabel(string? selectedId, IEnumerable<DeviceInfo> activeOutputs)
+    {
+        if (string.IsNullOrWhiteSpace(selectedId)) return "Default output";
+        var match = activeOutputs.FirstOrDefault(d => string.Equals(d.Id, selectedId, StringComparison.OrdinalIgnoreCase));
+        return match is not null ? match.FriendlyName : "Default output";
+    }
+
     /// <summary>Records the selected mic in every processing mode at once, then plays Raw and Call back to back —
     /// or stops the test running on it.</summary>
     public async Task ToggleRecordAbAsync()
@@ -686,7 +728,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         string name = row.Device.FriendlyName;
-        await RunTestAsync(id, name, _testService.StartModeComparison(id, null),
+        await RunTestAsync(id, name, _testService.StartModeComparison(id, EffectivePlaybackOutputDeviceId),
             $"Recording from \"{name}\" in Raw, Call and Standard at the same time — speak now… click Stop to end early.",
             "A/B recording (Raw, Call, Standard)");
     }
@@ -706,7 +748,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (line.Take is not { } take) return;
 
         string name = row.Device.FriendlyName;
-        await RunTestAsync(id, name, _testService.StartTakePlayback(new[] { take }, name, null),
+        await RunTestAsync(id, name, _testService.StartTakePlayback(new[] { take }, name, EffectivePlaybackOutputDeviceId),
             $"Playing the {line.Name} recording of \"{name}\" — {CaptureModeText.Description(line.Mode)}…",
             $"Playback of the {line.Name} recording");
     }
@@ -1237,7 +1279,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
         else
         {
-            await RunTestAsync(id, name, _testService.StartRecordAndPlayback(id, null),
+            await RunTestAsync(id, name, _testService.StartRecordAndPlayback(id, EffectivePlaybackOutputDeviceId),
                 $"Recording from \"{name}\"… click stop to end recording early and play it back.",
                 "Mic test (record, then play back)");
         }
@@ -1288,7 +1330,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             string label = channel is null
                 ? $"Each channel of the {mode} recording in turn"
                 : $"{channel.LongName} of the {mode} recording";
-            await RunTestAsync(id, name, _testService.StartChannelPlayback(take, name, channels, null), status, label);
+            await RunTestAsync(id, name, _testService.StartChannelPlayback(take, name, channels, EffectivePlaybackOutputDeviceId), status, label);
         }
     }
 

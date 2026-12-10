@@ -542,6 +542,31 @@ public partial class MainWindow : Window
     private void ClearTakesButton_Click(object sender, RoutedEventArgs e) =>
         _viewModel.ClearSelectedTakes();
 
+    private void PlaybackOutputButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+
+        var defItem = new MenuItem { Header = "Windows default output", IsChecked = _viewModel.EffectivePlaybackOutputDeviceId is null };
+        defItem.Click += (_, _) => _viewModel.PlaybackOutputDeviceId = null;
+        menu.Items.Add(defItem);
+
+        var outputs = _viewModel.ActiveOutputDevices;
+        if (outputs.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var output in outputs)
+            {
+                var captured = output;
+                bool isCurrent = string.Equals(_viewModel.EffectivePlaybackOutputDeviceId, captured.Id, StringComparison.OrdinalIgnoreCase);
+                var item = new MenuItem { Header = captured.FriendlyName, IsChecked = isCurrent };
+                item.Click += (_, _) => _viewModel.PlaybackOutputDeviceId = captured.Id;
+                menu.Items.Add(item);
+            }
+        }
+        menu.IsOpen = true;
+    }
+
     private void TakePlayButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: TakeRowViewModel line })

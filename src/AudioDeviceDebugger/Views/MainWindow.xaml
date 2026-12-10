@@ -1244,6 +1244,16 @@
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"
                                                 Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
+                                        <Button Click="PlaybackOutputButton_Click" Padding="8,3" Margin="0,0,6,0"
+                                                Style="{StaticResource FlatButton}" MaxWidth="190"
+                                                ToolTip="Choose which output plays back mic tests and A/B recordings (useful when the default output is broken, muted, or the Bluetooth headset being tested)">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBlock Text="{Binding PlaybackOutputLabel, StringFormat='Play on: {0}'}" FontSize="{StaticResource FontCaption}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Button>
                                         <Button Content="Clear" Click="ClearTakesButton_Click" Padding="10,3" Margin="0,0,6,0"
                                                 Style="{StaticResource FlatButton}" IsEnabled="{Binding CanClearSelectedTakes}"
                                                 ToolTip="Clear the in-memory recordings kept for this microphone"/>

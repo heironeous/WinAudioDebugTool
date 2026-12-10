@@ -43,3 +43,11 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Sleep/wake the PC or unplug a USB headset, pull the last 1 hour of system logs, and verify correlation hints (`X.X s before/after ...`) appear next to nearby audio drops.
 - [ ] **Long-term reliability stats per device (Events tab):**
   - Open **Events**, click **Stats**, and verify the summary dialog lists per-device disconnects/day, glitches/resets, default changes, and call-mode duration across all saved daily logs + current session, and that **Copy summary** copies cleanly.
+
+---
+
+## Section 4 — Seeing the signal: loopback, analysis & richer testing
+
+- [ ] **Selectable playback output for mic tests & A/B playback:**
+  - Select an active microphone, open **Raw recording**, click **Play on: Default output**, and pick a non-default active output (e.g. speakers while a Bluetooth headset is default).
+  - Run both a plain mic **Test** and **Record A/B** (plus channel-strip playback) and verify audio plays back on the chosen output rather than the default output.
