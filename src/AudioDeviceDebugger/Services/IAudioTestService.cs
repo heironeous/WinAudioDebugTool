@@ -4,9 +4,9 @@ namespace AudioDeviceDebugger.Services;
 
 public interface IAudioTestService
 {
-    /// <summary>Starts playing the generated test music (<see cref="TestMusic"/>) through the given output device. It
-    /// ends by itself after the clip (~5.5 s), or early when <see cref="AudioTestSession.Stop"/> is called.</summary>
-    AudioTestSession StartTestSound(string outputDeviceId);
+    /// <summary>Starts playing the chosen test signal (default: <see cref="OutputTestSignal.Music"/>) through the given
+    /// output device. It ends by itself after the clip, or early when <see cref="AudioTestSession.Stop"/> is called.</summary>
+    AudioTestSession StartTestSound(string outputDeviceId, OutputTestSignal signal = OutputTestSignal.Music);
 
     /// <summary>Verifies an output actually opens and plays in WASAPI exclusive mode at <paramref name="format"/>
     /// (handling <c>AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED</c> retry).</summary>
@@ -22,10 +22,10 @@ public interface IAudioTestService
     /// <paramref name="outputDeviceId"/> unless <paramref name="recordOnly"/> is true.</summary>
     AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false);
 
-    /// <summary>Plays the test music (mono) on one output channel only — or, given several channels, on each in turn
-    /// (a 1.5 s excerpt per channel) — with all other channels silent. <see cref="AudioTestSession.Channel"/> reports
-    /// the channel currently sounding.</summary>
-    AudioTestSession StartChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels);
+    /// <summary>Plays the chosen test signal (mono) on one output channel only — or, given several channels, on each
+    /// in turn — with all other channels silent. <see cref="AudioTestSession.Channel"/> reports the channel currently
+    /// sounding.</summary>
+    AudioTestSession StartChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels, OutputTestSignal signal = OutputTestSignal.Music);
 
     /// <summary>Plays one channel of a recorded mic take — or several, in turn — in mono on every speaker of
     /// <paramref name="outputDeviceId"/> (or the default output if null).</summary>

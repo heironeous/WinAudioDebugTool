@@ -179,3 +179,16 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Switch focus to another application (e.g. a browser or call app) and verify the mini meter stays on top; click its pin icon to unpin and verify it drops behind other windows, then re-pin it.
   - Toggle mute on a device inside the mini meter and verify the row outlines in red with `"Muted"` and stays in sync with the main window; plug/unplug a headset and verify the mini meter adds/removes the device automatically.
   - Minimize the main window to tray and verify the mini meter stays visible and accessible from the tray context menu (**Mini meter window**).
+
+---
+
+## Section 11 — Signal generator
+
+- [ ] **Additional output test signals (CHANNELS strip signal selector & device context menu):**
+  - Select an active stereo output, click the signal selector under **Cycle all** (default `Test music`), and play each signal via **Test**, **Cycle all**, and an individual channel ▶ button:
+    - **1 kHz sine** — clean steady 1 kHz tone without start/stop clicks.
+    - **Sweep (20 Hz–20 kHz)** — smooth rising sweep from deep bass to high treble.
+    - **Pink noise** — warm, balanced broadband noise.
+    - **Polarity / phase** — first 2 s sounds centered and solid (in-phase); after a short gap the second 2 s sounds wide/hollow (out-of-phase R inverted).
+    - **Spoken L / R labels** — clearly speaks "Left" in the left speaker only and "Right" in the right speaker only, highlighting each active channel in the strip.
+  - Right-click an output row in the device list → **Play test signal** and verify picking a signal starts playback immediately and logs the signal name in **Events**.

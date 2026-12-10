@@ -690,7 +690,7 @@
                     <!-- Channel strip: per-channel meter + dB readout + play button; "Cycle all" plays each in turn. -->
                     <DockPanel Grid.Row="2"
                                Visibility="{Binding HasChannels, Converter={StaticResource BoolToVisibility}}">
-                        <StackPanel DockPanel.Dock="Left" Width="104" Margin="0,0,12,0" VerticalAlignment="Top">
+                        <StackPanel DockPanel.Dock="Left" Width="136" Margin="0,0,12,0" VerticalAlignment="Top">
                             <TextBlock Text="CHANNELS" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource TextTertiary}"/>
                             <Button Click="CycleChannelsButton_Click" Margin="0,8,0,0" Padding="8,4" HorizontalAlignment="Left"
                                     IsEnabled="{Binding CanCycleChannels}" ToolTip="{Binding CycleChannelsToolTip}"
@@ -723,6 +723,17 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
+                                </StackPanel>
+                            </Button>
+                            <Button Click="OutputSignalButton_Click" Margin="0,6,0,0" Padding="8,3" HorizontalAlignment="Left"
+                                    Style="{StaticResource FlatButton}" ToolTip="{Binding SelectedOutputSignalToolTip}"
+                                    Visibility="{Binding IsSelectedOutput, Converter={StaticResource BoolToVisibility}}"
+                                    AutomationProperties.Name="Output test signal">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding SelectedOutputSignalText}" FontSize="{StaticResource FontCaption}"
+                                               MaxWidth="102" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}"
+                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="4,0,0,0"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>

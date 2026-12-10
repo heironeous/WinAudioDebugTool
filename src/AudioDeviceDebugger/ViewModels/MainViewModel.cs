@@ -426,6 +426,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPrimingOptionChanged();
             OnPropertyChanged(nameof(CanOpenRecordingsPanel));
             OnPropertyChanged(nameof(CanMirrorSelectedOutput));
+            OnPropertyChanged(nameof(IsSelectedOutput));
             OnPropertyChanged(nameof(IsSelectedActiveInput));
             OnPropertyChanged(nameof(CanMonitorSelectedMic));
             OnPropertyChanged(nameof(IsMonitoringSelectedMic));
@@ -1646,8 +1647,31 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _refreshDebounce.Start();
     }
 
+    private OutputTestSignal _selectedOutputSignal = OutputTestSignal.Music;
+
+    /// <summary>Signal used when running an output Test or per-channel speaker test.</summary>
+    public OutputTestSignal SelectedOutputSignal
+    {
+        get => _selectedOutputSignal;
+        set
+        {
+            if (_selectedOutputSignal == value) return;
+            _selectedOutputSignal = value;
+            OnPropertyChanged(nameof(SelectedOutputSignal));
+            OnPropertyChanged(nameof(SelectedOutputSignalText));
+            OnPropertyChanged(nameof(SelectedOutputSignalToolTip));
+        }
+    }
+
+    public string SelectedOutputSignalText => OutputTestSignalText.Name(_selectedOutputSignal);
+
+    public string SelectedOutputSignalToolTip =>
+        $"Output test signal: {OutputTestSignalText.Name(_selectedOutputSignal)} — {OutputTestSignalText.Description(_selectedOutputSignal)}";
+
+    public bool IsSelectedOutput => SelectedDevice?.IsOutput == true;
+
     /// <summary>Starts a test on the row's device, or — if one is already running there — stops its current
-    /// phase (output: stop the test music; mic: stop recording and play back what was captured, or stop playback).</summary>
+    /// phase (output: stop the test signal; mic: stop recording and play back what was captured, or stop playback).</summary>
     public async Task ToggleTestAsync(DeviceRowViewModel row)
     {
         string id = row.Device.Id;
@@ -1660,7 +1684,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         string name = row.Device.FriendlyName;
         if (row.Device.Direction == AudioDirection.Output)
         {
-            await RunTestAsync(id, name, _testService.StartTestSound(id), $"Playing test music on \"{name}\"…", "Test music");
+            var signal = _selectedOutputSignal;
+            string label = OutputTestSignalText.Name(signal);
+            await RunTestAsync(id, name, _testService.StartTestSound(id, signal), $"Playing {label} on \"{name}\"…", label);
         }
         else
         {
@@ -1670,6 +1696,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     : $"Recording from \"{name}\"… click stop to end recording early and play it back.",
                 RecordOnly ? "Mic recording (record only)" : "Mic test (record, then play back)");
         }
+    }
+
+    /// <summary>Selects <paramref name="signal"/> and plays it immediately on <paramref name="row"/>.</summary>
+    public async Task PlayOutputSignalAsync(DeviceRowViewModel row, OutputTestSignal signal)
+    {
+        if (!row.IsOutput || !row.IsActive) return;
+        SelectedOutputSignal = signal;
+        if (_activeTests.TryGetValue(row.Device.Id, out var running))
+        {
+            running.Stop();
+            return;
+        }
+        string label = OutputTestSignalText.Name(signal);
+        await RunTestAsync(row.Device.Id, row.Device.FriendlyName,
+            _testService.StartTestSound(row.Device.Id, signal),
+            $"Playing {label} on \"{row.Device.FriendlyName}\"…", label);
     }
 
     /// <summary>
@@ -1697,13 +1739,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row.Device.Direction == AudioDirection.Output)
         {
             if (channels.Count == 0) return;
+            var signal = _selectedOutputSignal;
+            string signalLabel = OutputTestSignalText.Name(signal);
             string status = channel is null
-                ? $"Playing the test music on each channel of \"{name}\" in turn…"
-                : $"Playing the test music on {channel.LongName} ({channel.ShortName}) of \"{name}\" only…";
+                ? $"Playing {signalLabel} on each channel of \"{name}\" in turn…"
+                : $"Playing {signalLabel} on {channel.LongName} ({channel.ShortName}) of \"{name}\" only…";
             string label = channel is null
-                ? "Test music on each channel in turn"
-                : $"Test music on {channel.LongName} ({channel.ShortName}) only";
-            await RunTestAsync(id, name, _testService.StartChannelTestSound(id, channels), status, label);
+                ? $"{signalLabel} on each channel in turn"
+                : $"{signalLabel} on {channel.LongName} ({channel.ShortName}) only";
+            await RunTestAsync(id, name, _testService.StartChannelTestSound(id, channels, signal), status, label);
         }
         else
         {

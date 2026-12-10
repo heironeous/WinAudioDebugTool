@@ -23,8 +23,8 @@ public sealed class AudioTestService : IAudioTestService
         _ = Task.Run(() => TestMusic.Prewarm());
     }
 
-    public AudioTestSession StartTestSound(string outputDeviceId) =>
-        new(AudioTestPhase.PlayingTestSound, session => PlayTestSound(outputDeviceId, session));
+    public AudioTestSession StartTestSound(string outputDeviceId, OutputTestSignal signal = OutputTestSignal.Music) =>
+        new(AudioTestPhase.PlayingTestSound, session => PlayTestSound(outputDeviceId, signal, session));
 
     public AudioTestSession StartExclusiveTestSound(string outputDeviceId, EndpointFormat format) =>
         new(AudioTestPhase.PlayingTestSound, session => PlayExclusiveTestSound(outputDeviceId, format, session));
@@ -35,8 +35,8 @@ public sealed class AudioTestService : IAudioTestService
     public AudioTestSession StartRecordAndPlayback(string inputDeviceId, string? outputDeviceId, TimeSpan? duration = null, bool recordOnly = false) =>
         new(AudioTestPhase.Recording, session => RecordAndPlayback(inputDeviceId, outputDeviceId, EffectiveRecordDuration(duration), recordOnly, session));
 
-    public AudioTestSession StartChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels) =>
-        new(AudioTestPhase.PlayingTestSound, session => PlayChannelTestSound(outputDeviceId, channels, session));
+    public AudioTestSession StartChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels, OutputTestSignal signal = OutputTestSignal.Music) =>
+        new(AudioTestPhase.PlayingTestSound, session => PlayChannelTestSound(outputDeviceId, channels, signal, session));
 
     public AudioTestSession StartChannelPlayback(RecordedTake take, string inputName, IReadOnlyList<int> channels, string? outputDeviceId) =>
         new(AudioTestPhase.PlayingBack, session => PlayTakeChannels(take, inputName, channels, outputDeviceId, session));
@@ -439,26 +439,35 @@ public sealed class AudioTestService : IAudioTestService
         }
     }
 
-    private static TestOutcome PlayTestSound(string outputDeviceId, AudioTestSession session)
+    private static TestOutcome PlayTestSound(string outputDeviceId, OutputTestSignal signal, AudioTestSession session)
     {
+        string signalLabel = OutputTestSignalText.Name(signal);
         try
         {
             using var enumerator = new MMDeviceEnumerator();
             using var device = enumerator.GetDevice(outputDeviceId);
             string deviceName = SafeName(device);
 
-            // Render the test music directly in the device's shared-mode mix format: shared-mode WASAPI won't open a
+            // Render directly in the device's shared-mode mix format: shared-mode WASAPI won't open a
             // stream whose channel count differs from the device's (e.g. stereo on a 5.1 or mono endpoint).
             var mix = GetMixFormat(device);
-            var (stoppedEarly, elapsed) = Play(device, deviceName, TestMusic.Create(mix), TestMusic.Duration, session.CurrentStopToken);
+            var layout = ChannelLayout.Describe(mix, isOutput: true);
+            var (provider, duration) = TestSignalGenerator.CreateOutputProvider(signal, mix, layout);
+            if (provider is ChannelSegmentsSampleProvider segProvider)
+            {
+                segProvider.ChannelStarted += session.SetChannel;
+            }
+
+            var (stoppedEarly, elapsed) = Play(device, deviceName, provider, duration, session.CurrentStopToken);
+            session.SetChannel(null);
 
             return stoppedEarly
-                ? TestOutcome.Ok($"Stopped the test music on \"{deviceName}\" after {elapsed.TotalSeconds:0.0}s.")
-                : TestOutcome.Ok($"Played the test music through \"{deviceName}\" ({TestMusic.Duration.TotalSeconds:0.0}s).");
+                ? TestOutcome.Ok($"Stopped {signalLabel} on \"{deviceName}\" after {elapsed.TotalSeconds:0.0}s.")
+                : TestOutcome.Ok($"Played {signalLabel} through \"{deviceName}\" ({duration.TotalSeconds:0.0}s).");
         }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"Failed to play test music: {ex.Message}");
+            return TestOutcome.Fail($"Failed to play {signalLabel}: {ex.Message}");
         }
     }
 
@@ -549,10 +558,11 @@ public sealed class AudioTestService : IAudioTestService
     private static readonly TimeSpan CycleExcerpt = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan CycleGap = TimeSpan.FromSeconds(0.25);
 
-    /// <summary>Plays the test music (mono) on one output channel, or on each listed channel in turn, with every
-    /// other channel silent. The LFE channel gets a low-passed version (a subwoofer can't reproduce the rest).</summary>
-    private static TestOutcome PlayChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels, AudioTestSession session)
+    /// <summary>Plays the chosen test signal (mono) on one output channel, or on each listed channel in turn, with every
+    /// other channel silent. The LFE channel gets a low-passed / low-frequency version (a subwoofer can't reproduce the rest).</summary>
+    private static TestOutcome PlayChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels, OutputTestSignal signal, AudioTestSession session)
     {
+        string signalLabel = OutputTestSignalText.Name(signal);
         try
         {
             using var enumerator = new MMDeviceEnumerator();
@@ -563,15 +573,27 @@ public sealed class AudioTestService : IAudioTestService
             var layout = ChannelLayout.Describe(mix, isOutput: true);
             int sampleRate = mix.SampleRate;
             bool cycle = channels.Count > 1;
-
-            var music = TestMusic.GetMono(sampleRate);
-            int excerptFrames = cycle ? Math.Min(music.Length, (int)(CycleExcerpt.TotalSeconds * sampleRate)) : music.Length;
             int gapFrames = cycle ? (int)(CycleGap.TotalSeconds * sampleRate) : 0;
 
-            var segments = channels
-                .Select(c => new ChannelSegmentsSampleProvider.Segment(
-                    c, ChannelTestSignal(music, excerptFrames, sampleRate, layout[c].IsLfe), gapFrames))
-                .ToList();
+            List<ChannelSegmentsSampleProvider.Segment> segments;
+            if (signal == OutputTestSignal.Music)
+            {
+                var music = TestMusic.GetMono(sampleRate);
+                int excerptFrames = cycle ? Math.Min(music.Length, (int)(CycleExcerpt.TotalSeconds * sampleRate)) : music.Length;
+                segments = channels
+                    .Select(c => new ChannelSegmentsSampleProvider.Segment(
+                        c, ChannelTestSignal(music, excerptFrames, sampleRate, layout[c].IsLfe), gapFrames))
+                    .ToList();
+            }
+            else
+            {
+                TimeSpan segDuration = cycle ? CycleExcerpt : TimeSpan.FromSeconds(2.5);
+                segments = channels
+                    .Select(c => new ChannelSegmentsSampleProvider.Segment(
+                        c, TestSignalGenerator.GenerateChannelMono(signal, sampleRate, segDuration, layout[c], mix.Channels), gapFrames))
+                    .ToList();
+            }
+
             var provider = new ChannelSegmentsSampleProvider(segments, sampleRate, mix.Channels, routeToAllChannels: false);
             provider.ChannelStarted += session.SetChannel;
 
@@ -582,11 +604,11 @@ public sealed class AudioTestService : IAudioTestService
             string names = string.Join(", ", channels.Select(c => layout[c].ShortName));
             if (stoppedEarly)
             {
-                return TestOutcome.Ok($"Stopped the channel test on \"{deviceName}\" after {elapsed.TotalSeconds:0.0}s.");
+                return TestOutcome.Ok($"Stopped the channel test ({signalLabel}) on \"{deviceName}\" after {elapsed.TotalSeconds:0.0}s.");
             }
             return cycle
-                ? TestOutcome.Ok($"Played the test music on each channel of \"{deviceName}\" in turn: {names}.")
-                : TestOutcome.Ok($"Played the test music on {layout[channels[0]].LongName} ({names}) only, on \"{deviceName}\".");
+                ? TestOutcome.Ok($"Played {signalLabel} on each channel of \"{deviceName}\" in turn: {names}.")
+                : TestOutcome.Ok($"Played {signalLabel} on {layout[channels[0]].LongName} ({names}) only, on \"{deviceName}\".");
         }
         catch (Exception ex)
         {

@@ -603,6 +603,23 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
         AddAction(row.IsMuted ? "Unmute" : "Mute", () => row.IsMuted = !row.IsMuted, row.HasVolume);
         AddAction(row.IsTesting ? "Stop test" : "Test", () => _ = _viewModel.ToggleTestAsync(row), row.IsActive || row.IsTesting);
+        if (row.IsOutput && row.IsActive)
+        {
+            var signalMenu = new MenuItem { Header = "Play test signal" };
+            foreach (var signal in OutputTestSignalText.All)
+            {
+                var captured = signal;
+                var sub = new MenuItem
+                {
+                    Header = OutputTestSignalText.Name(captured),
+                    ToolTip = OutputTestSignalText.Description(captured),
+                    IsChecked = _viewModel.SelectedOutputSignal == captured,
+                };
+                sub.Click += (_, _) => _ = _viewModel.PlayOutputSignalAsync(row, captured);
+                signalMenu.Items.Add(sub);
+            }
+            menu.Items.Add(signalMenu);
+        }
         menu.Items.Add(new Separator());
         AddAction(_viewModel.EnableButtonText, () => _viewModel.ToggleSelectedEndpointEnabled(), _viewModel.CanToggleEndpointEnabled);
         AddAction(_viewModel.BluetoothButtonText, () => _ = _viewModel.ToggleBluetoothConnectionAsync(), _viewModel.CanToggleBluetoothConnection);
@@ -850,6 +867,25 @@ public partial class MainWindow : Window
 
     private void CycleChannelsButton_Click(object sender, RoutedEventArgs e) =>
         _ = _viewModel.ToggleChannelTestAsync(null);
+
+    private void OutputSignalButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (var signal in OutputTestSignalText.All)
+        {
+            var captured = signal;
+            var item = new MenuItem
+            {
+                Header = OutputTestSignalText.Name(captured),
+                ToolTip = OutputTestSignalText.Description(captured),
+                IsChecked = _viewModel.SelectedOutputSignal == captured,
+            };
+            item.Click += (_, _) => _viewModel.SelectedOutputSignal = captured;
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
 
     private void RecordAbButton_Click(object sender, RoutedEventArgs e) =>
         _ = _viewModel.ToggleRecordAbAsync();

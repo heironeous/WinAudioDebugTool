@@ -172,7 +172,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 11. Signal generator
 
-- [ ] **Additional output test signals.** Sine (e.g., 1 kHz), frequency sweep (20 Hz–20 kHz), pink noise, stereo polarity/phase test, and spoken "Left" / "Right" channel labels — selectable per output and per channel.
+- [x] **Additional output test signals.** Added `Models/OutputTestSignal.cs` and `Services/TestSignalGenerator.cs` providing 1 kHz sine, 20 Hz–20 kHz logarithmic frequency sweep, Paul Kellet pink noise, stereo polarity/phase test (in-phase vs. inverted R), and spoken "Left" / "Right" / surround channel labels (Windows SAPI with DSP fallback) — selectable per output and per channel from the **CHANNELS** strip signal picker and the device list right-click **Play test signal** submenu.
 
 ---
 
