@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: AralKaymaz.AudioDeviceDebugger
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: Aral Kaymaz
+PublisherUrl: https://github.com/heironeous
+PublisherSupportUrl: https://github.com/heironeous/WinAudioDebugTool/issues
+PackageName: Windows Audio Device Debugger
+PackageUrl: https://github.com/heironeous/WinAudioDebugTool
+License: MIT
+LicenseUrl: https://github.com/heironeous/WinAudioDebugTool/blob/main/LICENSE
+ShortDescription: Inspect, test, monitor, and troubleshoot Windows Core Audio input and output devices.
+Description: >-
+  A native Windows desktop tool for inspecting every Windows Core Audio endpoint (active, unplugged,
+  disabled, and not present), viewing per-app sessions and routing, recording Raw vs. Call vs. Standard
+  microphone processing modes, analyzing call-mode bandwidth and acoustic latency, running pre-call
+  readiness checks, and exporting diagnostic reports and setup snapshots.
+Tags:
+  - audio
+  - wasapi
+  - core-audio
+  - microphone
+  - bluetooth
+  - headset
+  - debugger
+  - diagnostics
+ReleaseNotesUrl: https://github.com/heironeous/WinAudioDebugTool/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

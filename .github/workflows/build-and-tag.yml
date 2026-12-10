@@ -55,8 +55,8 @@ jobs:
       - name: Run the unit tests
         run: dotnet test tests/AudioDeviceDebugger.Tests/AudioDeviceDebugger.Tests.csproj -c Release
 
-      # Single-file, self-contained exe (runs without .NET installed), with the version stamped in.
-      - name: Publish the app
+      # Single-file, self-contained exes (win-x64 and win-arm64, run without .NET installed), with the version stamped in.
+      - name: Publish the app (win-x64)
         run: >
           dotnet publish src/AudioDeviceDebugger/AudioDeviceDebugger.csproj
           -p:PublishProfile=win-x64-selfcontained
@@ -64,21 +64,33 @@ jobs:
           -p:FileVersion=${{ steps.version.outputs.version }}.0
           -p:AssemblyVersion=${{ steps.version.outputs.version }}.0
 
+      - name: Publish the app (win-arm64)
+        run: >
+          dotnet publish src/AudioDeviceDebugger/AudioDeviceDebugger.csproj
+          -p:PublishProfile=win-arm64-selfcontained
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:FileVersion=${{ steps.version.outputs.version }}.0
+          -p:AssemblyVersion=${{ steps.version.outputs.version }}.0
+
       - name: Build the property-key name generator
         run: dotnet build tools/PropertyKeyNameGenerator/PropertyKeyNameGenerator.csproj -c Release
 
-      - name: Package the exe and its checksum
+      - name: Package the exes and their checksums
         id: package
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir -p dist
-          name="AudioDeviceDebugger-$TAG-win-x64.exe"
-          cp src/AudioDeviceDebugger/bin/Release/net10.0-windows/win-x64/publish/AudioDeviceDebugger.exe "dist/$name"
-          (cd dist && sha256sum "$name" > "$name.sha256")
+          x64="AudioDeviceDebugger-$TAG-win-x64.exe"
+          arm64="AudioDeviceDebugger-$TAG-win-arm64.exe"
+          cp src/AudioDeviceDebugger/bin/Release/net10.0-windows/win-x64/publish/AudioDeviceDebugger.exe "dist/$x64"
+          cp src/AudioDeviceDebugger/bin/Release/net10.0-windows/win-arm64/publish/AudioDeviceDebugger.exe "dist/$arm64"
+          (cd dist && sha256sum "$x64" > "$x64.sha256" && sha256sum "$arm64" > "$arm64.sha256")
           ls -l dist
-          echo "exe=dist/$name" >> "$GITHUB_OUTPUT"
-          echo "sha=dist/$name.sha256" >> "$GITHUB_OUTPUT"
+          echo "exe_x64=dist/$x64" >> "$GITHUB_OUTPUT"
+          echo "sha_x64=dist/$x64.sha256" >> "$GITHUB_OUTPUT"
+          echo "exe_arm64=dist/$arm64" >> "$GITHUB_OUTPUT"
+          echo "sha_arm64=dist/$arm64.sha256" >> "$GITHUB_OUTPUT"
 
       - name: Tag the commit
         if: github.event_name != 'pull_request' && steps.version.outputs.skip != 'true'
@@ -92,18 +104,20 @@ jobs:
 
       # Also runs when the commit was already tagged (a re-run), so a release that failed earlier is completed and
       # its files are replaced with this build's.
-      - name: Publish the release with the exe
+      - name: Publish the release with the exes
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-          EXE: ${{ steps.package.outputs.exe }}
-          SHA: ${{ steps.package.outputs.sha }}
+          EXE_X64: ${{ steps.package.outputs.exe_x64 }}
+          SHA_X64: ${{ steps.package.outputs.sha_x64 }}
+          EXE_ARM64: ${{ steps.package.outputs.exe_arm64 }}
+          SHA_ARM64: ${{ steps.package.outputs.sha_arm64 }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "$EXE" "$SHA" --clobber
+            gh release upload "$TAG" "$EXE_X64" "$SHA_X64" "$EXE_ARM64" "$SHA_ARM64" --clobber
           else
-            gh release create "$TAG" "$EXE" "$SHA" --verify-tag --generate-notes \
+            gh release create "$TAG" "$EXE_X64" "$SHA_X64" "$EXE_ARM64" "$SHA_ARM64" --verify-tag --generate-notes \
               --title "Audio Device Debugger $TAG"
           fi
 

@@ -200,3 +200,6 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **About dialog & opt-in update check (Settings → About… / tray menu):**
   - Open **Settings → About…** and verify version, .NET runtime, OS version, MIT license, and **GitHub repository** button render cleanly in Dark, Light, and High Contrast themes.
   - Click **Check for updates** and verify it queries GitHub Releases only on click, reports whether a newer version exists (or that you are up to date), and opens the release page when **Open release page on GitHub** is clicked.
+- [ ] **ARM64 release & WinGet package submission:**
+  - On a Windows-on-ARM64 device (e.g. Snapdragon X / Surface ARM64), download `AudioDeviceDebugger-vX.Y.Z-win-arm64.exe` from GitHub Releases and verify enumeration, metering, tests, and COM interop run natively as ARM64.
+  - After the first release with both `win-x64` and `win-arm64` binaries, run `packaging/winget/update-winget-manifest.ps1` with the published version and SHA-256 hashes, validate with `winget validate packaging/winget`, and open a PR to `microsoft/winget-pkgs`.

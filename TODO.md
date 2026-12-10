@@ -203,7 +203,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 - [x] **License file.** Added MIT `LICENSE` file to the repository root.
 - [ ] **Code signing.** Sign the published executable (e.g., SignPath.io or Azure Trusted Signing) to remove SmartScreen warnings and unblock corporate-managed PCs.
 - [ ] **Release hardening.** Add GitHub build-provenance attestation for the exe, pin GitHub Actions to commit SHAs, enable Dependabot and CodeQL for C#.
-- [ ] **ARM64 release & WinGet package.** Publish a `win-arm64` self-contained binary alongside `win-x64` in CI and create a WinGet manifest.
+- [x] **ARM64 release & WinGet package.** Added `win-arm64` to `AudioDeviceDebugger.csproj`, `Properties/PublishProfiles/win-arm64-selfcontained.pubxml`, dual `win-x64` + `win-arm64` publishing in `.github/workflows/build-and-tag.yml`, and WinGet 1.6 manifests + helper script under `packaging/winget/` (external WinGet PR submission and ARM64 hardware verification tracked in [TODO-TESTS-MANUAL.md](TODO-TESTS-MANUAL.md)).
 - [x] **Build & quality guardrails.** Added `.editorconfig`, `<TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>` on app & test projects, and `Views/AboutWindow.xaml` + `Services/UpdateCheckService.cs` (accessible via **Settings → About…** and the tray menu) with an opt-in manual **Check for updates** button querying GitHub Releases.
 - [ ] **CsWin32 source generator** for new Win32/COM interop: generate declarations from Win32 metadata instead of hand-writing them (undocumented interfaces like `IPolicyConfig` stay hand-written; convert existing working interop only when touched).
 
