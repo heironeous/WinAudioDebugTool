@@ -197,6 +197,9 @@ public sealed class MainViewModelOrchestrationTests
     {
         var out1 = MakeDevice("{0.0.0}.{1}", "Speakers", isDefault: true);
         using var h = new TestHarness(out1);
+        // EventLog.Events is backed by a WPF CollectionView; synchronize it for xUnit's thread-pool continuations.
+        object syncLock = new();
+        System.Windows.Data.BindingOperations.EnableCollectionSynchronization(h.ViewModel.EventLog.Events, syncLock);
         var row = h.ViewModel.Devices.Single();
 
         // Successful test run.

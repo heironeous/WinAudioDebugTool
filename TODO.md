@@ -200,7 +200,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
 
 ## 14. Project, release and code
 
-- [ ] **License file.** Add a `LICENSE` file to the repository.
+- [x] **License file.** Added MIT `LICENSE` file to the repository root.
 - [ ] **Code signing.** Sign the published executable (e.g., SignPath.io or Azure Trusted Signing) to remove SmartScreen warnings and unblock corporate-managed PCs.
 - [ ] **Release hardening.** Add GitHub build-provenance attestation for the exe, pin GitHub Actions to commit SHAs, enable Dependabot and CodeQL for C#.
 - [ ] **ARM64 release & WinGet package.** Publish a `win-arm64` self-contained binary alongside `win-x64` in CI and create a WinGet manifest.
