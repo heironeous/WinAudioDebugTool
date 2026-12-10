@@ -42,6 +42,7 @@ public partial class MainWindow : Window
             new DeviceInventoryService(), new BluetoothConnectionService(), new EndpointSettingsService(), new CommunicationsDuckingService(), new DeviceTopologyService(),
             new MicPrimingPreferences(), logFile);
         _viewModel.SelectedDeviceLevelChanged += (_, sample) => DetailGraph.AddSample(sample.MasterPeak);
+        _viewModel.EventLog.EventRecorded += OnEventRecorded;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.AnomalyAlertRaised += OnAnomalyAlertRaised;
 
@@ -120,6 +121,17 @@ public partial class MainWindow : Window
 
     private void OnAnomalyAlertRaised(object? sender, AudioAnomalyAlert alert) =>
         Dispatcher.BeginInvoke(() => _trayIcon.ShowNotification(alert.Title, alert.Message, isWarning: alert.IsWarning));
+
+    private void OnEventRecorded(object? sender, AudioEvent ev)
+    {
+        if (ev.Kind is AudioEventKind.PropertyChanged or AudioEventKind.Started) return;
+        string? selectedId = _viewModel.SelectedDevice?.Device.Id;
+        if (selectedId is null) return;
+        if (ev.DeviceId is null || string.Equals(ev.DeviceId, selectedId, StringComparison.OrdinalIgnoreCase))
+        {
+            DetailGraph.AddEventMarker(ev.Timestamp, $"{ev.KindText}: {ev.Detail}", ev.Kind);
+        }
+    }
 
     private void ShowTrayContextMenu()
     {

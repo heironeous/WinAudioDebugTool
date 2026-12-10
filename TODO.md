@@ -139,10 +139,10 @@ Goal: one file describing the complete audio setup and its recent history—usef
   - **Events tab:** added text search box, **Pause / Resume** toggle (buffers live UI rows while continuing disk logging), and double-click to select the event's device in the device list.
   - **Device list:** added **Filter devices…** search box in the DEVICE header and right-click context menu on rows (Set Default / Comms / Both, Mute/Unmute, Test/Stop, Disable/Enable, Bluetooth Connect/Disconnect, Copy endpoint ID).
 - [x] **Persist window layout & user preferences.** Added `Services/UserPreferencesService.cs` (`%LOCALAPPDATA%\AudioDeviceDebugger\preferences.json`) saving/restoring window bounds (clamped to virtual screen) and maximized state, vertical/side-panel splitter proportions, last open side panel, `Also show` chips, `By device` grouping, `AutoMonitorSelectedMic`, Event log filters, and theme preference across restarts.
-- [ ] **Enhanced `LevelGraph`.**
+- [x] **Enhanced `LevelGraph`.**
   - Persistent **clipping indicator** (`CLIP` badge when peak hits ≥ −0.5 dBFS, click to reset).
   - Selectable floor (**−60 dB** vs **−90 dB** for quiet mics).
-  - **Pause / Freeze** toggle, mouse-hover crosshair readout (time & dB), and subtle vertical event tick markers synced with the timeline.
+  - **Pause / Freeze** toggle, mouse-hover crosshair readout (time & dB), and subtle vertical event tick markers synced with the timeline. Also switched trace rendering to frozen `StreamGeometry` (`Path`) to avoid per-tick `PointCollection` allocations.
 - [ ] **Keyboard shortcuts.** `F5` (Refresh), `Ctrl+F` (focus search), `Ctrl+C` (copy selected row), `Esc` (stop running test), `M` (toggle mute on selected device), `Ctrl+1`…`Ctrl+6` (switch side panel tabs).
 - [ ] **In-UI theme picker & status-bar severity.** Allow picking System / Dark / Light in the UI (not only via `--theme=`), and visually distinguish error vs. confirmation vs. info messages in the status bar.
 

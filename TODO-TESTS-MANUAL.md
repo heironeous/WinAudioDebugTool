@@ -132,3 +132,7 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 - [ ] **Persist window layout & user preferences:**
   - Resize/move the window, adjust splitters, toggle **By device**, **Unplugged**, **Disabled**, open a side panel (e.g. **Events**), uncheck an Event filter, close the app, and relaunch it.
   - Verify window size/position, splitters, open side panel, chips, grouping, and Event filter checkboxes restore cleanly.
+- [ ] **Enhanced `LevelGraph` (CLIP badge, −60/−90 dB floor, Pause/Freeze, hover crosshair & event markers):**
+  - Play loud audio or tap a mic close to 0 dBFS and verify the red **CLIP** badge latches on the level graph; click **CLIP** and verify it clears.
+  - Toggle **-60 dB** / **-90 dB** on a quiet microphone and verify the gridlines and trace rescale smoothly to reveal low noise floors.
+  - Click **Pause** (becomes **Frozen**), hover across the frozen trace, and verify the vertical crosshair, dot, and top-left time/dB readout track the trace; trigger a mute/volume/test event while unpaused and verify a subtle vertical tick marker appears and shows its label on hover.

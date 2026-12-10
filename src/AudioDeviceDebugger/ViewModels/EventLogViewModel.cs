@@ -51,6 +51,9 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
     /// <summary>All recorded events, newest first.</summary>
     public ObservableCollection<AudioEvent> Events { get; } = new();
 
+    /// <summary>Raised on the UI thread whenever a new event is recorded (even while the table is paused or viewing history).</summary>
+    public event EventHandler<AudioEvent>? EventRecorded;
+
     /// <summary>The filtered view the panel binds to.</summary>
     public ICollectionView View { get; }
 
@@ -177,6 +180,7 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
             entry = entry with { LastTimestamp = entry.Timestamp };
         }
         _unsaved.Add(entry);
+        EventRecorded?.Invoke(this, entry);
         if (_isPaused)
         {
             _pausedBuffer.Add(entry);

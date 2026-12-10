@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -8,26 +9,38 @@ using AudioDeviceDebugger.Models;
 namespace AudioDeviceDebugger.Views;
 
 /// <summary>
-/// A rolling time-series level meter on a dB scale (−60…0 dBFS, see <see cref="LevelScale"/>): call
-/// <see cref="AddSample"/> on the UI thread with each linear IAudioMeterInformation peak. Draws labelled dB gridlines,
-/// the trace coloured by level (green, yellow from −12 dB, red from −3 dB), a peak-hold line, and shows the latest
-/// level as a readout.
+/// A rolling time-series level meter on a selectable dB scale (−60…0 or −90…0 dBFS, see <see cref="LevelScale"/>):
+/// call <see cref="AddSample"/> on the UI thread with each linear IAudioMeterInformation peak. Draws labelled dB
+/// gridlines, the trace coloured by level (green, yellow from −12 dB, red from −3 dB), a peak-hold line, persistent
+/// CLIP badge (≥ −0.5 dBFS), Pause/Freeze toggle, hover crosshair readout, and subtle event tick markers synced with
+/// the timeline.
 /// </summary>
 public partial class LevelGraph : UserControl
 {
     private const int MaxSamples = 150;
     private const double CautionDb = -12;
     private const double DangerDb = -3;
-    private static readonly double[] GridlinesDb = { -12, -24, -36, -48 };
+    private static readonly double[] Gridlines60Db = { -12, -24, -36, -48 };
+    private static readonly double[] Gridlines90Db = { -12, -24, -36, -48, -60, -72, -84 };
 
     // Samples arrive every 100 ms (the level meter's polling interval).
+    private const double SampleIntervalSeconds = 0.1;
     private static readonly Duration SampleInterval = TimeSpan.FromMilliseconds(100);
     private const int PeakHoldSamples = 15;         // 1.5 s
-    private const double PeakFallPerSample = 2 / 60.0; // 2 dB per sample = 20 dB/s, on the 0–1 scale
+    private const double PeakFallDbPerSample = 2.0; // 2 dB per sample = 20 dB/s
 
-    private readonly Queue<double> _samples = new(); // dB-scaled bar fill, 0–1
-    private double _peakHold;
+    private readonly record struct SamplePoint(double Peak, DateTimeOffset Timestamp);
+    private readonly record struct EventMarker(DateTimeOffset Timestamp, string Label, AudioEventKind Kind);
+
+    // Circular buffer of raw linear peaks so toggling −60/−90 dB rescales existing history without loss.
+    private readonly List<SamplePoint> _samples = new(MaxSamples + 1);
+    private readonly List<EventMarker> _markers = new();
+    private double _peakHoldDb = double.NegativeInfinity;
     private int _samplesSincePeak;
+    private double _floorDb = LevelScale.FloorDb;
+    private bool _hasClipped;
+    private bool _isPaused;
+    private double? _hoverX;
 
     public LevelGraph()
     {
@@ -38,7 +51,45 @@ public partial class LevelGraph : UserControl
         Unloaded += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
     }
 
-    private void OnThemeChanged(object? sender, EventArgs e) => Repaint();
+    /// <summary>Current floor in dBFS (−60 or −90).</summary>
+    public double FloorDb
+    {
+        get => _floorDb;
+        set
+        {
+            double normalized = value <= -75 ? LevelScale.QuietFloorDb : LevelScale.FloorDb;
+            if (Math.Abs(_floorDb - normalized) < 0.1) return;
+            _floorDb = normalized;
+            FloorButton.Content = $"{_floorDb:0} dB";
+            Repaint();
+            UpdateHover();
+        }
+    }
+
+    public bool IsPaused
+    {
+        get => _isPaused;
+        set
+        {
+            if (_isPaused == value) return;
+            _isPaused = value;
+            PauseButton.Content = _isPaused ? "Frozen" : "Pause";
+            PauseButton.Foreground = (Brush)FindResource(_isPaused ? "Accent" : "TextSecondary");
+            PauseButton.BorderBrush = (Brush)FindResource(_isPaused ? "Accent" : "BorderSubtle");
+            if (_isPaused)
+            {
+                Scroll.BeginAnimation(TranslateTransform.XProperty, null);
+                Scroll.X = 0;
+            }
+        }
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        PauseButton.Foreground = (Brush)FindResource(_isPaused ? "Accent" : "TextSecondary");
+        PauseButton.BorderBrush = (Brush)FindResource(_isPaused ? "Accent" : "BorderSubtle");
+        Repaint();
+    }
 
     private void Repaint()
     {
@@ -51,53 +102,186 @@ public partial class LevelGraph : UserControl
     /// <param name="peak">Linear peak amplitude, 0–1, as reported by Windows.</param>
     public void AddSample(double peak)
     {
-        double level = LevelScale.ToMeter(peak);
-        _samples.Enqueue(level);
-        while (_samples.Count > MaxSamples)
+        if (_isPaused) return;
+
+        var now = DateTimeOffset.Now;
+        _samples.Add(new SamplePoint(peak, now));
+        if (_samples.Count > MaxSamples)
         {
-            _samples.Dequeue();
+            _samples.RemoveAt(0);
         }
 
-        if (level >= _peakHold)
+        double db = LevelScale.ToDb(peak);
+        if (db >= _peakHoldDb)
         {
-            _peakHold = level;
+            _peakHoldDb = db;
             _samplesSincePeak = 0;
         }
         else if (++_samplesSincePeak > PeakHoldSamples)
         {
-            _peakHold = Math.Max(level, _peakHold - PeakFallPerSample);
+            _peakHoldDb = Math.Max(db, _peakHoldDb - PeakFallDbPerSample);
+            if (_peakHoldDb < LevelScale.QuietFloorDb - 10) _peakHoldDb = double.NegativeInfinity;
         }
 
-        LevelReadout.Text = LevelScale.Format(peak);
+        if (!_hasClipped && LevelScale.IsClipping(peak))
+        {
+            _hasClipped = true;
+            ClipBadge.Visibility = Visibility.Visible;
+        }
+
+        double level = LevelScale.ToMeter(peak, _floorDb);
+        LevelReadout.Text = LevelScale.Format(peak, _floorDb);
         LevelReadout.Foreground = ZoneBrush(level);
+
+        PruneOldMarkers(now);
         Redraw();
         ScrollIn();
+        if (_hoverX is not null) UpdateHover();
+    }
+
+    /// <summary>Records a subtle vertical tick marker synced with the EventLog timeline.</summary>
+    public void AddEventMarker(DateTimeOffset timestamp, string label, AudioEventKind kind)
+    {
+        if (_isPaused) return;
+        _markers.Add(new EventMarker(timestamp, label, kind));
+        if (_markers.Count > 64) _markers.RemoveAt(0);
+        DrawEventMarkers();
     }
 
     public void Clear()
     {
         _samples.Clear();
-        _peakHold = 0;
+        _markers.Clear();
+        _peakHoldDb = double.NegativeInfinity;
         _samplesSincePeak = 0;
-        GraphLine.Points.Clear();
-        GraphFill.Points.Clear();
+        _hasClipped = false;
+        IsPaused = false;
+        ClipBadge.Visibility = Visibility.Collapsed;
+        GraphLine.Data = null;
+        GraphFill.Data = null;
+        MarkerCanvas.Children.Clear();
         LevelReadout.Text = "";
         Scroll.BeginAnimation(TranslateTransform.XProperty, null);
+        Scroll.X = 0;
+        HideHover();
         UpdatePeak();
+    }
+
+    private void ClipBadge_Click(object sender, RoutedEventArgs e)
+    {
+        _hasClipped = false;
+        ClipBadge.Visibility = Visibility.Collapsed;
+    }
+
+    private void FloorButton_Click(object sender, RoutedEventArgs e)
+    {
+        FloorDb = Math.Abs(_floorDb - LevelScale.FloorDb) < 0.1 ? LevelScale.QuietFloorDb : LevelScale.FloorDb;
+        if (_samples.Count > 0)
+        {
+            double lastPeak = _samples[^1].Peak;
+            LevelReadout.Text = LevelScale.Format(lastPeak, _floorDb);
+            LevelReadout.Foreground = ZoneBrush(LevelScale.ToMeter(lastPeak, _floorDb));
+        }
+    }
+
+    private void PauseButton_Click(object sender, RoutedEventArgs e) => IsPaused = !IsPaused;
+
+    private void PlotGrid_MouseMove(object sender, MouseEventArgs e)
+    {
+        _hoverX = e.GetPosition(PlotGrid).X;
+        UpdateHover();
+    }
+
+    private void PlotGrid_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _hoverX = null;
+        HideHover();
+    }
+
+    private void HideHover()
+    {
+        CrosshairLine.Visibility = Visibility.Collapsed;
+        CrosshairDot.Visibility = Visibility.Collapsed;
+        HoverPlate.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateHover()
+    {
+        if (_hoverX is not { } mx || ActualWidth <= 0 || ActualHeight <= 0 || _samples.Count == 0)
+        {
+            HideHover();
+            return;
+        }
+
+        int index = LevelGraphMath.SampleIndexAtX(mx, ActualWidth, MaxSamples, _samples.Count);
+        if (index < 0 || index >= _samples.Count)
+        {
+            HideHover();
+            return;
+        }
+
+        var sample = _samples[index];
+        var newest = _samples[^1].Timestamp;
+        double stepX = StepX;
+        int startIndex = MaxSamples - _samples.Count;
+        double x = (startIndex + index) * stepX;
+        double level = LevelScale.ToMeter(sample.Peak, _floorDb);
+        double y = ActualHeight - level * ActualHeight;
+
+        CrosshairLine.X1 = CrosshairLine.X2 = x;
+        CrosshairLine.Y1 = 0;
+        CrosshairLine.Y2 = ActualHeight;
+        CrosshairLine.Visibility = Visibility.Visible;
+
+        Canvas.SetLeft(CrosshairDot, x - CrosshairDot.Width / 2);
+        Canvas.SetTop(CrosshairDot, y - CrosshairDot.Height / 2);
+        CrosshairDot.Fill = ZoneBrush(level);
+        CrosshairDot.Visibility = Visibility.Visible;
+
+        string? nearbyEvent = FindNearbyEventLabel(x, newest);
+        HoverReadout.Text = LevelGraphMath.FormatHoverReadout(sample.Peak, _floorDb, newest - sample.Timestamp, nearbyEvent);
+        HoverPlate.Visibility = Visibility.Visible;
+    }
+
+    private string? FindNearbyEventLabel(double x, DateTimeOffset newest)
+    {
+        string? bestLabel = null;
+        double bestDist = 10.0; // within 10 px
+        foreach (var m in _markers)
+        {
+            double? mx = LevelGraphMath.EventMarkerX(m.Timestamp, newest, ActualWidth, MaxSamples, SampleIntervalSeconds);
+            if (mx is null) continue;
+            double dist = Math.Abs(mx.Value - x);
+            if (dist <= bestDist)
+            {
+                bestDist = dist;
+                bestLabel = m.Label;
+            }
+        }
+        return bestLabel;
+    }
+
+    private void PruneOldMarkers(DateTimeOffset newest)
+    {
+        if (_markers.Count == 0) return;
+        double windowSeconds = (MaxSamples - 1) * SampleIntervalSeconds + 1.0;
+        var cutoff = newest - TimeSpan.FromSeconds(windowSeconds);
+        _markers.RemoveAll(m => m.Timestamp < cutoff);
     }
 
     private Color ThemeColor(string key) => ((SolidColorBrush)FindResource(key)).Color;
 
     private Brush ZoneBrush(double level) => (Brush)FindResource(
-        level >= LevelScale.DbToMeter(DangerDb) ? "Negative"
-        : level >= LevelScale.DbToMeter(CautionDb) ? "Caution"
+        level >= LevelScale.DbToMeter(DangerDb, _floorDb) ? "Negative"
+        : level >= LevelScale.DbToMeter(CautionDb, _floorDb) ? "Caution"
         : "Positive");
 
     /// <summary>A vertical brush fixed to the dB scale, so each part of the trace has its level's colour whatever the
     /// trace's own height; opacity goes from <paramref name="bottom"/> at the floor to <paramref name="top"/> at 0 dB.</summary>
     private LinearGradientBrush LevelBrush(byte top, byte bottom)
     {
-        double caution = LevelScale.DbToMeter(CautionDb), danger = LevelScale.DbToMeter(DangerDb);
+        double caution = LevelScale.DbToMeter(CautionDb, _floorDb);
+        double danger = LevelScale.DbToMeter(DangerDb, _floorDb);
         Color At(string key, double level)
         {
             var color = ThemeColor(key);
@@ -135,14 +319,15 @@ public partial class LevelGraph : UserControl
         var gridBrush = (Brush)FindResource("BorderSubtle");
         var labelBrush = (Brush)FindResource("TextTertiary");
         var labelSize = (double)FindResource("FontCaption");
+        var gridlines = Math.Abs(_floorDb - LevelScale.QuietFloorDb) < 0.1 ? Gridlines90Db : Gridlines60Db;
 
         // In a low graph the labels would overlap: then only every other one is shown, or none.
-        double spacing = (LevelScale.DbToMeter(GridlinesDb[0]) - LevelScale.DbToMeter(GridlinesDb[1])) * ActualHeight;
+        double spacing = (LevelScale.DbToMeter(gridlines[0], _floorDb) - LevelScale.DbToMeter(gridlines[1], _floorDb)) * ActualHeight;
         int labelEvery = spacing >= 18 ? 1 : spacing >= 9 ? 2 : 0;
 
-        for (int i = 0; i < GridlinesDb.Length; i++)
+        for (int i = 0; i < gridlines.Length; i++)
         {
-            double y = ActualHeight - LevelScale.DbToMeter(GridlinesDb[i]) * ActualHeight;
+            double y = ActualHeight - LevelScale.DbToMeter(gridlines[i], _floorDb) * ActualHeight;
             GridCanvas.Children.Add(new Line
             {
                 X1 = 0, X2 = ActualWidth, Y1 = y, Y2 = y,
@@ -150,7 +335,7 @@ public partial class LevelGraph : UserControl
             });
             if (labelEvery == 0 || i % labelEvery != 0) continue;
 
-            var label = new TextBlock { Text = $"{GridlinesDb[i]:0} dB", FontSize = labelSize, Foreground = labelBrush };
+            var label = new TextBlock { Text = $"{gridlines[i]:0} dB", FontSize = labelSize, Foreground = labelBrush };
             Canvas.SetLeft(label, 6);
             Canvas.SetTop(label, y - 16);
             GridCanvas.Children.Add(label);
@@ -162,11 +347,11 @@ public partial class LevelGraph : UserControl
     {
         var color = ThemeColor(colorKey);
         color.A = 0x10;
-        double y = (1 - LevelScale.DbToMeter(topDb)) * ActualHeight;
+        double y = (1 - LevelScale.DbToMeter(topDb, _floorDb)) * ActualHeight;
         var zone = new Rectangle
         {
             Width = ActualWidth,
-            Height = (1 - LevelScale.DbToMeter(bottomDb)) * ActualHeight - y,
+            Height = Math.Max(0, (1 - LevelScale.DbToMeter(bottomDb, _floorDb)) * ActualHeight - y),
             Fill = new SolidColorBrush(color),
         };
         Canvas.SetTop(zone, y);
@@ -178,48 +363,109 @@ public partial class LevelGraph : UserControl
     private void Redraw()
     {
         UpdatePeak();
-        if (ActualWidth <= 0 || ActualHeight <= 0 || _samples.Count == 0) return;
-
-        double stepX = StepX;
-        int startIndex = MaxSamples - _samples.Count;
-
-        var line = new PointCollection(_samples.Count);
-        int i = 0;
-        foreach (double level in _samples)
+        if (ActualWidth <= 0 || ActualHeight <= 0 || _samples.Count == 0)
         {
-            double x = (startIndex + i) * stepX;
-            double y = ActualHeight - (level * ActualHeight);
-            line.Add(new Point(x, y));
-            i++;
+            GraphLine.Data = null;
+            GraphFill.Data = null;
+            MarkerCanvas.Children.Clear();
+            return;
         }
 
-        // The same outline, closed along the bottom edge.
-        var area = new PointCollection(line);
-        area.Add(new Point(line[^1].X, ActualHeight));
-        area.Add(new Point(line[0].X, ActualHeight));
+        double stepX = StepX;
+        double height = ActualHeight;
+        int count = _samples.Count;
+        int startIndex = MaxSamples - count;
 
-        GraphLine.Points = line;
-        GraphFill.Points = area;
+        // Use frozen StreamGeometry instead of allocating two PointCollections every 100 ms.
+        var lineGeo = new StreamGeometry();
+        var fillGeo = new StreamGeometry();
+        using (var lineCtx = lineGeo.Open())
+        using (var fillCtx = fillGeo.Open())
+        {
+            double firstX = startIndex * stepX;
+            double firstY = height - LevelScale.ToMeter(_samples[0].Peak, _floorDb) * height;
+            lineCtx.BeginFigure(new Point(firstX, firstY), isFilled: false, isClosed: false);
+            fillCtx.BeginFigure(new Point(firstX, height), isFilled: true, isClosed: true);
+            fillCtx.LineTo(new Point(firstX, firstY), isStroked: false, isSmoothJoin: false);
+
+            double lastX = firstX;
+            for (int i = 1; i < count; i++)
+            {
+                double x = (startIndex + i) * stepX;
+                double y = height - LevelScale.ToMeter(_samples[i].Peak, _floorDb) * height;
+                var pt = new Point(x, y);
+                lineCtx.LineTo(pt, isStroked: true, isSmoothJoin: true);
+                fillCtx.LineTo(pt, isStroked: false, isSmoothJoin: false);
+                lastX = x;
+            }
+            fillCtx.LineTo(new Point(lastX, height), isStroked: false, isSmoothJoin: false);
+        }
+        lineGeo.Freeze();
+        fillGeo.Freeze();
+
+        GraphLine.Data = lineGeo;
+        GraphFill.Data = fillGeo;
+
+        DrawEventMarkers();
+    }
+
+    private void DrawEventMarkers()
+    {
+        MarkerCanvas.Children.Clear();
+        if (_markers.Count == 0 || _samples.Count == 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
+
+        var newest = _samples[^1].Timestamp;
+        foreach (var marker in _markers)
+        {
+            double? x = LevelGraphMath.EventMarkerX(marker.Timestamp, newest, ActualWidth, MaxSamples, SampleIntervalSeconds);
+            if (x is null) continue;
+
+            string colorKey = marker.Kind switch
+            {
+                AudioEventKind.Error => "Negative",
+                AudioEventKind.Glitch or AudioEventKind.DeviceRemoved => "Caution",
+                _ => "Accent",
+            };
+            var c = ThemeColor(colorKey);
+            var lineBrush = new SolidColorBrush(Color.FromArgb(0x70, c.R, c.G, c.B));
+            lineBrush.Freeze();
+
+            MarkerCanvas.Children.Add(new Line
+            {
+                X1 = x.Value, X2 = x.Value, Y1 = 0, Y2 = ActualHeight,
+                Stroke = lineBrush, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 3 },
+            });
+
+            var tick = new Rectangle
+            {
+                Width = 4, Height = 4,
+                Fill = new SolidColorBrush(Color.FromArgb(0xC8, c.R, c.G, c.B)),
+            };
+            Canvas.SetLeft(tick, x.Value - 2);
+            Canvas.SetTop(tick, 0);
+            MarkerCanvas.Children.Add(tick);
+        }
     }
 
     /// <summary>Slides the trace in by the one step it just moved, so it scrolls instead of jumping at each sample.</summary>
     private void ScrollIn()
     {
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!SystemParameters.ClientAreaAnimation || _isPaused) return;
         Scroll.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(StepX, 0, SampleInterval));
     }
 
     private void UpdatePeak()
     {
-        bool shown = _peakHold > 0 && _samples.Count > 0;
+        double peakLevel = LevelScale.DbToMeter(_peakHoldDb, _floorDb);
+        bool shown = peakLevel > 0 && _samples.Count > 0 && !double.IsNegativeInfinity(_peakHoldDb);
         PeakLine.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        PeakReadout.Text = shown ? $"peak {LevelScale.FloorDb * (1 - _peakHold):0.0}" : "";
+        PeakReadout.Text = shown ? $"peak {_peakHoldDb:0.0}" : "";
         if (!shown) return;
 
-        double y = ActualHeight - _peakHold * ActualHeight;
+        double y = ActualHeight - peakLevel * ActualHeight;
         PeakLine.X1 = 0;
         PeakLine.X2 = ActualWidth;
         PeakLine.Y1 = PeakLine.Y2 = y;
-        PeakLine.Stroke = ZoneBrush(_peakHold);
+        PeakLine.Stroke = ZoneBrush(peakLevel);
     }
 }
