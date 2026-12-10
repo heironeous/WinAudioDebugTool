@@ -48,11 +48,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly AudioAnomalyDetector _anomalyDetector = new();
     private readonly MicPrimingController _micPrimingController;
     private readonly AudioTestCoordinator _testCoordinator = new();
-    private readonly Dispatcher _dispatcher;
-    private readonly DispatcherTimer _refreshDebounce;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly IUiTimer _refreshDebounce;
     private readonly EventLogFile? _logFile;
-    private readonly DispatcherTimer _logFlush;
-    private readonly DispatcherTimer _settingsReread;
+    private readonly IUiTimer _logFlush;
+    private readonly IUiTimer _settingsReread;
     private readonly CancellationTokenSource _shutdown = new();
     private bool _disposed;
 
@@ -81,7 +81,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ILiveSpectrumService? liveSpectrumService = null,
         IBackgroundPreferences? backgroundPreferences = null,
         IAudioGlitchMonitor? glitchMonitor = null,
-        IWindowsSystemLogService? systemLogService = null)
+        IWindowsSystemLogService? systemLogService = null,
+        IUiDispatcher? uiDispatcher = null,
+        ITimerFactory? timerFactory = null)
     {
         _enumerationService = enumerationService;
         _defaultDeviceService = defaultDeviceService;
@@ -104,15 +106,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _backgroundPreferences = backgroundPreferences ?? new BackgroundPreferences();
         _glitchMonitor = glitchMonitor ?? new AudioGlitchMonitor();
         _systemLogService = systemLogService ?? new WindowsSystemLogService();
-        _dispatcher = Dispatcher.CurrentDispatcher;
+        _dispatcher = uiDispatcher ?? new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
+        var timers = timerFactory ?? new WpfTimerFactory(Dispatcher.CurrentDispatcher);
         _logFile = logFile;
 
         // A single default-device change fires several IMMNotificationClient callbacks (one per role/flow);
         // collapse each burst into one Refresh instead of rebuilding the list for every callback.
-        _refreshDebounce = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(150),
-        };
+        _refreshDebounce = timers.Create(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background);
         _refreshDebounce.Tick += (_, _) =>
         {
             _refreshDebounce.Stop();
@@ -120,17 +120,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
 
         // Hands settled event-log entries to the file every 2 s (see EventLogFile).
-        _logFlush = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
-        {
-            Interval = TimeSpan.FromSeconds(2),
-        };
+        _logFlush = timers.Create(TimeSpan.FromSeconds(2), DispatcherPriority.Background);
         _logFlush.Tick += (_, _) => _logFile?.Append(EventLog.TakeUnsaved(DateTimeOffset.Now - LogSettleTime));
         if (_logFile is not null) _logFlush.Start();
 
-        _settingsReread = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(400),
-        };
+        _settingsReread = timers.Create(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background);
         _settingsReread.Tick += (_, _) =>
         {
             _settingsReread.Stop();
@@ -138,10 +132,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
 
         _volumeCoalescer = new VolumeWriteCoalescer(TimeSpan.FromMilliseconds(35), CommitCoalescedVolume);
-        _volumeFlushTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(35),
-        };
+        _volumeFlushTimer = timers.Create(TimeSpan.FromMilliseconds(35), DispatcherPriority.Normal);
         _volumeFlushTimer.Tick += (_, _) =>
         {
             _volumeCoalescer.FlushPending();
@@ -2632,7 +2623,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private readonly VolumeWriteCoalescer _volumeCoalescer;
-    private readonly DispatcherTimer _volumeFlushTimer;
+    private readonly IUiTimer _volumeFlushTimer;
 
     private void OnRowVolumeEdited(object? sender, EventArgs e)
     {

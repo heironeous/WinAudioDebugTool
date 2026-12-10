@@ -188,7 +188,7 @@ Goal: one file describing the complete audio setup and its recent history—usef
   - Added `Services/VolumeWriteCoalescer.cs` (35 ms window) to coalesce rapid device volume slider COM writes in `MainViewModel.OnRowVolumeEdited` while keeping single clicks immediate.
   - Keyed `AudioSessionService`'s `processCache` by `ProcessCacheKey(Pid, CreationTimeFileTime)` via `GetProcessTimes` so recycled PIDs cannot return stale app names.
   - Optimized `LevelGraph.Redraw()` with frozen `StreamGeometry` plus pooled `(Line, Rectangle)` event marker visuals and cached frozen theme brushes in `DrawEventMarkers()`.
-- [ ] **Expand unit test coverage to ViewModel & orchestration logic.** Introduce thin `IUiDispatcher` / `ITimerFactory` abstractions so debounced refresh, selection preservation, mic priming, session event diffing, and test lifecycle can be unit-tested without audio hardware.
+- [x] **Expand unit test coverage to ViewModel & orchestration logic.** Introduced `Services/IUiDispatcher.cs` (`WpfUiDispatcher`) and `Services/ITimerFactory.cs` (`IUiTimer`, `WpfTimerFactory`), wired them into `MainViewModel`, and added `tests/AudioDeviceDebugger.Tests/MainViewModelOrchestrationTests.cs` covering debounced refresh coalescing, in-place row diffing & selection preservation, batched `LevelsUpdated`, mic priming, session event diffing & live mic-open alerts, test lifecycle, `AudioTestCoordinator` LRU eviction, and `RelayCommand` / `AsyncRelayCommand`.
 
 ---
 
