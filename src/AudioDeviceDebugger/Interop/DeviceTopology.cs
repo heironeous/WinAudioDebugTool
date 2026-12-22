@@ -108,6 +108,7 @@ internal static class DeviceTopologyReader
             Check(topology.GetConnector(0, out var endpointConnector));
             toRelease.Add(endpointConnector);
             Check(endpointConnector.GetConnectedTo(out var filterConnector));
+            toRelease.Add(filterConnector);
 
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var queue = new Queue<IPart>();
@@ -115,7 +116,6 @@ internal static class DeviceTopologyReader
             while (queue.Count > 0 && seen.Count < MaxParts)
             {
                 var part = queue.Dequeue();
-                toRelease.Add(part);
                 string? id = TryGetGlobalId(part);
                 if (id is null || !seen.Add(id)) continue;
 
@@ -129,14 +129,11 @@ internal static class DeviceTopologyReader
                     if (connector.IsConnected(out bool connected) >= 0 && connected
                         && connector.GetConnectedTo(out var other) >= 0)
                     {
+                        toRelease.Add(other);
                         if (other is IPart otherPart
                             && !string.Equals(TopologyDeviceId(otherPart), endpointId, StringComparison.OrdinalIgnoreCase))
                         {
                             queue.Enqueue(otherPart);
-                        }
-                        else
-                        {
-                            toRelease.Add(other);
                         }
                     }
                 }
@@ -149,7 +146,11 @@ internal static class DeviceTopologyReader
                 if (list.GetCount(out uint count) < 0) continue;
                 for (uint i = 0; i < count; i++)
                 {
-                    if (list.GetPart(i, out var next) >= 0) queue.Enqueue(next);
+                    if (list.GetPart(i, out var next) >= 0)
+                    {
+                        toRelease.Add(next);
+                        queue.Enqueue(next);
+                    }
                 }
             }
         }
@@ -287,21 +288,21 @@ internal static class DeviceTopologyReader
     [ComImport, Guid("DF45AEEA-B74A-4B6B-AFAD-2366B6AA012E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioMute
     {
-        [PreserveSig] int SetMute(bool mute, ref Guid eventContext);
-        [PreserveSig] int GetMute(out bool mute);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
     [ComImport, Guid("85401FD4-6DE4-4B9D-9869-2D6753A82F3C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioAutoGainControl
     {
-        [PreserveSig] int GetEnabled(out bool enabled);
-        [PreserveSig] int SetEnabled(bool enable, ref Guid eventContext);
+        [PreserveSig] int GetEnabled([MarshalAs(UnmanagedType.Bool)] out bool enabled);
+        [PreserveSig] int SetEnabled([MarshalAs(UnmanagedType.Bool)] bool enable, ref Guid eventContext);
     }
 
     [ComImport, Guid("7D8B1437-DD53-4350-9C1B-1EE2890BD938"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioLoudness
     {
-        [PreserveSig] int GetEnabled(out bool enabled);
-        [PreserveSig] int SetEnabled(bool enable, ref Guid eventContext);
+        [PreserveSig] int GetEnabled([MarshalAs(UnmanagedType.Bool)] out bool enabled);
+        [PreserveSig] int SetEnabled([MarshalAs(UnmanagedType.Bool)] bool enable, ref Guid eventContext);
     }
 }

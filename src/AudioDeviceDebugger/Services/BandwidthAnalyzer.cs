@@ -288,7 +288,7 @@ public static class BandwidthAnalyzer
         double levelFloor = refDb - CutoffDropDb;
 
         // Walk upward above 300 Hz to find the highest band still within 45 dB of reference and above the quiet floor.
-        int cutoffIdx = 0;
+        int cutoffIdx = -1;
         for (int i = 0; i < bands.Count; i++)
         {
             bool aboveRef = bands[i].LevelDb >= levelFloor;
@@ -297,6 +297,12 @@ public static class BandwidthAnalyzer
             {
                 cutoffIdx = i;
             }
+        }
+
+        if (cutoffIdx < 0)
+        {
+            return new BandwidthResult(BandwidthClass.InsufficientSignal, 0, nyquist, sampleRate, false, false,
+                refDb, activeSeconds, bands, quality, "Not enough signal above noise floor to estimate bandwidth.", "No signal");
         }
 
         double cutoffHz = bands[cutoffIdx].CenterHz;

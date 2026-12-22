@@ -106,7 +106,9 @@ public static class TestSignalGenerator
         {
             OutputTestSignal.Sine1kHz => GenerateSineMono(sampleRate, channel.IsLfe ? 80.0 : 1000.0, duration),
             OutputTestSignal.FrequencySweep => GenerateLogSweepMono(sampleRate, 20.0, channel.IsLfe ? 160.0 : 20_000.0, duration),
-            OutputTestSignal.PinkNoise => GeneratePinkNoiseMono(sampleRate, duration),
+            OutputTestSignal.PinkNoise => channel.IsLfe
+                ? ApplyLfeLowPass(GeneratePinkNoiseMono(sampleRate, duration), sampleRate)
+                : GeneratePinkNoiseMono(sampleRate, duration),
             OutputTestSignal.StereoPolarity => GeneratePolarityMono(sampleRate, duration, invert: channel.Index % 2 == 1),
             OutputTestSignal.SpokenChannelLabels => GenerateSpokenChannelMono(
                 SpokenNameForSingle(channel, channelCount), sampleRate, channel.Index, trySapi),
@@ -114,11 +116,29 @@ public static class TestSignalGenerator
         };
     }
 
+    private static float[] ApplyLfeLowPass(float[] signal, int sampleRate)
+    {
+        if (signal.Length == 0 || sampleRate <= 240) return signal;
+        var stage1 = NAudio.Dsp.BiQuadFilter.LowPassFilter(sampleRate, 120f, 0.707f);
+        var stage2 = NAudio.Dsp.BiQuadFilter.LowPassFilter(sampleRate, 120f, 0.707f);
+        float peak = 1e-6f;
+        for (int i = 0; i < signal.Length; i++)
+        {
+            signal[i] = stage2.Transform(stage1.Transform(signal[i]));
+            peak = Math.Max(peak, Math.Abs(signal[i]));
+        }
+        float gain = Math.Min(1f, 0.35f / peak);
+        for (int i = 0; i < signal.Length; i++) signal[i] *= gain;
+        ApplyCosineFades(signal, sampleRate);
+        return signal;
+    }
+
     /// <summary>Generates a pure sine wave with smooth cosine fade-in/out.</summary>
     public static float[] GenerateSineMono(int sampleRate, double frequencyHz, TimeSpan duration, float amplitude = 0.25f)
     {
+        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
         int frames = Math.Max(1, (int)Math.Round(duration.TotalSeconds * sampleRate));
-        double clampedFreq = Math.Clamp(frequencyHz, 1.0, sampleRate * 0.45);
+        double clampedFreq = Math.Clamp(frequencyHz, 1.0, Math.Max(1.0, sampleRate * 0.45));
         var samples = new float[frames];
         double step = 2.0 * Math.PI * clampedFreq / sampleRate;
         for (int i = 0; i < frames; i++)
@@ -132,9 +152,12 @@ public static class TestSignalGenerator
     /// <summary>Generates a phase-continuous logarithmic frequency sweep from <paramref name="startHz"/> to <paramref name="endHz"/>.</summary>
     public static float[] GenerateLogSweepMono(int sampleRate, double startHz, double endHz, TimeSpan duration, float amplitude = 0.25f)
     {
+        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
         int frames = Math.Max(1, (int)Math.Round(duration.TotalSeconds * sampleRate));
-        double f0 = Math.Clamp(startHz, 10.0, sampleRate * 0.4);
-        double f1 = Math.Clamp(endHz, f0 + 1.0, sampleRate * 0.45);
+        double maxLow = Math.Max(10.0, sampleRate * 0.4);
+        double f0 = Math.Clamp(startHz, 10.0, maxLow);
+        double maxHigh = Math.Max(f0 + 1.0, sampleRate * 0.45);
+        double f1 = Math.Clamp(endHz, f0 + 1.0, maxHigh);
         double totalSeconds = (double)frames / sampleRate;
         double ratio = f1 / f0;
         double lnRatio = Math.Log(ratio);
@@ -153,6 +176,7 @@ public static class TestSignalGenerator
     /// <summary>Generates Paul Kellet's −3 dB/octave pink noise, DC-removed and RMS-normalized.</summary>
     public static float[] GeneratePinkNoiseMono(int sampleRate, TimeSpan duration, float targetRms = 0.16f, int seed = 20261210)
     {
+        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
         int frames = Math.Max(1, (int)Math.Round(duration.TotalSeconds * sampleRate));
         var rng = new Random(seed);
         var samples = new float[frames];
@@ -284,6 +308,7 @@ public static class TestSignalGenerator
         samples = null;
         object? voice = null;
         object? memStream = null;
+        object? audioFormat = null;
         try
         {
             var voiceType = Type.GetTypeFromProgID("SAPI.SpVoice");
@@ -296,7 +321,7 @@ public static class TestSignalGenerator
 
             // Default SpMemoryStream format is 22050 Hz, 16-bit mono PCM (SAFT22kHz16BitMono = 22).
             const int SapiSampleRate = 22050;
-            object? audioFormat = streamType.InvokeMember("Format", BindingFlags.GetProperty, null, memStream, null);
+            audioFormat = streamType.InvokeMember("Format", BindingFlags.GetProperty, null, memStream, null);
             if (audioFormat is not null)
             {
                 audioFormat.GetType().InvokeMember("Type", BindingFlags.SetProperty, null, audioFormat, [22]);
@@ -328,6 +353,7 @@ public static class TestSignalGenerator
         }
         finally
         {
+            if (audioFormat is not null && Marshal.IsComObject(audioFormat)) Marshal.ReleaseComObject(audioFormat);
             if (voice is not null && Marshal.IsComObject(voice)) Marshal.ReleaseComObject(voice);
             if (memStream is not null && Marshal.IsComObject(memStream)) Marshal.ReleaseComObject(memStream);
         }

@@ -87,6 +87,7 @@
                                         <ToggleButton Grid.RowSpan="2" Grid.Column="0"
                                                       IsChecked="{Binding IsMuted, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                       IsEnabled="{Binding HasVolume}"
+                                                      AutomationProperties.Name="Mute"
                                                       Width="26" Height="26" Margin="0,0,6,0" VerticalAlignment="Center">
                                             <ToggleButton.Style>
                                                 <Style TargetType="ToggleButton" BasedOn="{StaticResource FlatIconToggle}">

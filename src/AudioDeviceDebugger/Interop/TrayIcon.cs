@@ -39,6 +39,7 @@ public sealed class TrayIcon : IDisposable
     private IntPtr _hIcon;
     private bool _added;
     private bool _visible;
+    private bool _version4Active;
     private string _toolTip = "Audio Device Debugger";
     private bool _disposed;
 
@@ -55,7 +56,7 @@ public sealed class TrayIcon : IDisposable
         get => _visible;
         set
         {
-            if (_visible == value) return;
+            if (_visible == value && (_visible == _added || _hwnd == IntPtr.Zero)) return;
             _visible = value;
             if (_hwnd == IntPtr.Zero) return;
             if (_visible) EnsureAdded();
@@ -77,9 +78,23 @@ public sealed class TrayIcon : IDisposable
     public void Attach(Window window)
     {
         if (_disposed) return;
-        _hwnd = new WindowInteropHelper(window).Handle;
-        if (_hwnd == IntPtr.Zero) return;
+        IntPtr hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
 
+        // Clean up any prior attachment so repeated calls don't leak icon handles or duplicate WndProc hooks.
+        if (_hwndSource is not null)
+        {
+            RemoveIcon();
+            _hwndSource.RemoveHook(WndProc);
+            _hwndSource = null;
+        }
+        if (_hIcon != IntPtr.Zero)
+        {
+            DestroyIcon(_hIcon);
+            _hIcon = IntPtr.Zero;
+        }
+
+        _hwnd = hwnd;
         _hwndSource = HwndSource.FromHwnd(_hwnd);
         _hwndSource?.AddHook(WndProc);
         _hIcon = LoadAppIcon();
@@ -114,7 +129,7 @@ public sealed class TrayIcon : IDisposable
         {
             _added = true;
             data.uTimeoutOrVersion = NotifyIconVersion4;
-            Shell_NotifyIconW(NimSetVersion, ref data);
+            _version4Active = Shell_NotifyIconW(NimSetVersion, ref data);
         }
     }
 
@@ -162,7 +177,8 @@ public sealed class TrayIcon : IDisposable
                 LeftClicked?.Invoke(this, EventArgs.Empty);
                 handled = true;
             }
-            else if (mouseMsg is WmRButtonUp or WmContextMenu)
+            else if ((_version4Active && mouseMsg == WmContextMenu)
+                     || (!_version4Active && mouseMsg == WmRButtonUp))
             {
                 SetForegroundWindow(_hwnd);
                 RightClicked?.Invoke(this, EventArgs.Empty);

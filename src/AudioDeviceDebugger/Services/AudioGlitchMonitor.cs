@@ -63,6 +63,15 @@ public static partial class AudioGlitchClassifier
         return match.Success ? match.Value : null;
     }
 
+    /// <summary>Scans raw ETW <c>UserData</c> bytes for a UTF-16LE MMDevice endpoint ID.</summary>
+    public static string? ExtractEndpointIdFromUserData(ReadOnlySpan<byte> userData)
+    {
+        if (userData.Length < 110) return null; // "{0.0.0.00000000}.{36-char-guid}" = 55 UTF-16 chars = 110 bytes
+        int evenLen = userData.Length & ~1;
+        string decoded = System.Text.Encoding.Unicode.GetString(userData[..evenLen]);
+        return ExtractEndpointId(decoded);
+    }
+
     /// <summary>Builds a concise human-readable timeline description for a glitch event.</summary>
     public static string FormatDescription(ushort eventId, string? taskName, string? eventMessage, int processId, string? processName)
     {
@@ -115,13 +124,14 @@ public sealed class AudioGlitchMonitor : IAudioGlitchMonitor
     private readonly object _gate = new();
     private readonly ConcurrentDictionary<string, int> _counts = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<int, string?> _processNames = new();
+    private readonly ConcurrentDictionary<(ushort EventId, byte Version), (string? TaskName, string? EventMessage)> _metadataCache = new();
 
     private ulong _sessionHandle;
     private ulong _traceHandle = InvalidTraceHandle;
     private Thread? _consumerThread;
     private EventRecordCallback? _callbackKeepAlive;
     private int _totalGlitches;
-    private bool _running;
+    private volatile bool _running;
     private bool _disposed;
 
     public bool IsRunning
@@ -234,6 +244,7 @@ public sealed class AudioGlitchMonitor : IAudioGlitchMonitor
         {
             threadToJoin.Join(2000);
         }
+        _processNames.Clear();
     }
 
     public void Dispose()
@@ -277,28 +288,53 @@ public sealed class AudioGlitchMonitor : IAudioGlitchMonitor
 
     private void OnEventRecord(ref EventRecord record)
     {
-        if (!_running) return;
-        if (record.EventHeader.ProviderId != AudioGlitchClassifier.MicrosoftWindowsAudioProvider) return;
+        try
+        {
+            if (!_running) return;
+            if (record.EventHeader.ProviderId != AudioGlitchClassifier.MicrosoftWindowsAudioProvider) return;
 
-        ushort eventId = record.EventHeader.EventDescriptor.Id;
-        TryReadMetadata(ref record, out string? taskName, out string? eventMessage);
+            ushort eventId = record.EventHeader.EventDescriptor.Id;
+            byte version = record.EventHeader.EventDescriptor.Version;
+            var key = (eventId, version);
+            if (!_metadataCache.TryGetValue(key, out var meta))
+            {
+                TryReadMetadata(ref record, out string? tName, out string? eMsg);
+                meta = (tName, eMsg);
+                _metadataCache.TryAdd(key, meta);
+            }
 
-        if (!AudioGlitchClassifier.IsGlitchEvent(eventId, taskName, eventMessage)) return;
+            if (!AudioGlitchClassifier.IsGlitchEvent(eventId, meta.TaskName, meta.EventMessage)) return;
 
-        int pid = unchecked((int)record.EventHeader.ProcessId);
-        string? procName = ResolveProcessName(pid);
-        string? deviceId = AudioGlitchClassifier.ExtractEndpointId(eventMessage);
-        DateTimeOffset timestamp = record.EventHeader.TimeStamp > 0
-            ? DateTimeOffset.FromFileTime(record.EventHeader.TimeStamp)
-            : DateTimeOffset.Now;
+            int pid = unchecked((int)record.EventHeader.ProcessId);
+            string? procName = ResolveProcessName(pid);
+            string? deviceId = ExtractEndpointIdFromRecord(ref record)
+                ?? AudioGlitchClassifier.ExtractEndpointId(meta.EventMessage);
+            DateTimeOffset timestamp = record.EventHeader.TimeStamp > 0
+                ? DateTimeOffset.FromFileTime(record.EventHeader.TimeStamp)
+                : DateTimeOffset.Now;
 
-        string description = AudioGlitchClassifier.FormatDescription(eventId, taskName, eventMessage, pid, procName);
+            string description = AudioGlitchClassifier.FormatDescription(eventId, meta.TaskName, meta.EventMessage, pid, procName);
 
-        Interlocked.Increment(ref _totalGlitches);
-        string targetKey = deviceId ?? procName ?? $"PID {pid}";
-        _counts.AddOrUpdate(targetKey, 1, (_, c) => c + 1);
+            Interlocked.Increment(ref _totalGlitches);
+            string targetKey = deviceId ?? procName ?? $"PID {pid}";
+            _counts.AddOrUpdate(targetKey, 1, (_, c) => c + 1);
 
-        GlitchDetected?.Invoke(this, new AudioGlitchEvent(timestamp, eventId, pid, procName, deviceId, description));
+            GlitchDetected?.Invoke(this, new AudioGlitchEvent(timestamp, eventId, pid, procName, deviceId, description));
+        }
+        catch
+        {
+            // Never let managed exceptions unwind across the native advapi32!ProcessTrace callback boundary.
+        }
+    }
+
+    private static unsafe string? ExtractEndpointIdFromRecord(ref EventRecord record)
+    {
+        if (record.UserData == IntPtr.Zero || record.UserDataLength < 110 || record.UserDataLength > 32768)
+        {
+            return null;
+        }
+        var span = new ReadOnlySpan<byte>((void*)record.UserData, record.UserDataLength);
+        return AudioGlitchClassifier.ExtractEndpointIdFromUserData(span);
     }
 
     private string? ResolveProcessName(int pid)

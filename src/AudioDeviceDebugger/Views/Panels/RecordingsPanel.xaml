@@ -8,10 +8,14 @@
     <Border Background="{DynamicResource SurfacePanel}"
             BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6">
         <DockPanel Margin="10,8,10,8">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"
-                            Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
-                    <Button Click="RecordingDurationButton_Click" Padding="8,3" Margin="0,0,6,0"
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBlock FontSize="{StaticResource FontCaption}" Margin="0,0,0,4" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding RecordingsSummary}">
+                    <Run Text="{Binding RecordingsSummary, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
+                </TextBlock>
+                <WrapPanel Orientation="Horizontal"
+                           Visibility="{Binding ShowRecordings, Converter={StaticResource BoolToVisibility}}">
+                    <Button Click="RecordingDurationButton_Click" Padding="8,3" Margin="0,0,6,4"
                             Style="{StaticResource FlatButton}"
                             ToolTip="Choose recording length for mic tests and Record A/B (3 s, 5 s, 10 s, or manual stop)">
                         <DockPanel>
@@ -21,9 +25,9 @@
                         </DockPanel>
                     </Button>
                     <CheckBox Content="Record only" IsChecked="{Binding RecordOnly}" Style="{StaticResource FlatCheckBox}"
-                              VerticalAlignment="Center" Margin="0,0,8,0"
+                              VerticalAlignment="Center" Margin="0,0,8,4"
                               ToolTip="Skip automatic playback after recording (use Play or Save WAV on each take instead)"/>
-                    <Button Click="PlaybackOutputButton_Click" Padding="8,3" Margin="0,0,6,0"
+                    <Button Click="PlaybackOutputButton_Click" Padding="8,3" Margin="0,0,6,4"
                             Style="{StaticResource FlatButton}" MaxWidth="190"
                             ToolTip="Choose which output plays back mic tests and A/B recordings (useful when the default output is broken, muted, or the Bluetooth headset being tested)">
                         <DockPanel>
@@ -33,17 +37,17 @@
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         </DockPanel>
                     </Button>
-                    <Button Content="Media vs. Call A/B" Command="{Binding HeadsetModeAbCommand}" Padding="8,3" Margin="0,0,6,0"
+                    <Button Content="Media vs. Call A/B" Command="{Binding HeadsetModeAbCommand}" Padding="8,3" Margin="0,0,6,4"
                             Style="{StaticResource FlatButton}"
                             Visibility="{Binding HasSelectedHeadsetPair, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="{Binding HeadsetModeAbToolTip}"/>
-                    <Button Content="{Binding LatencyTestButtonText}" Command="{Binding LatencyTestCommand}" Padding="8,3" Margin="0,0,6,0"
+                    <Button Content="{Binding LatencyTestButtonText}" Command="{Binding LatencyTestCommand}" Padding="8,3" Margin="0,0,6,4"
                             Style="{StaticResource FlatButton}" IsEnabled="{Binding CanMeasureAcousticLatency}"
                             ToolTip="Play a short chirp on the output and detect it on the microphone to measure acoustic round-trip latency in ms"/>
-                    <Button Content="Clear" Command="{Binding ClearTakesCommand}" Padding="10,3" Margin="0,0,6,0"
+                    <Button Content="Clear" Command="{Binding ClearTakesCommand}" Padding="10,3" Margin="0,0,6,4"
                             Style="{StaticResource FlatButton}" IsEnabled="{Binding CanClearSelectedTakes}"
                             ToolTip="Clear the in-memory recordings kept for this microphone"/>
-                    <Button Command="{Binding ToggleRecordAbCommand}" Padding="10,3"
+                    <Button Command="{Binding ToggleRecordAbCommand}" Padding="10,3" Margin="0,0,0,4"
                             Style="{StaticResource FlatButton}" ToolTip="{Binding RecordAbToolTip}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding RecordButtonText}" VerticalAlignment="Center"/>
@@ -63,12 +67,8 @@
                             </TextBlock>
                         </StackPanel>
                     </Button>
-                </StackPanel>
-                <TextBlock FontSize="{StaticResource FontCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding RecordingsSummary}">
-                    <Run Text="{Binding RecordingsSummary, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
-                </TextBlock>
-            </DockPanel>
+                </WrapPanel>
+            </StackPanel>
             <TextBlock DockPanel.Dock="Top" Text="{Binding RecordingsDescription}" FontSize="{StaticResource FontCaption}"
                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
@@ -104,16 +104,18 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border CornerRadius="4" Padding="4,5,6,5" Margin="0,0,0,4" ToolTip="{Binding ToolTip}">
+                        <Border CornerRadius="4" Padding="4,5,6,5" Margin="0,0,0,4" BorderThickness="1" ToolTip="{Binding ToolTip}">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="BorderBrush" Value="Transparent"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasTake}" Value="True">
                                             <Setter Property="Cursor" Value="Hand"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsStripSource}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource RowSelectedBorder}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -137,6 +139,7 @@
                                         CommandParameter="{Binding}"
                                         Width="28" Height="22" Padding="0"
                                         HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource FlatButton}"
+                                        AutomationProperties.Name="{Binding PlayToolTip}"
                                         IsEnabled="{Binding CanPlay}" ToolTip="{Binding PlayToolTip}"
                                         ToolTipService.ShowOnDisabled="True">
                                     <TextBlock FontSize="{StaticResource IconSmall}" FontFamily="{StaticResource IconFont}">

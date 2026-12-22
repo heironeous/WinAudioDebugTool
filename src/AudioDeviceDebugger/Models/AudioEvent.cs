@@ -130,14 +130,15 @@ public sealed record AudioEvent
     public static AudioEventCategory CategoryOf(AudioEventKind kind) => kind switch
     {
         AudioEventKind.DeviceAdded or AudioEventKind.DeviceRemoved or AudioEventKind.StateChanged
-            or AudioEventKind.ConnectionRequested or AudioEventKind.EnableRequested => AudioEventCategory.Devices,
+            or AudioEventKind.ConnectionRequested or AudioEventKind.EnableRequested
+            or AudioEventKind.SettingRequested => AudioEventCategory.Devices,
         AudioEventKind.DefaultChanged or AudioEventKind.DefaultRequested
             or AudioEventKind.AppDeviceRequested => AudioEventCategory.Defaults,
         AudioEventKind.VolumeChanged or AudioEventKind.MuteChanged => AudioEventCategory.Volume,
         AudioEventKind.TestStarted or AudioEventKind.TestFinished or AudioEventKind.TestProgress
             or AudioEventKind.MicPrimed => AudioEventCategory.Tests,
         AudioEventKind.SessionStarted or AudioEventKind.SessionStopped => AudioEventCategory.Apps,
-        AudioEventKind.PropertyChanged or AudioEventKind.SettingRequested => AudioEventCategory.Properties,
+        AudioEventKind.PropertyChanged => AudioEventCategory.Properties,
         _ => AudioEventCategory.Other,
     };
 }

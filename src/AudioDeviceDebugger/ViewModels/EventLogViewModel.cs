@@ -127,7 +127,9 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         }
     }
 
-    public string PauseButtonText => _isPaused ? "Resume" : "Pause";
+    public string PauseButtonText => _isPaused
+        ? (_pausedBuffer.Count > 0 ? $"Resume ({_pausedBuffer.Count})" : "Resume")
+        : "Pause";
 
     private string? _selectedDeviceId;
 
@@ -185,6 +187,7 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         {
             _pausedBuffer.Add(entry);
             while (_pausedBuffer.Count > Capacity) _pausedBuffer.RemoveAt(0);
+            OnPropertyChanged(nameof(PauseButtonText));
             return;
         }
         if (_liveBackup is not null)
@@ -210,22 +213,43 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
     {
         if (_mergeTargets.TryGetValue(key, out var existing) && entry.Timestamp - existing.LastTimestamp <= window)
         {
-            int index = IndexOfRecent(existing);
-            if (index >= 0)
+            if (_isPaused)
             {
-                var merged = merge(existing, entry) with
+                int pausedIndex = IndexOfRecentPaused(existing);
+                if (pausedIndex >= 0)
                 {
-                    LastTimestamp = entry.Timestamp,
-                    Count = existing.Count + entry.Count,
-                };
-                if (_liveBackup is not null) _liveBackup[index] = merged;
-                else Events[index] = merged;
-                _mergeTargets[key] = merged;
-                // AudioEvent is a record (value equality), so find the entry by reference.
-                int unsavedIndex = _unsaved.FindIndex(e => ReferenceEquals(e, existing));
-                if (unsavedIndex >= 0) _unsaved[unsavedIndex] = merged;
-                else _unsaved.Add(merged); // already written (a very late notification): write the update too
-                return;
+                    var merged = merge(existing, entry) with
+                    {
+                        LastTimestamp = entry.Timestamp,
+                        Count = existing.Count + entry.Count,
+                    };
+                    _pausedBuffer[pausedIndex] = merged;
+                    _mergeTargets[key] = merged;
+                    int unsavedIndex = _unsaved.FindIndex(e => ReferenceEquals(e, existing));
+                    if (unsavedIndex >= 0) _unsaved[unsavedIndex] = merged;
+                    else _unsaved.Add(merged);
+                    return;
+                }
+            }
+            else
+            {
+                int index = IndexOfRecent(existing);
+                if (index >= 0)
+                {
+                    var merged = merge(existing, entry) with
+                    {
+                        LastTimestamp = entry.Timestamp,
+                        Count = existing.Count + entry.Count,
+                    };
+                    if (_liveBackup is not null) _liveBackup[index] = merged;
+                    else Events[index] = merged;
+                    _mergeTargets[key] = merged;
+                    // AudioEvent is a record (value equality), so find the entry by reference.
+                    int unsavedIndex = _unsaved.FindIndex(e => ReferenceEquals(e, existing));
+                    if (unsavedIndex >= 0) _unsaved[unsavedIndex] = merged;
+                    else _unsaved.Add(merged); // already written (a very late notification): write the update too
+                    return;
+                }
             }
         }
 
@@ -324,8 +348,20 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
             return;
         }
         Events.Clear();
+        _pausedBuffer.Clear();
         _mergeTargets.Clear();
         OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(PauseButtonText));
+    }
+
+    private int IndexOfRecentPaused(AudioEvent target)
+    {
+        int start = Math.Max(0, _pausedBuffer.Count - MergeSearchDepth);
+        for (int i = _pausedBuffer.Count - 1; i >= start; i--)
+        {
+            if (ReferenceEquals(_pausedBuffer[i], target)) return i;
+        }
+        return -1;
     }
 
     private int IndexOfRecent(AudioEvent target)
@@ -361,7 +397,8 @@ public sealed class EventLogViewModel : INotifyPropertyChanged
         };
         if (!categoryShown) return false;
         // "Selected device only" keeps device-less entries (start, errors) — they're context for everything.
-        if (_selectedDeviceOnly && e.DeviceId is not null && e.DeviceId != _selectedDeviceId) return false;
+        if (_selectedDeviceOnly && e.DeviceId is not null
+            && !string.Equals(e.DeviceId, _selectedDeviceId, StringComparison.OrdinalIgnoreCase)) return false;
         if (!string.IsNullOrWhiteSpace(_searchText))
         {
             string q = _searchText.Trim();

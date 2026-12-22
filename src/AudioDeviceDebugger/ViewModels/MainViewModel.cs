@@ -258,10 +258,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Every endpoint ever seen (never pruned), so events for a removed device can still be named, and a state
     // change can show the state it changed *from* (the notification is logged before the debounced Refresh).
-    private readonly Dictionary<string, DeviceInfo> _knownDevices = new();
+    private readonly Dictionary<string, DeviceInfo> _knownDevices = new(StringComparer.OrdinalIgnoreCase);
 
     // Last known volume (whole %) and mute per endpoint, so a change can be logged as "from -> to".
-    private readonly Dictionary<string, (int Percent, bool Muted)> _lastVolume = new();
+    private readonly Dictionary<string, (int Percent, bool Muted)> _lastVolume = new(StringComparer.OrdinalIgnoreCase);
 
     public ObservableCollection<DeviceRowViewModel> Devices { get; } = new();
 
@@ -361,7 +361,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             string next = value ?? "";
-            if (SetField(ref _deviceSearchText, next)) _devicesView.Refresh();
+            if (SetField(ref _deviceSearchText, next)) ApplyDeviceFilter();
         }
     }
 
@@ -455,6 +455,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RefreshChannelControls();
     }
 
+    private AudioTestSession? ActiveTestForDevice(string id)
+    {
+        if (_activeTests.TryGetValue(id, out var running)) return running;
+        if (SelectedDevice is { } row
+            && string.Equals(row.Device.Id, id, StringComparison.OrdinalIgnoreCase)
+            && SelectedHeadsetPair is { } pair
+            && string.Equals(pair.Input.Id, id, StringComparison.OrdinalIgnoreCase)
+            && _activeTests.TryGetValue(pair.Output.Id, out var pairedRunning))
+        {
+            return pairedRunning;
+        }
+        return null;
+    }
+
     /// <summary>Recomputes which channel-strip buttons are usable, their tooltips, and the playing highlight.</summary>
     private void RefreshChannelControls()
     {
@@ -462,7 +476,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         string id = row?.Device.Id ?? "";
         bool isActive = row?.IsActive == true;
         bool isOutput = row?.IsOutput == true;
-        _activeTests.TryGetValue(id, out var running);
+        var running = ActiveTestForDevice(id);
         var take = StripTake(id);
         bool canStart = isActive && (isOutput || take is not null);
 
@@ -627,13 +641,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             {
                 LoadSelectedDeviceProperties(SelectedDevice);
             }
-            if (value == SidePanel.Processes)
-            {
-                RefreshAppRoutes();
-            }
             else if (previous == SidePanel.Properties)
             {
                 SelectedDeviceProperties = null;
+            }
+            if (value == SidePanel.Processes)
+            {
+                RefreshAppRoutes();
             }
             if (value == SidePanel.Driver)
             {
@@ -771,15 +785,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         SetStatus($"Theme set to {ThemePreferenceText}.", StatusSeverity.Success);
     }
 
-    private readonly Dictionary<string, AudioTestSession> _activeTests = new();
+    private readonly Dictionary<string, AudioTestSession> _activeTests = new(StringComparer.OrdinalIgnoreCase);
 
     // Last mic recording per input device and processing mode (Standard from the row's Test button; Raw, Call and
     // Standard from Record A/B), why a mode couldn't be recorded, and which recording the channel strip plays.
     // Bounded to at most MaxCachedTakeDevices devices so uncompressed float audio buffers don't accumulate forever.
     internal const int MaxCachedTakeDevices = 4;
-    private readonly Dictionary<string, Dictionary<CaptureMode, RecordedTake>> _takes = new();
-    private readonly Dictionary<string, Dictionary<CaptureMode, string>> _takeErrors = new();
-    private readonly Dictionary<string, CaptureMode> _stripMode = new();
+    private readonly Dictionary<string, Dictionary<CaptureMode, RecordedTake>> _takes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<CaptureMode, string>> _takeErrors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CaptureMode> _stripMode = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _takeOrder = new(); // oldest first, for LRU eviction
 
     private RecordedTake? StripTake(string id) =>
@@ -918,7 +932,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             foreach (var r in targetRows) SelectedDeviceTakes.Add(r);
         }
 
-        _activeTests.TryGetValue(id, out var running);
+        var running = ActiveTestForDevice(id);
         _takes.TryGetValue(id, out var byMode);
         _takeErrors.TryGetValue(id, out var errors);
         var strip = StripTake(id);
@@ -1071,7 +1085,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null || !row.IsActive) return;
 
         string id = row.Device.Id;
-        if (_activeTests.TryGetValue(id, out var running))
+        if (ActiveTestForDevice(id) is { } running)
         {
             running.Stop();
             return;
@@ -1126,7 +1140,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null) return;
 
         string id = row.Device.Id;
-        if (_activeTests.TryGetValue(id, out var running))
+        if (ActiveTestForDevice(id) is { } running)
         {
             running.Stop();
             return;
@@ -1197,6 +1211,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void Refresh()
     {
+        if (_disposed) return;
         string? previousId = SelectedDevice?.Device.Id;
         var latest = _enumerationService.GetDevices();
         var activeIds = latest.Where(d => d.State == DeviceConnectionState.Active)
@@ -1330,6 +1345,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(DisabledDeviceCount));
         OnPropertyChanged(nameof(NotPresentDeviceCount));
         OnPropertyChanged(nameof(UnpluggedDeviceCount));
+        // Notify properties that depend on the set of active devices even when SelectedDevice itself didn't change.
+        OnPropertyChanged(nameof(ActiveOutputDevices));
+        OnPropertyChanged(nameof(CanMirrorSelectedOutput));
+        OnPropertyChanged(nameof(PlaybackOutputLabel));
+        OnPropertyChanged(nameof(MicMonitorOutputLabel));
+        OnPropertyChanged(nameof(CanMonitorSelectedMic));
+        OnPropertyChanged(nameof(SelectedHeadsetPair));
+        OnPropertyChanged(nameof(HasSelectedHeadsetPair));
+        OnPropertyChanged(nameof(HeadsetModeAbToolTip));
     }
 
     private void NotifySelectionStateProperties()
@@ -1722,6 +1746,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Schedules a Refresh shortly from now, restarting the delay if one is already pending.</summary>
     private void RequestRefresh()
     {
+        if (_disposed) return;
         _refreshDebounce.Stop();
         _refreshDebounce.Start();
     }
@@ -1754,7 +1779,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public async Task ToggleTestAsync(DeviceRowViewModel row)
     {
         string id = row.Device.Id;
-        if (_activeTests.TryGetValue(id, out var running))
+        if (ActiveTestForDevice(id) is { } running)
         {
             running.Stop();
             return;
@@ -1804,7 +1829,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null) return;
 
         string id = row.Device.Id;
-        if (_activeTests.TryGetValue(id, out var running))
+        if (ActiveTestForDevice(id) is { } running)
         {
             running.Stop();
             return;
@@ -1852,7 +1877,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null || !row.IsOutput || !row.IsActive) return;
 
         string id = row.Device.Id;
-        if (_activeTests.TryGetValue(id, out var running))
+        if (ActiveTestForDevice(id) is { } running)
         {
             running.Stop();
             return;
@@ -1872,7 +1897,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (row is null || !row.IsOutput || !row.IsActive) return;
 
         string id = row.Device.Id;
-        if (_activeTests.TryGetValue(id, out var running))
+        if (ActiveTestForDevice(id) is { } running)
         {
             running.Stop();
             return;
@@ -1892,6 +1917,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         LogForDevice(id, AudioEventKind.TestStarted, AudioEventSource.ThisApp, $"{testLabel} started");
         session.PhaseChanged += (_, phase) => _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             UpdateRowTestState(id);
             if (phase == AudioTestPhase.PlayingBack && _activeTests.ContainsKey(id))
             {
@@ -1899,10 +1925,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
         session.Progress += (_, step) => _dispatcher.BeginInvoke(() =>
-            LogForDevice(id, AudioEventKind.TestProgress, AudioEventSource.ThisApp, step.Detail, step.Timestamp));
+        {
+            if (_disposed) return;
+            LogForDevice(id, AudioEventKind.TestProgress, AudioEventSource.ThisApp, step.Detail, step.Timestamp);
+        });
         session.ChannelChanged += (_, channel) => _dispatcher.BeginInvoke(() =>
         {
-            if (SelectedDevice?.Device.Id != id) return;
+            if (_disposed) return;
+            if (!string.Equals(SelectedDevice?.Device.Id, id, StringComparison.OrdinalIgnoreCase)) return;
             foreach (var vm in SelectedDeviceChannelPeaks)
             {
                 vm.IsPlaying = vm.Index == channel;
@@ -1915,7 +1945,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
         session.PlayingModeChanged += (_, mode) => _dispatcher.BeginInvoke(() =>
         {
-            if (SelectedDevice?.Device.Id == id) SyncTakeRows();
+            if (_disposed) return;
+            if (string.Equals(SelectedDevice?.Device.Id, id, StringComparison.OrdinalIgnoreCase)) SyncTakeRows();
             if (mode is { } m && _activeTests.ContainsKey(id))
             {
                 SetStatus($"Playing the {CaptureModeText.Name(m)} recording of \"{deviceName}\" — {CaptureModeText.Description(m)}… click Stop to end.");
@@ -2193,7 +2224,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// moves a hardware volume node).</summary>
     private void ScheduleSettingsReread(string deviceId)
     {
-        if (OpenSidePanel != SidePanel.Settings || SelectedDevice?.Device.Id != deviceId) return;
+        if (_disposed) return;
+        if (OpenSidePanel != SidePanel.Settings || !string.Equals(SelectedDevice?.Device.Id, deviceId, StringComparison.OrdinalIgnoreCase)) return;
         _settingsReread.Stop();
         _settingsReread.Start();
     }
@@ -2679,6 +2711,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var timestamp = DateTimeOffset.Now;
         _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             if (_rowsById.TryGetValue(e.DeviceId, out var row)) row.ApplyVolumeState(e.State);
             SyncSelectedChannelBalances(e.DeviceId);
             RecordVolume(e.DeviceId, ToPercent(e.State.Volume), e.State.Muted, AudioEventSource.Windows, timestamp);
@@ -2690,7 +2723,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // ---- audio sessions ("used by") -----------------------------------------------------------------------------
 
-    private Dictionary<string, IReadOnlyList<AudioSessionInfo>> _latestSessions = new();
+    private Dictionary<string, IReadOnlyList<AudioSessionInfo>> _latestSessions = new(StringComparer.OrdinalIgnoreCase);
 
     // Last seen state of every other-app session (key "deviceId|sessionKey"), to log streaming start/stop.
     private Dictionary<string, AudioSessionInfo> _sessionStates = new();
@@ -2747,21 +2780,34 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _latestSessions.TryGetValue(deviceId, out var sessions) ? sessions : NoSessions;
 
     private void OnSessionsUpdated(object? sender, AudioSessionSnapshot snapshot) =>
-        _dispatcher.BeginInvoke(() => ApplySessionSnapshot(snapshot));
+        _dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            ApplySessionSnapshot(snapshot);
+        });
 
     private void ApplySessionSnapshot(AudioSessionSnapshot snapshot)
     {
         LogSessionChanges(snapshot);
-        _latestSessions = new Dictionary<string, IReadOnlyList<AudioSessionInfo>>(snapshot.ByDevice);
+        _latestSessions = new Dictionary<string, IReadOnlyList<AudioSessionInfo>>(snapshot.ByDevice, StringComparer.OrdinalIgnoreCase);
+        var activeKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (deviceId, sessions) in snapshot.ByDevice)
         {
             foreach (var s in sessions)
             {
                 string key = $"{deviceId}|{s.Key}";
+                activeKeys.Add(key);
                 if (!_lastSessionVolume.ContainsKey(key))
                 {
                     _lastSessionVolume[key] = (ToPercent(s.Volume), s.Muted);
                 }
+            }
+        }
+        if (_lastSessionVolume.Count > activeKeys.Count)
+        {
+            foreach (var staleKey in _lastSessionVolume.Keys.Where(k => !activeKeys.Contains(k)).ToList())
+            {
+                _lastSessionVolume.Remove(staleKey);
             }
         }
         foreach (var row in Devices)
@@ -2773,10 +2819,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnSessionPeaks(object? sender, AudioSessionPeaks peaks) => _dispatcher.BeginInvoke(() =>
     {
-        if (!_showAllDevicesSessions && SelectedDevice?.Device.Id != peaks.DeviceId) return;
+        if (_disposed) return;
+        if (!_showAllDevicesSessions && !string.Equals(SelectedDevice?.Device.Id, peaks.DeviceId, StringComparison.OrdinalIgnoreCase)) return;
         foreach (var row in SelectedDeviceSessions)
         {
-            if (row.Info.DeviceId != peaks.DeviceId) continue;
+            if (!string.Equals(row.Info.DeviceId, peaks.DeviceId, StringComparison.OrdinalIgnoreCase)) continue;
             row.Peak = peaks.PeakByKey.TryGetValue(row.Key, out float peak) ? peak : 0f;
         }
     });
@@ -2874,31 +2921,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (sender is not SessionRowViewModel row || !row.CanAdjustVolume) return;
         int percent = (int)Math.Round(row.VolumePercent);
-        string? error = await _sessionService.SetSessionVolumeAsync(row.Info.DeviceId, row.Key,
-            (float)(percent / 100.0), mute: null);
-        if (error is not null)
+        try
         {
-            SetStatus($"Couldn't set the volume of {row.AppName}: {error}");
-            return;
+            string? error = await _sessionService.SetSessionVolumeAsync(row.Info.DeviceId, row.Key,
+                (float)(percent / 100.0), mute: null);
+            if (_disposed) return;
+            if (error is not null)
+            {
+                SetStatus($"Couldn't set the volume of {row.AppName}: {error}");
+                return;
+            }
+            RecordAppVolume(row, percent, DateTimeOffset.Now);
         }
-        RecordAppVolume(row, percent, DateTimeOffset.Now);
+        catch (Exception ex)
+        {
+            if (!_disposed) SetStatus($"Couldn't set the volume of {row.AppName}: {ex.Message}");
+        }
     }
 
     private async void OnSessionMuteEdited(object? sender, EventArgs e)
     {
         if (sender is not SessionRowViewModel row || !row.CanAdjustVolume) return;
         bool mute = row.IsMuted;
-        string? error = await _sessionService.SetSessionVolumeAsync(row.Info.DeviceId, row.Key, volume: null, mute);
-        SetStatus(error is null
-            ? $"{(mute ? "Muted" : "Unmuted")} {row.AppName} on {(row.DeviceName ?? "this device")}."
-            : $"Couldn't {(mute ? "mute" : "unmute")} {row.AppName}: {error}");
-        if (error is null)
+        try
         {
-            string key = row.RowKey;
-            int lastPercent = _lastSessionVolume.TryGetValue(key, out var prev) ? prev.Percent : (int)Math.Round(row.VolumePercent);
-            _lastSessionVolume[key] = (lastPercent, mute);
-            LogForDevice(row.Info.DeviceId, AudioEventKind.MuteChanged, AudioEventSource.ThisApp,
-                $"{row.AppName} {(mute ? "muted" : "unmuted")}");
+            string? error = await _sessionService.SetSessionVolumeAsync(row.Info.DeviceId, row.Key, volume: null, mute);
+            if (_disposed) return;
+            SetStatus(error is null
+                ? $"{(mute ? "Muted" : "Unmuted")} {row.AppName} on {(row.DeviceName ?? "this device")}."
+                : $"Couldn't {(mute ? "mute" : "unmute")} {row.AppName}: {error}");
+            if (error is null)
+            {
+                string key = row.RowKey;
+                int lastPercent = _lastSessionVolume.TryGetValue(key, out var prev) ? prev.Percent : (int)Math.Round(row.VolumePercent);
+                _lastSessionVolume[key] = (lastPercent, mute);
+                LogForDevice(row.Info.DeviceId, AudioEventKind.MuteChanged, AudioEventSource.ThisApp,
+                    $"{row.AppName} {(mute ? "muted" : "unmuted")}");
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed) SetStatus($"Couldn't {(mute ? "mute" : "unmute")} {row.AppName}: {ex.Message}");
         }
     }
 
@@ -3330,6 +3393,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         Id = info.Id,
         FriendlyName = info.FriendlyName,
+        InterfaceName = info.InterfaceName,
         Direction = info.Direction,
         State = state,
         IsDefaultDevice = info.IsDefaultDevice,
@@ -3343,7 +3407,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     };
 
     // Live mic meter capture errors (keyed by device ID) — e.g. exclusive-mode lock or Windows mic privacy denial.
-    private readonly Dictionary<string, string> _captureMeterErrors = new();
+    private readonly Dictionary<string, string> _captureMeterErrors = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Why the selected mic's live meter capture stream couldn't be opened, or null when healthy / not a mic.</summary>
     public string? SelectedMicCaptureError =>
@@ -3549,6 +3613,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnMultiOutputSessionChanged(object? sender, MultiOutputSessionInfo? session) =>
         _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             OnPropertyChanged(nameof(IsMirroringAudio));
             OnPropertyChanged(nameof(MirrorStatusText));
             OnPropertyChanged(nameof(MirrorEchoWarning));
@@ -3559,6 +3624,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnMultiOutputError(object? sender, string message) =>
         _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             SetStatus(message);
             var now = DateTimeOffset.Now;
             EventLog.Add(new AudioEvent
@@ -3699,6 +3765,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnMicMonitorSessionChanged(object? sender, MicMonitorSessionInfo? session) =>
         _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             OnPropertyChanged(nameof(IsMonitoringMic));
             OnPropertyChanged(nameof(IsMonitoringSelectedMic));
             OnPropertyChanged(nameof(MicMonitorButtonText));
@@ -3711,6 +3778,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnMicMonitorError(object? sender, string message) =>
         _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             SetStatus(message);
             LogForDevice(null, AudioEventKind.Error, AudioEventSource.ThisApp, message);
         });
@@ -3776,6 +3844,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnLiveSpectrumError(object? sender, string message) =>
         _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed) return;
             _isLiveSpectrumEnabled = false;
             LiveSpectrum = null;
             OnPropertyChanged(nameof(IsLiveSpectrumEnabled));
@@ -4150,27 +4219,43 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task LoadSavedLogDayAsync(DateOnly day)
     {
-        if (_logFile is not null)
+        try
         {
-            _logFile.Append(EventLog.TakeUnsaved(null));
-            await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+            if (_logFile is not null)
+            {
+                _logFile.Append(EventLog.TakeUnsaved(null));
+                await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+            }
+            var entries = await Task.Run(() => EventLogFile.ReadDay(EventLogDirectory, day));
+            if (_disposed) return;
+            EventLog.ShowHistory(entries, $"{day:yyyy-MM-dd} ({entries.Count} events)");
+            SetStatus($"Loaded {entries.Count} saved events from {day:yyyy-MM-dd}.");
         }
-        var entries = await Task.Run(() => EventLogFile.ReadDay(EventLogDirectory, day));
-        EventLog.ShowHistory(entries, $"{day:yyyy-MM-dd} ({entries.Count} events)");
-        SetStatus($"Loaded {entries.Count} saved events from {day:yyyy-MM-dd}.");
+        catch (Exception ex)
+        {
+            if (!_disposed) SetStatus($"Couldn't load saved event log for {day:yyyy-MM-dd}: {ex.Message}");
+        }
     }
 
     public async Task LoadAllSavedLogDaysAsync()
     {
-        if (_logFile is not null)
+        try
         {
-            _logFile.Append(EventLog.TakeUnsaved(null));
-            await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+            if (_logFile is not null)
+            {
+                _logFile.Append(EventLog.TakeUnsaved(null));
+                await Task.Run(() => _logFile.Flush(TimeSpan.FromSeconds(1)));
+            }
+            var days = ListSavedLogDays();
+            var entries = await Task.Run(() => EventLogFile.ReadDays(EventLogDirectory, days));
+            if (_disposed) return;
+            EventLog.ShowHistory(entries, $"All {days.Count} saved days ({entries.Count} events)");
+            SetStatus($"Loaded {entries.Count} saved events across {days.Count} day(s).");
         }
-        var days = ListSavedLogDays();
-        var entries = await Task.Run(() => EventLogFile.ReadDays(EventLogDirectory, days));
-        EventLog.ShowHistory(entries, $"All {days.Count} saved days ({entries.Count} events)");
-        SetStatus($"Loaded {entries.Count} saved events across {days.Count} day(s).");
+        catch (Exception ex)
+        {
+            if (!_disposed) SetStatus($"Couldn't load saved event logs: {ex.Message}");
+        }
     }
 
     public void OpenEventLogFolder()
@@ -4299,6 +4384,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        SelectedEndpointSettings = null;
         _shutdown.Cancel();
         _refreshDebounce.Stop();
         _settingsReread.Stop();

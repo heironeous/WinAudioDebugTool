@@ -85,20 +85,21 @@ public sealed class ProcessLoopbackCapture : IDisposable
         }
     }
 
-    public void Stop()
+    public bool Stop()
     {
-        try { _cts.Cancel(); } catch { /* already disposed */ }
+        try { _cts.Cancel(); } catch (ObjectDisposedException) { /* already disposed */ }
         if (_thread is not null && Thread.CurrentThread != _thread)
         {
-            _thread.Join(2000);
+            return _thread.Join(2000);
         }
+        return true;
     }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        Stop();
-        _cts.Dispose();
+        bool joined = Stop();
+        if (joined) _cts.Dispose();
     }
 
     private void RunLoop(ManualResetEventSlim ready, ref Exception? startError)
@@ -141,6 +142,7 @@ public sealed class ProcessLoopbackCapture : IDisposable
             }
 
             try { client.Stop(); } catch { /* shutting down */ }
+            try { Drain(capture, bytesPerFrame, ref buffer); } catch { /* shutting down */ }
         }
         catch (Exception ex)
         {
@@ -161,7 +163,7 @@ public sealed class ProcessLoopbackCapture : IDisposable
             if (formatPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(formatPtr);
             if (capture is not null && Marshal.IsComObject(capture)) Marshal.ReleaseComObject(capture);
             if (client is not null && Marshal.IsComObject(client)) Marshal.ReleaseComObject(client);
-            Stopped?.Invoke(exitError);
+            if (startError is null) Stopped?.Invoke(exitError);
         }
     }
 
@@ -329,35 +331,55 @@ public sealed class ProcessLoopbackCapture : IDisposable
 
     private sealed class CompletionHandler : IActivateAudioInterfaceCompletionHandler, IAgileObject
     {
-        private readonly ManualResetEventSlim _done = new(false);
-        private int _hr;
-        private object? _activated;
+        private readonly TaskCompletionSource<(int Hr, object? Obj)> _tcs =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _abandoned;
 
         public int ActivateCompleted(IActivateAudioInterfaceAsyncOperation activateOperation)
         {
             try
             {
                 int hr = activateOperation.GetActivateResult(out int activateHr, out object? obj);
-                _hr = hr < 0 ? hr : activateHr;
-                _activated = obj;
+                int finalHr = hr < 0 ? hr : activateHr;
+                if (Volatile.Read(ref _abandoned) != 0)
+                {
+                    if (obj is not null && Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj);
+                    return 0;
+                }
+                if (!_tcs.TrySetResult((finalHr, obj)) && obj is not null && Marshal.IsComObject(obj))
+                {
+                    Marshal.ReleaseComObject(obj);
+                }
             }
             catch (Exception ex)
             {
-                _hr = ex.HResult;
-            }
-            finally
-            {
-                _done.Set();
+                _tcs.TrySetResult((ex.HResult, null));
             }
             return 0;
         }
 
         public IAudioClientRaw WaitForClient(TimeSpan timeout)
         {
-            if (!_done.Wait(timeout)) throw new TimeoutException("Timed out activating Windows process loopback.");
-            Marshal.ThrowExceptionForHR(_hr);
-            if (_activated is not IAudioClientRaw client)
+            if (!_tcs.Task.Wait(timeout))
             {
+                Interlocked.Exchange(ref _abandoned, 1);
+                if (_tcs.Task.IsCompletedSuccessfully)
+                {
+                    var (_, lateObj) = _tcs.Task.Result;
+                    if (lateObj is not null && Marshal.IsComObject(lateObj)) Marshal.ReleaseComObject(lateObj);
+                }
+                throw new TimeoutException("Timed out activating Windows process loopback.");
+            }
+
+            var (hr, activated) = _tcs.Task.Result;
+            if (hr < 0)
+            {
+                if (activated is not null && Marshal.IsComObject(activated)) Marshal.ReleaseComObject(activated);
+                Marshal.ThrowExceptionForHR(hr);
+            }
+            if (activated is not IAudioClientRaw client)
+            {
+                if (activated is not null && Marshal.IsComObject(activated)) Marshal.ReleaseComObject(activated);
                 throw new InvalidOperationException("Windows did not return an IAudioClient for process loopback.");
             }
             return client;

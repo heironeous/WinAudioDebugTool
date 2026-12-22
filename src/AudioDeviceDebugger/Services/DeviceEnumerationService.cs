@@ -176,19 +176,19 @@ public sealed class DeviceEnumerationService : IDeviceEnumerationService
         public void OnDeviceStateChanged(string deviceId, DeviceState newState)
         {
             Notify(new EndpointNotification(EndpointNotificationKind.StateChanged, deviceId) { NewState = MapState(newState) });
-            _onChanged();
+            NotifyChanged();
         }
 
         public void OnDeviceAdded(string pwstrDeviceId)
         {
             Notify(new EndpointNotification(EndpointNotificationKind.Added, pwstrDeviceId));
-            _onChanged();
+            NotifyChanged();
         }
 
         public void OnDeviceRemoved(string deviceId)
         {
             Notify(new EndpointNotification(EndpointNotificationKind.Removed, deviceId));
-            _onChanged();
+            NotifyChanged();
         }
 
         public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
@@ -204,7 +204,12 @@ public sealed class DeviceEnumerationService : IDeviceEnumerationService
                     _ => DefaultRole.Communications,
                 },
             });
-            _onChanged();
+            NotifyChanged();
+        }
+
+        private void NotifyChanged()
+        {
+            try { _onChanged(); } catch { /* Never let managed exceptions unwind into Core Audio COM callbacks. */ }
         }
 
         public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) =>

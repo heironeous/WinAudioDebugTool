@@ -209,7 +209,8 @@ public static class ThemeManager
             ["RowHover"] = Solid(window),
             ["RowSelected"] = Solid(window),
             ["RowSelectedBorder"] = Solid(highlight),
-            ["ControlPressed"] = Solid(highlight),
+            // Keep WindowColor for ControlPressed so TextPrimary (WindowTextColor) remains readable on pressed buttons.
+            ["ControlPressed"] = Solid(window),
             ["ControlTrack"] = Solid(gray),
             ["ControlOutline"] = Solid(text),
             // No tints in high contrast; outlines only (the state line still says which state a row is in).

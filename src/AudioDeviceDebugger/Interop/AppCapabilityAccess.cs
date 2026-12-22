@@ -46,6 +46,7 @@ internal static class AppCapabilityAccess
         IntPtr capabilityHString = IntPtr.Zero;
         IntPtr factoryPtr = IntPtr.Zero;
         IntPtr capabilityPtr = IntPtr.Zero;
+        object? staticsObj = null;
         object? capabilityObj = null;
 
         try
@@ -58,7 +59,8 @@ internal static class AppCapabilityAccess
                 return null;
             }
 
-            var statics = (IAppCapabilityStatics)Marshal.GetObjectForIUnknown(factoryPtr);
+            staticsObj = Marshal.GetObjectForIUnknown(factoryPtr);
+            var statics = (IAppCapabilityStatics)staticsObj;
 
             if (WindowsCreateString(capabilityName, capabilityName.Length, out capabilityHString) < 0) return null;
             if (statics.Create(capabilityHString, out capabilityPtr) < 0 || capabilityPtr == IntPtr.Zero) return null;
@@ -77,6 +79,10 @@ internal static class AppCapabilityAccess
             if (capabilityObj is not null && Marshal.IsComObject(capabilityObj))
             {
                 Marshal.ReleaseComObject(capabilityObj);
+            }
+            if (staticsObj is not null && Marshal.IsComObject(staticsObj))
+            {
+                Marshal.ReleaseComObject(staticsObj);
             }
             if (capabilityPtr != IntPtr.Zero) Marshal.Release(capabilityPtr);
             if (factoryPtr != IntPtr.Zero) Marshal.Release(factoryPtr);

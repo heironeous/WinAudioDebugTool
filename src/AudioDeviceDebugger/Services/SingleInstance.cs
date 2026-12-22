@@ -178,16 +178,18 @@ public sealed class SingleInstance : IDisposable
         try
         {
             using var current = Process.GetCurrentProcess();
-            foreach (var process in Process.GetProcessesByName(current.ProcessName))
+            var processes = Process.GetProcessesByName(current.ProcessName);
+            bool focused = false;
+            foreach (var process in processes)
             {
                 using (process)
                 {
-                    if (process.Id == current.Id) continue;
+                    if (focused || process.Id == current.Id) continue;
                     IntPtr hwnd = process.MainWindowHandle;
                     if (hwnd == IntPtr.Zero) continue;
                     ShowWindow(hwnd, SwRestore);
                     SetForegroundWindow(hwnd);
-                    return;
+                    focused = true;
                 }
             }
         }

@@ -30,7 +30,11 @@ public sealed class SpectrumView : FrameworkElement
     public SpectrumView()
     {
         ClipToBounds = true;
-        Loaded += (_, _) => ThemeManager.ThemeChanged += OnThemeChanged;
+        Loaded += (_, _) =>
+        {
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
+        };
         Unloaded += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
     }
 

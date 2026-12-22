@@ -85,10 +85,18 @@ public static class AudioSnapshotService
                 CommunicationsDuckingService.Label(after.Ducking)));
         }
 
-        var beforeDevs = before.Devices.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        var afterDevs = after.Devices.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        var beforeDevs = new Dictionary<string, SnapshotDeviceState>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in before.Devices)
+        {
+            if (!string.IsNullOrEmpty(d.Id)) beforeDevs[d.Id] = d;
+        }
+        var afterDevs = new Dictionary<string, SnapshotDeviceState>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in after.Devices)
+        {
+            if (!string.IsNullOrEmpty(d.Id)) afterDevs[d.Id] = d;
+        }
 
-        foreach (var b in before.Devices)
+        foreach (var b in beforeDevs.Values)
         {
             if (!afterDevs.TryGetValue(b.Id, out var a))
             {
@@ -105,11 +113,13 @@ public static class AudioSnapshotService
                 diffs.Add(new SnapshotDiffEntry("Format", a.FriendlyName, b.Format.Label, a.Format.Label));
             if (b.ExclusiveAllowed != a.ExclusiveAllowed && b.ExclusiveAllowed is not null && a.ExclusiveAllowed is not null)
                 diffs.Add(new SnapshotDiffEntry("Exclusive", a.FriendlyName, b.ExclusiveAllowed.Value ? "Allowed" : "Off", a.ExclusiveAllowed.Value ? "Allowed" : "Off"));
+            if (b.ExclusivePriority != a.ExclusivePriority && b.ExclusivePriority is not null && a.ExclusivePriority is not null)
+                diffs.Add(new SnapshotDiffEntry("Exclusive priority", a.FriendlyName, b.ExclusivePriority.Value ? "On" : "Off", a.ExclusivePriority.Value ? "On" : "Off"));
             if (b.EnhancementsEnabled != a.EnhancementsEnabled && b.EnhancementsEnabled is not null && a.EnhancementsEnabled is not null)
                 diffs.Add(new SnapshotDiffEntry("Enhancements", a.FriendlyName, b.EnhancementsEnabled.Value ? "On" : "Off", a.EnhancementsEnabled.Value ? "On" : "Off"));
         }
 
-        foreach (var a in after.Devices)
+        foreach (var a in afterDevs.Values)
         {
             if (!beforeDevs.ContainsKey(a.Id))
             {
@@ -117,8 +127,18 @@ public static class AudioSnapshotService
             }
         }
 
-        var beforeRoutes = before.AppRoutes.ToDictionary(r => (r.ExecutablePath.ToLowerInvariant(), r.Direction));
-        var afterRoutes = after.AppRoutes.ToDictionary(r => (r.ExecutablePath.ToLowerInvariant(), r.Direction));
+        var beforeRoutes = new Dictionary<(string Path, AudioDirection Dir), SnapshotAppRoute>();
+        foreach (var r in before.AppRoutes)
+        {
+            if (string.IsNullOrEmpty(r.ExecutablePath)) continue;
+            beforeRoutes[(r.ExecutablePath.ToLowerInvariant(), r.Direction)] = r;
+        }
+        var afterRoutes = new Dictionary<(string Path, AudioDirection Dir), SnapshotAppRoute>();
+        foreach (var r in after.AppRoutes)
+        {
+            if (string.IsNullOrEmpty(r.ExecutablePath)) continue;
+            afterRoutes[(r.ExecutablePath.ToLowerInvariant(), r.Direction)] = r;
+        }
         foreach (var (key, br) in beforeRoutes)
         {
             if (!afterRoutes.TryGetValue(key, out var ar))

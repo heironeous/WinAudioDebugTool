@@ -10,11 +10,11 @@
 set -euo pipefail
 
 csproj="src/AudioDeviceDebugger/AudioDeviceDebugger.csproj"
-last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+last=$(git tag --merged HEAD --list 'v*' --sort=-v:refname | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | { IFS= read -r first || true; cat >/dev/null; printf '%s' "$first"; })
 skip=false
 
 if [ -z "$last" ]; then
-  version=$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' "$csproj" | head -n 1)
+  version=$(sed -n 's:.*<Version>\([0-9][0-9.]*\)</Version>.*:\1:p' "$csproj" | { IFS= read -r first || true; cat >/dev/null; printf '%s' "$first"; })
   if [ -z "$version" ]; then
     echo "No <Version> found in $csproj" >&2
     exit 1
@@ -27,7 +27,7 @@ else
     IFS=. read -r major minor patch <<< "${last#v}"
     subjects=$(git log --format=%s "$last..HEAD")
     bodies=$(git log --format=%b "$last..HEAD")
-    if grep -qE '^[a-zA-Z]+(\([^)]*\))?!:' <<< "$subjects" || grep -q 'BREAKING CHANGE' <<< "$bodies"; then
+    if grep -qE '^[a-zA-Z]+(\([^)]*\))?!:' <<< "$subjects" || grep -qE '^BREAKING[ -]CHANGE:' <<< "$bodies"; then
       major=$((major + 1)); minor=0; patch=0
     elif grep -qE '^feat(\([^)]*\))?:' <<< "$subjects"; then
       minor=$((minor + 1)); patch=0

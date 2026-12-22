@@ -129,10 +129,10 @@ public sealed class WindowsAudioServiceControl : IWindowsAudioServiceControl
         }
         try
         {
-            if (!TryQueryProcessStatus(service, out var status))
+            if (!TryQueryProcessStatus(service, out var status, out int error))
             {
                 return new AudioServiceStatus(name, display, WindowsServiceState.Unknown,
-                    Error: new Win32Exception(Marshal.GetLastWin32Error()).Message);
+                    Error: new Win32Exception(error).Message);
             }
             return new AudioServiceStatus(name, display, MapState(status.CurrentState), (int)status.ProcessId);
         }
@@ -207,7 +207,10 @@ public sealed class WindowsAudioServiceControl : IWindowsAudioServiceControl
         _ => WindowsServiceState.Unknown,
     };
 
-    private static bool TryQueryProcessStatus(IntPtr service, out ServiceStatusProcess status)
+    private static bool TryQueryProcessStatus(IntPtr service, out ServiceStatusProcess status) =>
+        TryQueryProcessStatus(service, out status, out _);
+
+    private static bool TryQueryProcessStatus(IntPtr service, out ServiceStatusProcess status, out int lastError)
     {
         int size = Marshal.SizeOf<ServiceStatusProcess>();
         IntPtr buffer = Marshal.AllocHGlobal(size);
@@ -215,9 +218,11 @@ public sealed class WindowsAudioServiceControl : IWindowsAudioServiceControl
         {
             if (!QueryServiceStatusEx(service, ScStatusProcessInfo, buffer, size, out _))
             {
+                lastError = Marshal.GetLastWin32Error();
                 status = default;
                 return false;
             }
+            lastError = 0;
             status = Marshal.PtrToStructure<ServiceStatusProcess>(buffer);
             return true;
         }

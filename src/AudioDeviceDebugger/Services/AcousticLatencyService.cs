@@ -100,13 +100,15 @@ public static class AcousticChirpMatcher
             prefixSq[i + 1] = prefixSq[i] + s * s;
         }
 
-        // Coarse search (step 2 frames) then refine ±4 frames around the best peak for speed + single-sample accuracy.
+        // Coarse search (step 1 at <= 16 kHz so narrowband HFP peaks aren't straddled; step 2 at higher rates),
+        // then refine ±4 frames around the best peak for speed + single-sample accuracy.
+        int step = sampleRate <= 16000 ? 1 : 2;
         int count = end - start + 1;
-        var absCorrs = new List<double>(count / 2 + 1);
+        var absCorrs = new List<double>(count / step + 1);
         double bestCorr = 0;
         int bestLag = start;
 
-        for (int lag = start; lag <= end; lag += 2)
+        for (int lag = start; lag <= end; lag += step)
         {
             double c = EvalAt(recordedMono, chirp, prefixSq, chirpNorm, lag);
             absCorrs.Add(c);
@@ -187,58 +189,73 @@ public static class AcousticLatencyService
             inputName = reader.TryGetString(inputDeviceId, PropertyKeys.PKEY_Device_FriendlyName) ?? inputDeviceId;
         }
 
-        using var capture = new WasapiCapture(inputDevice, useEventSync: true, audioBufferMillisecondsLength: 20);
-        var capFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
-        int capChannels = capFormat.Channels;
-        int capRate = capFormat.SampleRate;
-        int capBlockAlign = capFormat.BlockAlign;
-
         using var capStream = new MemoryStream();
+        using var capStopped = new ManualResetEventSlim(false);
         long capturedBytes = 0;
         Exception? capErr = null;
-        using var capStopped = new ManualResetEventSlim(false);
-        capture.DataAvailable += (_, e) =>
+        int capChannels;
+        int capRate;
+        int capBlockAlign;
+        WaveFormat capFormat;
+        int playStartFrame;
+
+        using (var capture = new WasapiCapture(inputDevice, useEventSync: true, audioBufferMillisecondsLength: 20))
         {
-            if (e.BytesRecorded <= 0) return;
-            lock (capStream)
+            capFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
+            capChannels = capFormat.Channels;
+            capRate = capFormat.SampleRate;
+            capBlockAlign = capFormat.BlockAlign;
+
+            capture.DataAvailable += (_, e) =>
             {
-                capStream.Write(e.Buffer, 0, e.BytesRecorded);
-                Interlocked.Add(ref capturedBytes, e.BytesRecorded);
+                if (e.BytesRecorded <= 0) return;
+                lock (capStream)
+                {
+                    capStream.Write(e.Buffer, 0, e.BytesRecorded);
+                    Interlocked.Add(ref capturedBytes, e.BytesRecorded);
+                }
+            };
+            capture.RecordingStopped += (_, e) =>
+            {
+                capErr = e.Exception;
+                capStopped.Set();
+            };
+
+            WaveFormat outMix;
+            using (var client = outputDevice.AudioClient) outMix = client.MixFormat;
+
+            float[] outChirp = AcousticChirpMatcher.GenerateChirp(outMix.SampleRate);
+            // Wrap mono chirp into output mix channel count with 120 ms trailing silence.
+            int outFrames = outChirp.Length + (int)(outMix.SampleRate * 0.12);
+            var outInterleaved = new float[outFrames * outMix.Channels];
+            for (int f = 0; f < outChirp.Length; f++)
+            {
+                for (int c = 0; c < outMix.Channels; c++) outInterleaved[f * outMix.Channels + c] = outChirp[f];
             }
-        };
-        capture.RecordingStopped += (_, e) =>
-        {
-            capErr = e.Exception;
-            capStopped.Set();
-        };
+            using var output = new WasapiOut(outputDevice, AudioClientShareMode.Shared, useEventSync: true, latency: 20);
+            output.Init(new FloatArraySampleProvider(outInterleaved, WaveFormat.CreateIeeeFloatWaveFormat(outMix.SampleRate, outMix.Channels)));
 
-        WaveFormat outMix;
-        using (var client = outputDevice.AudioClient) outMix = client.MixFormat;
+            capture.StartRecording();
+            try
+            {
+                // Capture 200 ms baseline before playing chirp.
+                ct.WaitHandle.WaitOne(200);
+                ct.ThrowIfCancellationRequested();
 
-        float[] outChirp = AcousticChirpMatcher.GenerateChirp(outMix.SampleRate);
-        // Wrap mono chirp into output mix channel count with 120 ms trailing silence.
-        int outFrames = outChirp.Length + (int)(outMix.SampleRate * 0.12);
-        var outInterleaved = new float[outFrames * outMix.Channels];
-        for (int f = 0; f < outChirp.Length; f++)
-        {
-            for (int c = 0; c < outMix.Channels; c++) outInterleaved[f * outMix.Channels + c] = outChirp[f];
+                playStartFrame = (int)(Interlocked.Read(ref capturedBytes) / Math.Max(1, capBlockAlign));
+                output.Play();
+
+                // Wait 850 ms to capture chirp + round-trip propagation.
+                ct.WaitHandle.WaitOne(850);
+                ct.ThrowIfCancellationRequested();
+            }
+            finally
+            {
+                try { output.Stop(); } catch { }
+                try { capture.StopRecording(); } catch { }
+                capStopped.Wait(TimeSpan.FromSeconds(2));
+            }
         }
-        using var output = new WasapiOut(outputDevice, AudioClientShareMode.Shared, useEventSync: true, latency: 20);
-        output.Init(new FloatArraySampleProvider(outInterleaved, WaveFormat.CreateIeeeFloatWaveFormat(outMix.SampleRate, outMix.Channels)));
-
-        capture.StartRecording();
-        // Capture 200 ms baseline before playing chirp.
-        ct.WaitHandle.WaitOne(200);
-        ct.ThrowIfCancellationRequested();
-
-        int playStartFrame = (int)(Interlocked.Read(ref capturedBytes) / Math.Max(1, capBlockAlign));
-        output.Play();
-
-        // Wait 850 ms to capture chirp + round-trip propagation.
-        ct.WaitHandle.WaitOne(850);
-        output.Stop();
-        capture.StopRecording();
-        capStopped.Wait(TimeSpan.FromSeconds(2));
 
         if (capErr is not null)
         {
@@ -254,7 +271,9 @@ public static class AcousticLatencyService
         }
 
         // Convert captured bytes to mono float samples.
-        var sp = new RawSourceWaveStream(new MemoryStream(rawBytes), capFormat).ToSampleProvider();
+        using var rawMs = new MemoryStream(rawBytes, writable: false);
+        using var rawStream = new RawSourceWaveStream(rawMs, capFormat);
+        var sp = rawStream.ToSampleProvider();
         var tmp = new float[capChannels * 4096];
         var mono = new List<float>(rawBytes.Length / Math.Max(1, capBlockAlign));
         int read;

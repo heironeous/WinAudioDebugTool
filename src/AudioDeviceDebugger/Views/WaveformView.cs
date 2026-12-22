@@ -23,7 +23,11 @@ public sealed class WaveformView : FrameworkElement
 
     public WaveformView()
     {
-        Loaded += (_, _) => ThemeManager.ThemeChanged += OnThemeChanged;
+        Loaded += (_, _) =>
+        {
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
+        };
         Unloaded += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
         SnapsToDevicePixels = true;
     }

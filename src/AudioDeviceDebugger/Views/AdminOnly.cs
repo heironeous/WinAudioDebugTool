@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using AudioDeviceDebugger.Services;
 
 namespace AudioDeviceDebugger.Views;
@@ -22,9 +23,10 @@ public static class AdminOnly
     {
         if (d is not FrameworkElement element || e.NewValue is not true || AppElevation.IsElevated) return;
 
-        element.IsEnabled = false;
+        ForceDisabled(element);
         ToolTipService.SetShowOnDisabled(element, true);
-        // A bound tooltip isn't resolved yet while the XAML is loading; combine on Loaded.
+        // A bound tooltip or a later-declared IsEnabled binding isn't resolved yet while the XAML is loading;
+        // re-apply on Loaded so attribute order in XAML can never re-enable an admin-only control.
         if (element.IsLoaded) ApplyHint(element);
         else element.Loaded += OnLoaded;
     }
@@ -33,7 +35,14 @@ public static class AdminOnly
     {
         var element = (FrameworkElement)sender;
         element.Loaded -= OnLoaded;
+        ForceDisabled(element);
         ApplyHint(element);
+    }
+
+    private static void ForceDisabled(FrameworkElement element)
+    {
+        BindingOperations.ClearBinding(element, UIElement.IsEnabledProperty);
+        element.IsEnabled = false;
     }
 
     private static void ApplyHint(FrameworkElement element) => element.ToolTip = WithAdminHint(element.ToolTip);

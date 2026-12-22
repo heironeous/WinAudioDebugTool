@@ -362,34 +362,47 @@ public static class PreCallCheckService
     {
         using var enumerator = new MMDeviceEnumerator();
         using var device = enumerator.GetDevice(inputId);
-        using var capture = new WasapiCapture(device, useEventSync: true, audioBufferMillisecondsLength: 40);
-        var fmt = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
-
         using var ms = new MemoryStream();
-        Exception? err = null;
         using var stopped = new ManualResetEventSlim(false);
-        capture.DataAvailable += (_, e) =>
-        {
-            if (e.BytesRecorded > 0) ms.Write(e.Buffer, 0, e.BytesRecorded);
-        };
-        capture.RecordingStopped += (_, e) =>
-        {
-            err = e.Exception;
-            stopped.Set();
-        };
+        Exception? err = null;
+        WaveFormat fmt;
 
-        capture.StartRecording();
-        var handles = new WaitHandle[] { stopped.WaitHandle, ct.WaitHandle };
-        WaitHandle.WaitAny(handles, duration);
-        capture.StopRecording();
-        stopped.Wait(TimeSpan.FromSeconds(2));
+        using (var capture = new WasapiCapture(device, useEventSync: true, audioBufferMillisecondsLength: 40))
+        {
+            fmt = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
+            capture.DataAvailable += (_, e) =>
+            {
+                if (e.BytesRecorded <= 0) return;
+                lock (ms) ms.Write(e.Buffer, 0, e.BytesRecorded);
+            };
+            capture.RecordingStopped += (_, e) =>
+            {
+                err = e.Exception;
+                stopped.Set();
+            };
+
+            capture.StartRecording();
+            try
+            {
+                var handles = new WaitHandle[] { stopped.WaitHandle, ct.WaitHandle };
+                WaitHandle.WaitAny(handles, duration);
+            }
+            finally
+            {
+                try { capture.StopRecording(); } catch { }
+                stopped.Wait(TimeSpan.FromSeconds(2));
+            }
+        }
         ct.ThrowIfCancellationRequested();
 
         if (err is not null) throw err;
-        byte[] bytes = ms.ToArray();
+        byte[] bytes;
+        lock (ms) bytes = ms.ToArray();
         if (bytes.Length == 0) return null;
 
-        var provider = new RawSourceWaveStream(new MemoryStream(bytes), fmt).ToSampleProvider();
+        using var rawMs = new MemoryStream(bytes, writable: false);
+        using var rawStream = new RawSourceWaveStream(rawMs, fmt);
+        var provider = rawStream.ToSampleProvider();
         var samples = new List<float>(bytes.Length / Math.Max(1, fmt.BitsPerSample / 8));
         var buf = new float[fmt.Channels * 4096];
         int read;

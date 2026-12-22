@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using AudioDeviceDebugger.Interop;
@@ -63,6 +64,8 @@ public sealed class AudioTestService : IAudioTestService
     {
         WasapiCapture? micCapture = null;
         MMDevice? micDevice = null;
+        using var micStopped = new ManualResetEventSlim(false);
+        using var playbackStopped = new ManualResetEventSlim(false);
         try
         {
             using var enumerator = new MMDeviceEnumerator();
@@ -79,7 +82,6 @@ public sealed class AudioTestService : IAudioTestService
             output.Init(provider);
 
             Exception? playbackError = null;
-            using var playbackStopped = new ManualResetEventSlim(false);
             output.PlaybackStopped += (_, e) =>
             {
                 playbackError = e.Exception;
@@ -97,9 +99,11 @@ public sealed class AudioTestService : IAudioTestService
                 output.Stop();
                 return TestOutcome.Ok($"Stopped media vs. call A/B test on \"{outputName}\" during media phase.");
             }
-            if (s1 == 0 && playbackError is not null)
+            if (s1 == 0)
             {
-                return TestOutcome.Fail($"Media vs. call A/B playback failed: {AudioErrorText.Describe(playbackError)}.");
+                return playbackError is not null
+                    ? TestOutcome.Fail($"Media vs. call A/B playback failed: {AudioErrorText.Describe(playbackError)}.")
+                    : TestOutcome.Fail($"Media vs. call A/B playback ended unexpectedly during media phase on \"{outputName}\".");
             }
 
             // Phase 2: open the paired microphone silently so the Bluetooth headset / dongle switches to call mode.
@@ -109,6 +113,7 @@ public sealed class AudioTestService : IAudioTestService
                 micDevice = enumerator.GetDevice(pairedMicDeviceId);
                 micCapture = new WasapiCapture(micDevice);
                 micCapture.DataAvailable += (_, _) => { };
+                micCapture.RecordingStopped += (_, _) => micStopped.Set();
                 micCapture.StartRecording();
                 session.Report($"Phase 2/3 — Call mode (opened \"{pairedMicName}\")");
             }
@@ -118,10 +123,17 @@ public sealed class AudioTestService : IAudioTestService
                 session.Report($"Phase 2/3 — Couldn't open \"{pairedMicName}\": {micOpenError}");
             }
 
+            if (micOpenError is not null)
+            {
+                output.Stop();
+                return TestOutcome.Fail($"Played media phase on \"{outputName}\", but couldn't open paired mic \"{pairedMicName}\": {micOpenError}.");
+            }
+
             int s2 = WaitHandle.WaitAny(waits, TimeSpan.FromSeconds(4.0));
             if (micCapture is not null)
             {
                 try { micCapture.StopRecording(); } catch { }
+                micStopped.Wait(TimeSpan.FromSeconds(2));
                 micCapture.Dispose();
                 micCapture = null;
             }
@@ -133,10 +145,11 @@ public sealed class AudioTestService : IAudioTestService
                 output.Stop();
                 return TestOutcome.Ok($"Stopped media vs. call A/B test on \"{outputName}\" during call-mode phase.");
             }
-            if (micOpenError is not null)
+            if (s2 == 0)
             {
-                output.Stop();
-                return TestOutcome.Fail($"Played media phase on \"{outputName}\", but couldn't open paired mic \"{pairedMicName}\": {micOpenError}.");
+                return playbackError is not null
+                    ? TestOutcome.Fail($"Media vs. call A/B playback failed during call-mode phase: {AudioErrorText.Describe(playbackError)}.")
+                    : TestOutcome.Fail($"Media vs. call A/B playback ended unexpectedly during call-mode phase on \"{outputName}\".");
             }
 
             // Phase 3: mic closed again — headset should switch back to high-quality media mode.
@@ -163,6 +176,7 @@ public sealed class AudioTestService : IAudioTestService
             if (micCapture is not null)
             {
                 try { micCapture.StopRecording(); } catch { }
+                micStopped.Wait(TimeSpan.FromSeconds(2));
                 micCapture.Dispose();
             }
             micDevice?.Dispose();
@@ -175,32 +189,37 @@ public sealed class AudioTestService : IAudioTestService
         {
             using var enumerator = new MMDeviceEnumerator();
             using var device = enumerator.GetDevice(inputDeviceId);
-            using var capture = new WasapiCapture(device);
-            long bytes = 0;
-            capture.DataAvailable += (_, e) => Interlocked.Add(ref bytes, e.BytesRecorded);
-
-            Exception? error = null;
             using var stopped = new ManualResetEventSlim(false);
-            capture.RecordingStopped += (_, e) =>
-            {
-                error = e.Exception;
-                stopped.Set();
-            };
+            long bytes = 0;
+            Exception? error = null;
+            TimeSpan elapsed;
+            WaveFormat waveFormat;
 
-            capture.StartRecording();
-            var started = DateTime.UtcNow;
-            stopped.Wait(duration);
-            var elapsed = DateTime.UtcNow - started;
-            capture.StopRecording();
-            stopped.Wait(TimeSpan.FromSeconds(2));
+            using (var capture = new WasapiCapture(device))
+            {
+                waveFormat = capture.WaveFormat;
+                capture.DataAvailable += (_, e) => Interlocked.Add(ref bytes, e.BytesRecorded);
+                capture.RecordingStopped += (_, e) =>
+                {
+                    error = e.Exception;
+                    stopped.Set();
+                };
+
+                capture.StartRecording();
+                var sw = Stopwatch.StartNew();
+                stopped.Wait(duration);
+                elapsed = sw.Elapsed;
+                try { capture.StopRecording(); } catch { }
+                stopped.Wait(TimeSpan.FromSeconds(2));
+            }
 
             if (error is not null)
             {
                 return TestOutcome.Fail($"Couldn't prime the mic: its stream stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(error)}.");
             }
-            double audioSeconds = (double)Interlocked.Read(ref bytes) / capture.WaveFormat.AverageBytesPerSecond;
+            double audioSeconds = (double)Interlocked.Read(ref bytes) / waveFormat.AverageBytesPerSecond;
             return TestOutcome.Ok($"Primed the mic: held it open for {elapsed.TotalSeconds:0.0} s " +
-                                  $"({audioSeconds:0.0} s of audio arrived, {FormatText(capture.WaveFormat)}) and closed it again.");
+                                  $"({audioSeconds:0.0} s of audio arrived, {FormatText(waveFormat)}) and closed it again.");
         }
         catch (Exception ex)
         {
@@ -243,13 +262,13 @@ public sealed class AudioTestService : IAudioTestService
             // Phase 1: record until the fixed duration elapses, the user hits Stop, or every stream dies.
             var stop = session.CurrentStopToken;
             foreach (var capture in captures) capture.Start();
-            var started = DateTime.UtcNow;
+            var sw = Stopwatch.StartNew();
             session.Report($"Recording from \"{inputName}\" as {string.Join(", ", captures.Select(c => CaptureModeText.Name(c.Mode)))} at the same time");
             bool stoppedEarly = false;
             var failedCaptures = new HashSet<ModeCapture>();
             Exception? fatalError = null;
             TimeSpan failedAfter = default;
-            while (DateTime.UtcNow - started < recordDuration)
+            while (sw.Elapsed < recordDuration)
             {
                 foreach (var capture in captures)
                 {
@@ -260,7 +279,7 @@ public sealed class AudioTestService : IAudioTestService
                     }
                     catch (Exception ex)
                     {
-                        var elapsed = DateTime.UtcNow - started;
+                        var elapsed = sw.Elapsed;
                         failedCaptures.Add(capture);
                         errors[capture.Mode] = $"stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(ex)}";
                         if (fatalError is null)
@@ -286,7 +305,7 @@ public sealed class AudioTestService : IAudioTestService
                 }
                 catch (Exception ex)
                 {
-                    var elapsed = DateTime.UtcNow - started;
+                    var elapsed = sw.Elapsed;
                     failedCaptures.Add(capture);
                     errors[capture.Mode] = $"stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(ex)}";
                     if (fatalError is null)
@@ -351,7 +370,7 @@ public sealed class AudioTestService : IAudioTestService
         }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"A/B recording failed: {ex.Message}");
+            return TestOutcome.Fail($"A/B recording failed: {AudioErrorText.Describe(ex)}.");
         }
         finally
         {
@@ -362,6 +381,7 @@ public sealed class AudioTestService : IAudioTestService
     /// <summary>Plays whole recordings (all channels mixed to the output's layout) one after another.</summary>
     private static TestOutcome PlayTakes(IReadOnlyList<RecordedTake> takes, string inputName, string? outputDeviceId, AudioTestSession session)
     {
+        if (takes.Count == 0) return TestOutcome.Fail("No recordings available to play.");
         try
         {
             var (outputName, last, stoppedEarly) = PlayTakesOn(takes, outputDeviceId, session);
@@ -370,9 +390,13 @@ public sealed class AudioTestService : IAudioTestService
                 ? TestOutcome.Ok($"Stopped playing the {CaptureModeText.Name(last)} recording of \"{inputName}\".")
                 : TestOutcome.Ok($"Played the {names} recording of \"{inputName}\" through \"{outputName}\".");
         }
+        catch (PlaybackFailedException ex)
+        {
+            return TestOutcome.Fail($"Playback failed: {ex.Message}.");
+        }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"Playback failed: {ex.Message}");
+            return TestOutcome.Fail($"Playback failed: {AudioErrorText.Describe(ex)}.");
         }
     }
 
@@ -381,6 +405,7 @@ public sealed class AudioTestService : IAudioTestService
     /// it ended, and whether Stop cut it short.</summary>
     private static (string OutputName, CaptureMode Last, bool StoppedEarly) PlayTakesOn(IReadOnlyList<RecordedTake> takes, string? outputDeviceId, AudioTestSession session)
     {
+        if (takes.Count == 0) throw new ArgumentException("At least one take is required.", nameof(takes));
         using var enumerator = new MMDeviceEnumerator();
         using var outputDevice = outputDeviceId is null
             ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
@@ -458,16 +483,28 @@ public sealed class AudioTestService : IAudioTestService
                 segProvider.ChannelStarted += session.SetChannel;
             }
 
-            var (stoppedEarly, elapsed) = Play(device, deviceName, provider, duration, session.CurrentStopToken);
-            session.SetChannel(null);
+            bool stoppedEarly;
+            TimeSpan elapsed;
+            try
+            {
+                (stoppedEarly, elapsed) = Play(device, deviceName, provider, duration, session.CurrentStopToken);
+            }
+            finally
+            {
+                session.SetChannel(null);
+            }
 
             return stoppedEarly
                 ? TestOutcome.Ok($"Stopped {signalLabel} on \"{deviceName}\" after {elapsed.TotalSeconds:0.0}s.")
                 : TestOutcome.Ok($"Played {signalLabel} through \"{deviceName}\" ({duration.TotalSeconds:0.0}s).");
         }
+        catch (PlaybackFailedException ex)
+        {
+            return TestOutcome.Fail($"Failed to play {signalLabel}: {ex.Message}.");
+        }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"Failed to play {signalLabel}: {ex.Message}");
+            return TestOutcome.Fail($"Failed to play {signalLabel}: {AudioErrorText.Describe(ex)}.");
         }
     }
 
@@ -480,44 +517,56 @@ public sealed class AudioTestService : IAudioTestService
             string inputName = SafeName(inputDevice);
 
             // Phase 1: record until the fixed duration elapses, the user hits Stop, or the mic's stream dies.
-            using var capture = new WasapiCapture(inputDevice);
-            var recorded = new MemoryStream();
-            capture.DataAvailable += (_, e) => recorded.Write(e.Buffer, 0, e.BytesRecorded);
-
-            Exception? captureError = null;
+            using var recorded = new MemoryStream();
             using var captureStopped = new ManualResetEventSlim(false);
-            capture.RecordingStopped += (_, e) =>
-            {
-                captureError = e.Exception;
-                captureStopped.Set();
-            };
+            Exception? captureError = null;
+            bool recordingStoppedEarly;
+            TimeSpan recordingElapsed;
+            WaveFormat captureFormat;
 
-            capture.StartRecording();
-            var recordingStarted = DateTime.UtcNow;
-            session.Report($"Recording from \"{inputName}\" ({FormatText(capture.WaveFormat)})");
-            int signalled = WaitHandle.WaitAny(
-                new[] { session.CurrentStopToken.WaitHandle, captureStopped.WaitHandle }, recordDuration);
-            bool recordingStoppedEarly = signalled == 0;
-            var recordingElapsed = DateTime.UtcNow - recordingStarted;
-            capture.StopRecording();
-            captureStopped.Wait(TimeSpan.FromSeconds(2));
+            using (var capture = new WasapiCapture(inputDevice))
+            {
+                captureFormat = capture.WaveFormat;
+                capture.DataAvailable += (_, e) =>
+                {
+                    if (e.BytesRecorded <= 0) return;
+                    lock (recorded) recorded.Write(e.Buffer, 0, e.BytesRecorded);
+                };
+                capture.RecordingStopped += (_, e) =>
+                {
+                    captureError = e.Exception;
+                    captureStopped.Set();
+                };
+
+                capture.StartRecording();
+                var sw = Stopwatch.StartNew();
+                session.Report($"Recording from \"{inputName}\" ({FormatText(captureFormat)})");
+                int signalled = WaitHandle.WaitAny(
+                    new[] { session.CurrentStopToken.WaitHandle, captureStopped.WaitHandle }, recordDuration);
+                recordingStoppedEarly = signalled == 0;
+                recordingElapsed = sw.Elapsed;
+                try { capture.StopRecording(); } catch { }
+                captureStopped.Wait(TimeSpan.FromSeconds(2));
+            }
+
+            byte[] recordedBytes;
+            lock (recorded) recordedBytes = recorded.ToArray();
 
             if (captureError is not null)
             {
-                if (recorded.Length > 0) session.SetTake(ToTake(recorded.ToArray(), capture.WaveFormat));
+                if (recordedBytes.Length > 0) session.SetTake(ToTake(recordedBytes, captureFormat));
                 return TestOutcome.Fail($"Recording from \"{inputName}\" stopped after {recordingElapsed.TotalSeconds:0.0} s: " +
                                         $"{AudioErrorText.Describe(captureError)}.");
             }
-            if (recorded.Length == 0)
+            if (recordedBytes.Length == 0)
             {
                 return TestOutcome.Fail($"No audio captured from \"{inputName}\" — check it's active and not muted.");
             }
 
-            var recordedLength = TimeSpan.FromSeconds((double)recorded.Length / capture.WaveFormat.AverageBytesPerSecond);
-            recorded.Position = 0;
+            var recordedLength = TimeSpan.FromSeconds((double)recordedBytes.Length / captureFormat.AverageBytesPerSecond);
 
             // Keep the take so each input channel can be replayed on its own later.
-            session.SetTake(ToTake(recorded.ToArray(), capture.WaveFormat));
+            session.SetTake(ToTake(recordedBytes, captureFormat));
             string recordPart = recordingStoppedEarly
                 ? $"Recorded {recordedLength.TotalSeconds:0.0}s (stopped early)"
                 : $"Recorded {recordedLength.TotalSeconds:0.0}s";
@@ -534,7 +583,9 @@ public sealed class AudioTestService : IAudioTestService
                 : enumerator.GetDevice(outputDeviceId);
             string outputName = SafeName(outputDevice);
 
-            var source = new RawSourceWaveStream(recorded, capture.WaveFormat).ToSampleProvider();
+            using var playbackMs = new MemoryStream(recordedBytes, writable: false);
+            using var rawStream = new RawSourceWaveStream(playbackMs, captureFormat);
+            var source = rawStream.ToSampleProvider();
             try
             {
                 var (playbackStoppedEarly, _) = Play(outputDevice, outputName,
@@ -550,7 +601,7 @@ public sealed class AudioTestService : IAudioTestService
         }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"Microphone test failed: {ex.Message}");
+            return TestOutcome.Fail($"Microphone test failed: {AudioErrorText.Describe(ex)}.");
         }
     }
 
@@ -562,6 +613,7 @@ public sealed class AudioTestService : IAudioTestService
     /// other channel silent. The LFE channel gets a low-passed / low-frequency version (a subwoofer can't reproduce the rest).</summary>
     private static TestOutcome PlayChannelTestSound(string outputDeviceId, IReadOnlyList<int> channels, OutputTestSignal signal, AudioTestSession session)
     {
+        if (channels.Count == 0) return TestOutcome.Fail("No channels selected for channel test.");
         string signalLabel = OutputTestSignalText.Name(signal);
         try
         {
@@ -571,8 +623,14 @@ public sealed class AudioTestService : IAudioTestService
 
             var mix = GetMixFormat(device);
             var layout = ChannelLayout.Describe(mix, isOutput: true);
+            var validChannels = channels.Where(c => c >= 0 && c < layout.Count).ToList();
+            if (validChannels.Count == 0)
+            {
+                return TestOutcome.Fail($"Selected channel is no longer present on \"{deviceName}\" ({layout.Count} ch).");
+            }
+
             int sampleRate = mix.SampleRate;
-            bool cycle = channels.Count > 1;
+            bool cycle = validChannels.Count > 1;
             int gapFrames = cycle ? (int)(CycleGap.TotalSeconds * sampleRate) : 0;
 
             List<ChannelSegmentsSampleProvider.Segment> segments;
@@ -580,7 +638,7 @@ public sealed class AudioTestService : IAudioTestService
             {
                 var music = TestMusic.GetMono(sampleRate);
                 int excerptFrames = cycle ? Math.Min(music.Length, (int)(CycleExcerpt.TotalSeconds * sampleRate)) : music.Length;
-                segments = channels
+                segments = validChannels
                     .Select(c => new ChannelSegmentsSampleProvider.Segment(
                         c, ChannelTestSignal(music, excerptFrames, sampleRate, layout[c].IsLfe), gapFrames))
                     .ToList();
@@ -588,7 +646,7 @@ public sealed class AudioTestService : IAudioTestService
             else
             {
                 TimeSpan segDuration = cycle ? CycleExcerpt : TimeSpan.FromSeconds(2.5);
-                segments = channels
+                segments = validChannels
                     .Select(c => new ChannelSegmentsSampleProvider.Segment(
                         c, TestSignalGenerator.GenerateChannelMono(signal, sampleRate, segDuration, layout[c], mix.Channels), gapFrames))
                     .ToList();
@@ -598,21 +656,33 @@ public sealed class AudioTestService : IAudioTestService
             provider.ChannelStarted += session.SetChannel;
 
             var expected = TimeSpan.FromSeconds((double)provider.TotalFrames / sampleRate);
-            var (stoppedEarly, elapsed) = Play(device, deviceName, provider, expected, session.CurrentStopToken);
-            session.SetChannel(null);
+            bool stoppedEarly;
+            TimeSpan elapsed;
+            try
+            {
+                (stoppedEarly, elapsed) = Play(device, deviceName, provider, expected, session.CurrentStopToken);
+            }
+            finally
+            {
+                session.SetChannel(null);
+            }
 
-            string names = string.Join(", ", channels.Select(c => layout[c].ShortName));
+            string names = string.Join(", ", validChannels.Select(c => layout[c].ShortName));
             if (stoppedEarly)
             {
                 return TestOutcome.Ok($"Stopped the channel test ({signalLabel}) on \"{deviceName}\" after {elapsed.TotalSeconds:0.0}s.");
             }
             return cycle
                 ? TestOutcome.Ok($"Played {signalLabel} on each channel of \"{deviceName}\" in turn: {names}.")
-                : TestOutcome.Ok($"Played {signalLabel} on {layout[channels[0]].LongName} ({names}) only, on \"{deviceName}\".");
+                : TestOutcome.Ok($"Played {signalLabel} on {layout[validChannels[0]].LongName} ({names}) only, on \"{deviceName}\".");
+        }
+        catch (PlaybackFailedException ex)
+        {
+            return TestOutcome.Fail($"Channel test failed: {ex.Message}.");
         }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"Channel test failed: {ex.Message}");
+            return TestOutcome.Fail($"Channel test failed: {AudioErrorText.Describe(ex)}.");
         }
     }
 
@@ -620,6 +690,8 @@ public sealed class AudioTestService : IAudioTestService
     /// the output device.</summary>
     private static TestOutcome PlayTakeChannels(RecordedTake take, string inputName, IReadOnlyList<int> channels, string? outputDeviceId, AudioTestSession session)
     {
+        var validChannels = channels.Where(c => c >= 0 && c < take.Channels).ToList();
+        if (validChannels.Count == 0) return TestOutcome.Fail("No valid channels selected for playback.");
         try
         {
             using var enumerator = new MMDeviceEnumerator();
@@ -627,20 +699,28 @@ public sealed class AudioTestService : IAudioTestService
                 ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
                 : enumerator.GetDevice(outputDeviceId);
             string outputName = SafeName(outputDevice);
-            bool cycle = channels.Count > 1;
+            bool cycle = validChannels.Count > 1;
             int gapFrames = cycle ? (int)(CycleGap.TotalSeconds * take.SampleRate) : 0;
 
-            var segments = channels
+            var segments = validChannels
                 .Select(c => new ChannelSegmentsSampleProvider.Segment(c, WithFades(take.GetChannel(c), take.SampleRate), gapFrames))
                 .ToList();
             var provider = new ChannelSegmentsSampleProvider(segments, take.SampleRate, outputChannels: 1, routeToAllChannels: true);
             provider.ChannelStarted += session.SetChannel;
 
             var expected = TimeSpan.FromSeconds((double)provider.TotalFrames / take.SampleRate);
-            var (stoppedEarly, elapsed) = Play(outputDevice, outputName, ConvertToMixFormat(provider, GetMixFormat(outputDevice)), expected, session.CurrentStopToken);
-            session.SetChannel(null);
+            bool stoppedEarly;
+            TimeSpan elapsed;
+            try
+            {
+                (stoppedEarly, elapsed) = Play(outputDevice, outputName, ConvertToMixFormat(provider, GetMixFormat(outputDevice)), expected, session.CurrentStopToken);
+            }
+            finally
+            {
+                session.SetChannel(null);
+            }
 
-            string names = string.Join(", ", channels.Select(c => $"Ch {c + 1}"));
+            string names = string.Join(", ", validChannels.Select(c => $"Ch {c + 1}"));
             if (stoppedEarly)
             {
                 return TestOutcome.Ok($"Stopped channel playback of \"{inputName}\" after {elapsed.TotalSeconds:0.0}s.");
@@ -649,9 +729,13 @@ public sealed class AudioTestService : IAudioTestService
                 ? $"Played each channel of the \"{inputName}\" recording in turn ({names}) through \"{outputName}\"."
                 : $"Played {names} of the \"{inputName}\" recording through \"{outputName}\".");
         }
+        catch (PlaybackFailedException ex)
+        {
+            return TestOutcome.Fail($"Channel playback failed: {ex.Message}.");
+        }
         catch (Exception ex)
         {
-            return TestOutcome.Fail($"Channel playback failed: {ex.Message}");
+            return TestOutcome.Fail($"Channel playback failed: {AudioErrorText.Describe(ex)}.");
         }
     }
 
@@ -667,23 +751,27 @@ public sealed class AudioTestService : IAudioTestService
     private static (bool StoppedEarly, TimeSpan Elapsed) Play(MMDevice device, string outputName, ISampleProvider provider,
         TimeSpan expected, CancellationToken stop, Action? onStarted = null)
     {
-        using var output = new WasapiOut(device, AudioClientShareMode.Shared, true, 100);
-        output.Init(provider);
-
-        Exception? error = null;
         using var playbackStopped = new ManualResetEventSlim(false);
-        output.PlaybackStopped += (_, e) =>
-        {
-            error = e.Exception;
-            playbackStopped.Set();
-        };
+        Exception? error = null;
+        int signalled;
+        TimeSpan elapsed;
 
-        var started = DateTime.UtcNow;
-        output.Play();
-        onStarted?.Invoke();
-        int signalled = WaitHandle.WaitAny(new[] { playbackStopped.WaitHandle, stop.WaitHandle }, expected + PlaybackSlack);
-        output.Stop();
-        var elapsed = DateTime.UtcNow - started;
+        using (var output = new WasapiOut(device, AudioClientShareMode.Shared, true, 100))
+        {
+            output.Init(provider);
+            output.PlaybackStopped += (_, e) =>
+            {
+                error = e.Exception;
+                playbackStopped.Set();
+            };
+
+            var sw = Stopwatch.StartNew();
+            output.Play();
+            onStarted?.Invoke();
+            signalled = WaitHandle.WaitAny(new[] { playbackStopped.WaitHandle, stop.WaitHandle }, expected + PlaybackSlack);
+            try { output.Stop(); } catch { }
+            elapsed = sw.Elapsed;
+        }
 
         if (signalled == 1) return (true, elapsed);
         if (signalled == WaitHandle.WaitTimeout || error is not null)
@@ -704,50 +792,55 @@ public sealed class AudioTestService : IAudioTestService
             byte[] capturedBytes;
             WaveFormat captureFormat;
             Exception? captureError = null;
-            using (var capture = new WasapiLoopbackCapture(sourceDevice))
+            int signalled;
+            TimeSpan elapsed;
+
+            using (var buffer = new MemoryStream())
+            using (var stopped = new ManualResetEventSlim(false))
             {
-                captureFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
-                using var buffer = new MemoryStream();
-                using var stopped = new ManualResetEventSlim(false);
-                capture.DataAvailable += (_, e) =>
+                using (var capture = new WasapiLoopbackCapture(sourceDevice))
                 {
-                    if (e.BytesRecorded > 0) buffer.Write(e.Buffer, 0, e.BytesRecorded);
-                };
-                capture.RecordingStopped += (_, e) =>
-                {
-                    captureError = e.Exception;
-                    stopped.Set();
-                };
+                    captureFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
+                    capture.DataAvailable += (_, e) =>
+                    {
+                        if (e.BytesRecorded <= 0) return;
+                        lock (buffer) buffer.Write(e.Buffer, 0, e.BytesRecorded);
+                    };
+                    capture.RecordingStopped += (_, e) =>
+                    {
+                        captureError = e.Exception;
+                        stopped.Set();
+                    };
 
-                var stop = session.CurrentStopToken;
-                capture.StartRecording();
-                var started = DateTime.UtcNow;
-                session.Report($"Loopback capture started on \"{sourceName}\" ({FormatText(captureFormat)})");
+                    var stop = session.CurrentStopToken;
+                    capture.StartRecording();
+                    var sw = Stopwatch.StartNew();
+                    session.Report($"Loopback capture started on \"{sourceName}\" ({FormatText(captureFormat)})");
 
-                var handles = new WaitHandle[] { stopped.WaitHandle, stop.WaitHandle };
-                int signalled = WaitHandle.WaitAny(handles, recordDuration);
-                var elapsed = DateTime.UtcNow - started;
-                capture.StopRecording();
-                stopped.Wait(TimeSpan.FromSeconds(2));
-
-                if (captureError is not null)
-                {
-                    return TestOutcome.Fail($"Loopback capture on \"{sourceName}\" stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(captureError)}.");
+                    var handles = new WaitHandle[] { stopped.WaitHandle, stop.WaitHandle };
+                    signalled = WaitHandle.WaitAny(handles, recordDuration);
+                    elapsed = sw.Elapsed;
+                    try { capture.StopRecording(); } catch { }
+                    stopped.Wait(TimeSpan.FromSeconds(2));
                 }
-                if (signalled == 0 && buffer.Length == 0)
-                {
-                    return TestOutcome.Fail($"Loopback capture on \"{sourceName}\" ended with no audio.");
-                }
-                capturedBytes = buffer.ToArray();
+
+                lock (buffer) capturedBytes = buffer.ToArray();
             }
 
+            if (captureError is not null)
+            {
+                return TestOutcome.Fail($"Loopback capture on \"{sourceName}\" stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(captureError)}.");
+            }
+            if (signalled == 0 && capturedBytes.Length == 0)
+            {
+                return TestOutcome.Fail($"Loopback capture on \"{sourceName}\" ended with no audio.");
+            }
             if (capturedBytes.Length == 0)
             {
                 return TestOutcome.Ok($"Loopback capture on \"{sourceName}\" finished — no audio was playing on this output.");
             }
 
             var take = ToTake(capturedBytes, captureFormat, CaptureMode.Loopback);
-            session.SetTake(take);
             session.SetModeTakes([take], new Dictionary<CaptureMode, string>());
 
             if (recordOnly)
@@ -790,50 +883,55 @@ public sealed class AudioTestService : IAudioTestService
             byte[] capturedBytes;
             WaveFormat captureFormat;
             Exception? captureError = null;
-            using (var capture = new ProcessLoopbackCapture(processId, ProcessLoopbackMode.IncludeTargetProcessTree))
+            int signalled;
+            TimeSpan elapsed;
+
+            using (var buffer = new MemoryStream())
+            using (var stopped = new ManualResetEventSlim(false))
             {
-                captureFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
-                using var buffer = new MemoryStream();
-                using var stopped = new ManualResetEventSlim(false);
-                capture.DataAvailable += (data, count) =>
+                using (var capture = new ProcessLoopbackCapture(processId, ProcessLoopbackMode.IncludeTargetProcessTree))
                 {
-                    if (count > 0) buffer.Write(data, 0, count);
-                };
-                capture.Stopped += ex =>
-                {
-                    captureError = ex;
-                    stopped.Set();
-                };
+                    captureFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
+                    capture.DataAvailable += (data, count) =>
+                    {
+                        if (count <= 0) return;
+                        lock (buffer) buffer.Write(data, 0, count);
+                    };
+                    capture.Stopped += ex =>
+                    {
+                        captureError = ex;
+                        stopped.Set();
+                    };
 
-                var stop = session.CurrentStopToken;
-                capture.Start();
-                var started = DateTime.UtcNow;
-                session.Report($"Per-app capture started for {appName} (PID {processId}, {FormatText(captureFormat)})");
+                    var stop = session.CurrentStopToken;
+                    capture.Start();
+                    var sw = Stopwatch.StartNew();
+                    session.Report($"Per-app capture started for {appName} (PID {processId}, {FormatText(captureFormat)})");
 
-                var handles = new WaitHandle[] { stopped.WaitHandle, stop.WaitHandle };
-                int signalled = WaitHandle.WaitAny(handles, recordDuration);
-                var elapsed = DateTime.UtcNow - started;
-                capture.Stop();
-                stopped.Wait(TimeSpan.FromSeconds(2));
-
-                if (captureError is not null)
-                {
-                    return TestOutcome.Fail($"Per-app capture for \"{appName}\" stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(captureError)}.");
+                    var handles = new WaitHandle[] { stopped.WaitHandle, stop.WaitHandle };
+                    signalled = WaitHandle.WaitAny(handles, recordDuration);
+                    elapsed = sw.Elapsed;
+                    try { capture.Stop(); } catch { }
+                    stopped.Wait(TimeSpan.FromSeconds(2));
                 }
-                if (signalled == 0 && buffer.Length == 0)
-                {
-                    return TestOutcome.Fail($"Per-app capture for \"{appName}\" ended with no audio.");
-                }
-                capturedBytes = buffer.ToArray();
+
+                lock (buffer) capturedBytes = buffer.ToArray();
             }
 
+            if (captureError is not null)
+            {
+                return TestOutcome.Fail($"Per-app capture for \"{appName}\" stopped after {elapsed.TotalSeconds:0.0} s: {AudioErrorText.Describe(captureError)}.");
+            }
+            if (signalled == 0 && capturedBytes.Length == 0)
+            {
+                return TestOutcome.Fail($"Per-app capture for \"{appName}\" ended with no audio.");
+            }
             if (capturedBytes.Length == 0)
             {
                 return TestOutcome.Ok($"Per-app capture for \"{appName}\" finished — no audio was produced by that app.");
             }
 
             var take = ToTake(capturedBytes, captureFormat, CaptureMode.AppLoopback);
-            session.SetTake(take);
             session.SetModeTakes([take], new Dictionary<CaptureMode, string>());
 
             if (recordOnly)
@@ -879,6 +977,7 @@ public sealed class AudioTestService : IAudioTestService
         string outputName = NameOf(outputDeviceId);
         IAudioClient2Native? client = null;
         IAudioRenderClientNative? renderClient = null;
+        EventWaitHandle? waitEvent = null;
         IntPtr mixPtr = IntPtr.Zero;
 
         try
@@ -906,7 +1005,7 @@ public sealed class AudioTestService : IAudioTestService
 
             var activeEffects = TryGetRenderEffects(client);
 
-            using var waitEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
+            waitEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
             Marshal.ThrowExceptionForHR(client.SetEventHandle(waitEvent.SafeWaitHandle.DangerousGetHandle()));
 
             Guid iidRender = typeof(IAudioRenderClientNative).GUID;
@@ -923,7 +1022,7 @@ public sealed class AudioTestService : IAudioTestService
             var stop = session.CurrentStopToken;
             var handles = new WaitHandle[] { waitEvent, stop.WaitHandle };
             Marshal.ThrowExceptionForHR(client.Start());
-            var started = DateTime.UtcNow;
+            var sw = Stopwatch.StartNew();
 
             string effectsSummary = activeEffects is null ? "effects not queried"
                 : activeEffects.Count == 0 ? "no active render effects"
@@ -931,7 +1030,7 @@ public sealed class AudioTestService : IAudioTestService
             session.Report($"Raw playback started ({format.Label}, {effectsSummary})");
 
             bool stoppedEarly = false;
-            int silentBuffers = 0;
+            uint silentFrames = 0;
 
             while (true)
             {
@@ -943,7 +1042,7 @@ public sealed class AudioTestService : IAudioTestService
                 }
                 if (signalled == WaitHandle.WaitTimeout)
                 {
-                    throw new PlaybackFailedException(outputName, DateTime.UtcNow - started, null);
+                    throw new PlaybackFailedException(outputName, sw.Elapsed, null);
                 }
 
                 Marshal.ThrowExceptionForHR(client.GetCurrentPadding(out uint padding));
@@ -954,8 +1053,8 @@ public sealed class AudioTestService : IAudioTestService
                 {
                     Marshal.ThrowExceptionForHR(renderClient.GetBuffer(avail, out _));
                     Marshal.ThrowExceptionForHR(renderClient.ReleaseBuffer(avail, BufferFlagsSilent));
-                    silentBuffers++;
-                    if (silentBuffers >= 3) break;
+                    silentFrames += avail;
+                    if (silentFrames >= bufferFrames) break;
                 }
                 else
                 {
@@ -964,7 +1063,7 @@ public sealed class AudioTestService : IAudioTestService
             }
 
             client.Stop();
-            var elapsed = DateTime.UtcNow - started;
+            var elapsed = sw.Elapsed;
             return stoppedEarly
                 ? TestOutcome.Ok($"Raw playback on \"{outputName}\" ({format.Label}) stopped after {elapsed.TotalSeconds:0.0} s.")
                 : TestOutcome.Ok($"Raw playback succeeded on \"{outputName}\" ({format.Label}; {effectsSummary}).");
@@ -979,8 +1078,10 @@ public sealed class AudioTestService : IAudioTestService
         }
         finally
         {
+            if (client is not null) { try { client.Stop(); } catch { } }
             if (renderClient is not null) Marshal.ReleaseComObject(renderClient);
             if (client is not null) Marshal.ReleaseComObject(client);
+            waitEvent?.Dispose();
             if (mixPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(mixPtr);
         }
     }
@@ -1024,6 +1125,7 @@ public sealed class AudioTestService : IAudioTestService
         string outputName = NameOf(outputDeviceId);
         IAudioClient2Native? client = null;
         IAudioRenderClientNative? renderClient = null;
+        EventWaitHandle? waitEvent = null;
         IntPtr formatPtr = IntPtr.Zero;
 
         try
@@ -1044,13 +1146,14 @@ public sealed class AudioTestService : IAudioTestService
                 Marshal.ThrowExceptionForHR(client.GetBufferSize(out uint alignedFrames));
                 period = SampleFormatEncoder.AlignedPeriod100Ns(alignedFrames, format.SampleRate);
                 Marshal.ReleaseComObject(client);
+                client = null;
                 client = AudioClient2Activator.Activate(outputDeviceId);
                 hr = client.Initialize(ShareModeExclusive, StreamFlagsEventCallback, period, period, formatPtr, IntPtr.Zero);
             }
             Marshal.ThrowExceptionForHR(hr);
 
             Marshal.ThrowExceptionForHR(client.GetBufferSize(out uint bufferFrames));
-            using var waitEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
+            waitEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
             Marshal.ThrowExceptionForHR(client.SetEventHandle(waitEvent.SafeWaitHandle.DangerousGetHandle()));
 
             Guid iidRender = typeof(IAudioRenderClientNative).GUID;
@@ -1068,7 +1171,7 @@ public sealed class AudioTestService : IAudioTestService
             var stop = session.CurrentStopToken;
             var handles = new WaitHandle[] { waitEvent, stop.WaitHandle };
             Marshal.ThrowExceptionForHR(client.Start());
-            var started = DateTime.UtcNow;
+            var sw = Stopwatch.StartNew();
             double periodMs = period / 10_000.0;
             session.Report($"Exclusive playback started ({format.Label}, buffer {bufferFrames} frames / {periodMs:0.#} ms)");
 
@@ -1085,7 +1188,7 @@ public sealed class AudioTestService : IAudioTestService
                 }
                 if (signalled == WaitHandle.WaitTimeout)
                 {
-                    throw new PlaybackFailedException(outputName, DateTime.UtcNow - started, null);
+                    throw new PlaybackFailedException(outputName, sw.Elapsed, null);
                 }
 
                 if (finished)
@@ -1102,7 +1205,7 @@ public sealed class AudioTestService : IAudioTestService
             }
 
             client.Stop();
-            var elapsed = DateTime.UtcNow - started;
+            var elapsed = sw.Elapsed;
             return stoppedEarly
                 ? TestOutcome.Ok($"Exclusive-mode playback on \"{outputName}\" ({format.Label}) stopped after {elapsed.TotalSeconds:0.0} s.")
                 : TestOutcome.Ok($"Exclusive-mode playback succeeded on \"{outputName}\" ({format.Label}, {bufferFrames} frames / {periodMs:0.#} ms).");
@@ -1117,8 +1220,10 @@ public sealed class AudioTestService : IAudioTestService
         }
         finally
         {
+            if (client is not null) { try { client.Stop(); } catch { } }
             if (renderClient is not null) Marshal.ReleaseComObject(renderClient);
             if (client is not null) Marshal.ReleaseComObject(client);
+            waitEvent?.Dispose();
             if (formatPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(formatPtr);
         }
     }
@@ -1183,18 +1288,29 @@ public sealed class AudioTestService : IAudioTestService
     }
 
     /// <summary>Converts raw captured bytes (in the capture's format) to an interleaved float take.</summary>
-    private static RecordedTake ToTake(byte[] bytes, WaveFormat format, CaptureMode mode = CaptureMode.Standard,
+    internal static RecordedTake ToTake(byte[] bytes, WaveFormat format, CaptureMode mode = CaptureMode.Standard,
         IReadOnlyList<AudioEffectInfo>? effects = null, int glitches = 0, IReadOnlyList<int>? discontinuityFrames = null)
     {
-        var provider = new RawSourceWaveStream(new MemoryStream(bytes), format).ToSampleProvider();
-        var samples = new List<float>(bytes.Length / Math.Max(1, format.BitsPerSample / 8));
-        var buffer = new float[format.Channels * 4096];
+        var sampleFormat = MicMonitorHelpers.ToSampleWaveFormat(format);
+        if (sampleFormat.Encoding == WaveFormatEncoding.IeeeFloat && sampleFormat.BitsPerSample == 32)
+        {
+            int floatCount = bytes.Length / sizeof(float);
+            var direct = new float[floatCount];
+            Buffer.BlockCopy(bytes, 0, direct, 0, floatCount * sizeof(float));
+            return new RecordedTake(direct, sampleFormat.Channels, sampleFormat.SampleRate, mode, effects, glitches, discontinuityFrames);
+        }
+
+        using var ms = new MemoryStream(bytes, writable: false);
+        using var raw = new RawSourceWaveStream(ms, sampleFormat);
+        var provider = raw.ToSampleProvider();
+        var samples = new List<float>(bytes.Length / Math.Max(1, sampleFormat.BitsPerSample / 8));
+        var buffer = new float[sampleFormat.Channels * 4096];
         int read;
         while ((read = provider.Read(buffer, 0, buffer.Length)) > 0)
         {
             for (int i = 0; i < read; i++) samples.Add(buffer[i]);
         }
-        return new RecordedTake(samples.ToArray(), format.Channels, format.SampleRate, mode, effects, glitches, discontinuityFrames);
+        return new RecordedTake(samples.ToArray(), sampleFormat.Channels, sampleFormat.SampleRate, mode, effects, glitches, discontinuityFrames);
     }
 
     private static WaveFormat GetMixFormat(MMDevice device)

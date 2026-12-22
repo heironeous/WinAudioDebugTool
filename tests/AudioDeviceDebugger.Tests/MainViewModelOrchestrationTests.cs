@@ -268,7 +268,7 @@ public sealed class MainViewModelOrchestrationTests
     public void AudioTestCoordinator_evicts_oldest_takes_beyond_capacity_while_protecting_selected_device()
     {
         var coord = new AudioTestCoordinator();
-        RecordedTake MakeTake() => new(new float[100], 48_000, 1, CaptureMode.Standard);
+        RecordedTake MakeTake() => new(new float[100], channels: 1, sampleRate: 48_000, CaptureMode.Standard);
 
         for (int i = 1; i <= AudioTestCoordinator.MaxTakeDevices + 2; i++)
         {

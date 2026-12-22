@@ -16,11 +16,11 @@ namespace AudioDeviceDebugger.Services;
 public sealed class DiagnosticRedactor
 {
     private static readonly Regex UsbSerialRegex = new(
-        @"(?i)(USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}(?:&MI_[0-9A-F]{2})?\\)([A-Za-z0-9&._-]{4,})",
+        @"(?i)(USB[\\#]VID_[0-9A-F]{4}&PID_[0-9A-F]{4}(?:&MI_[0-9A-F]{2})?[\\#])([A-Za-z0-9&._-]{4,})",
         RegexOptions.Compiled);
 
     private static readonly Regex BtDevAddrRegex = new(
-        @"(?i)(DEV_|BTHENUM\\[^\s\\]+_)([0-9A-F]{12})",
+        @"(?i)(DEV_|BTH(?:ENUM|HFENUM|LE|LEDEVICE)[\\#][^\s\\#]+_)([0-9A-F]{12})",
         RegexOptions.Compiled);
 
     private static readonly Regex MacColonRegex = new(
@@ -86,7 +86,7 @@ public sealed class DiagnosticRedactor
 
         if (_machineName is { Length: >= 2 })
         {
-            s = Regex.Replace(s, Regex.Escape(_machineName), "<MACHINE>", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"(?i)(?<=\\|\b)" + Regex.Escape(_machineName) + @"(?=\\|\b)", "<MACHINE>");
         }
         if (_userName is { Length: >= 2 })
         {
@@ -359,6 +359,7 @@ public static class DiagnosticReportService
             CaptureCommunications: allDevices.FirstOrDefault(d => d.Direction == AudioDirection.Input && d.IsDefaultCommunicationsDevice)?.FriendlyName);
 
         var deviceEntries = new List<DiagnosticDeviceEntry>(allDevices.Count);
+        using var volumeEnumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
         for (int i = 0; i < allDevices.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -370,14 +371,14 @@ public static class DiagnosticReportService
             bool? muted = null;
             if (active)
             {
+                // Read volume directly on this MTA thread rather than touching the UI-STA EndpointVolumeService
+                // (avoids cross-apartment COM errors, dictionary races, and leaked volume subscriptions).
                 try
                 {
-                    var v = volumeService.StartMonitoring(d.Id);
-                    if (v is { } vs)
-                    {
-                        volPct = (int)Math.Round(vs.Volume * 100f);
-                        muted = vs.Muted;
-                    }
+                    using var mmDev = volumeEnumerator.GetDevice(d.Id);
+                    var epVol = mmDev.AudioEndpointVolume;
+                    volPct = (int)Math.Round(epVol.MasterVolumeLevelScalar * 100f);
+                    muted = epVol.Mute;
                 }
                 catch { }
             }

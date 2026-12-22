@@ -105,7 +105,7 @@ public partial class MainWindow : Window
         _viewModel.IsWindowMinimized = true;
     }
 
-    private void RestoreFromTray()
+    internal void RestoreFromTray()
     {
         ShowInTaskbar = true;
         Show();
@@ -165,6 +165,7 @@ public partial class MainWindow : Window
             };
             if (tab is { } panel)
             {
+                if (panel == SidePanel.Recordings && !_viewModel.CanOpenRecordingsPanel) return;
                 _viewModel.OpenSidePanel = panel;
                 e.Handled = true;
                 return;
@@ -218,9 +219,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private static DependencyObject? GetParentObject(DependencyObject element) =>
+        element is Visual or System.Windows.Media.Media3D.Visual3D
+            ? VisualTreeHelper.GetParent(element)
+            : LogicalTreeHelper.GetParent(element);
+
     private static bool IsDescendantOf(DependencyObject? element, DependencyObject ancestor)
     {
-        for (var cur = element; cur is not null; cur = VisualTreeHelper.GetParent(cur))
+        for (var cur = element; cur is not null; cur = GetParentObject(cur))
         {
             if (ReferenceEquals(cur, ancestor)) return true;
         }
@@ -313,7 +319,16 @@ public partial class MainWindow : Window
 
         menu.Items.Add(new Separator());
         var aboutItem = new MenuItem { Header = "About Audio Device Debugger…" };
-        aboutItem.Click += (_, _) => new AboutWindow { Owner = IsVisible ? this : null }.ShowDialog();
+        aboutItem.Click += (_, _) =>
+        {
+            var about = new AboutWindow
+            {
+                Owner = IsVisible ? this : null,
+                ShowInTaskbar = !IsVisible,
+                WindowStartupLocation = IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            };
+            about.ShowDialog();
+        };
         menu.Items.Add(aboutItem);
         var exitItem = new MenuItem { Header = "Exit" };
         exitItem.Click += (_, _) => ExitFromTray();
@@ -476,8 +491,9 @@ public partial class MainWindow : Window
         menu.Items.Clear();
 
         // Find the DeviceRowViewModel under the mouse click and select it.
+        // Secondary lines contain <Run> (FrameworkContentElement), so walk logical parents when not a Visual.
         DeviceRowViewModel? row = null;
-        for (DependencyObject? dep = e.OriginalSource as DependencyObject; dep is not null; dep = VisualTreeHelper.GetParent(dep))
+        for (DependencyObject? dep = e.OriginalSource as DependencyObject; dep is not null; dep = GetParentObject(dep))
         {
             if (dep is DataGridRow dgr && dgr.DataContext is DeviceRowViewModel vm)
             {
@@ -536,47 +552,7 @@ public partial class MainWindow : Window
         {
             var report = await _viewModel.ComputeReliabilityReportAsync();
             string text = ReliabilityStatsService.FormatReport(report);
-            var dialog = new Window
-            {
-                Title = "Audio Reliability Stats",
-                Owner = this,
-                Width = 620,
-                Height = 460,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Background = (Brush)FindResource("SurfaceBase"),
-                Foreground = (Brush)FindResource("TextPrimary"),
-            };
-            var root = new DockPanel { Margin = new Thickness(12) };
-            var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            DockPanel.SetDock(footer, Dock.Bottom);
-            var copyBtn = new Button { Content = "Copy summary", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-            copyBtn.Click += (_, _) =>
-            {
-                try { Clipboard.SetText(text); _viewModel.ShowStatus("Copied reliability summary to clipboard."); }
-                catch (Exception ex) { _viewModel.ShowStatus($"Couldn't copy: {ex.Message}"); }
-            };
-            var closeBtn = new Button { Content = "Close", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
-            closeBtn.Click += (_, _) => dialog.Close();
-            footer.Children.Add(copyBtn);
-            footer.Children.Add(closeBtn);
-            root.Children.Add(footer);
-
-            var box = new TextBox
-            {
-                Text = text,
-                IsReadOnly = true,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
-                Background = (Brush)FindResource("SurfacePanel"),
-                Foreground = (Brush)FindResource("TextPrimary"),
-                BorderBrush = (Brush)FindResource("BorderSubtle"),
-                Padding = new Thickness(8),
-            };
-            root.Children.Add(box);
-            dialog.Content = root;
-            dialog.ShowDialog();
+            ShowTextDialog("Audio Reliability Stats", text, copyButtonText: "Copy summary");
         }
         catch (Exception ex)
         {
@@ -916,7 +892,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowTextDialog(string title, string text)
+    private void ShowTextDialog(string title, string text, string copyButtonText = "Copy")
     {
         var dlg = new Window
         {
@@ -925,13 +901,30 @@ public partial class MainWindow : Window
             Width = 620,
             Height = 460,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (Brush)FindResource("SurfaceBase"),
-            Foreground = (Brush)FindResource("TextPrimary"),
         };
+        dlg.SetResourceReference(BackgroundProperty, "SurfaceBase");
+        dlg.SetResourceReference(ForegroundProperty, "TextPrimary");
+
+        void ApplyDialogTitleBar()
+        {
+            if (dlg.TryFindResource("SurfaceBase") is SolidColorBrush bg)
+            {
+                Interop.WindowTheme.ApplyTitleBar(dlg, bg.Color, dark: ThemeManager.Current == AppTheme.Dark,
+                    systemColors: ThemeManager.Current == AppTheme.HighContrast);
+            }
+        }
+        EventHandler onThemeChanged = (_, _) => ApplyDialogTitleBar();
+        dlg.SourceInitialized += (_, _) =>
+        {
+            ApplyDialogTitleBar();
+            ThemeManager.ThemeChanged += onThemeChanged;
+        };
+        dlg.Closed += (_, _) => ThemeManager.ThemeChanged -= onThemeChanged;
+
         var root = new DockPanel { Margin = new Thickness(12) };
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
-        var copyBtn = new Button { Content = "Copy", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        var copyBtn = new Button { Content = copyButtonText, Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         copyBtn.Click += (_, _) =>
         {
             try { Clipboard.SetText(text); _viewModel.ShowStatus($"Copied {title.ToLowerInvariant()} to clipboard."); }
@@ -951,11 +944,11 @@ public partial class MainWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             FontFamily = new FontFamily("Consolas"),
             FontSize = 12,
-            Background = (Brush)FindResource("SurfacePanel"),
-            Foreground = (Brush)FindResource("TextPrimary"),
-            BorderBrush = (Brush)FindResource("BorderSubtle"),
             Padding = new Thickness(8),
         };
+        box.SetResourceReference(BackgroundProperty, "SurfacePanel");
+        box.SetResourceReference(ForegroundProperty, "TextPrimary");
+        box.SetResourceReference(BorderBrushProperty, "BorderSubtle");
         root.Children.Add(box);
         dlg.Content = root;
         dlg.ShowDialog();

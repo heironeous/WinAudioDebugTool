@@ -7,6 +7,8 @@ namespace AudioDeviceDebugger;
 public partial class App : Application
 {
     private SingleInstance? _singleInstance;
+    private bool _startupCompleted;
+    private bool _handlingDispatcherException;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -34,6 +36,7 @@ public partial class App : Application
         {
             window.Show();
         }
+        _startupCompleted = true;
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -47,6 +50,13 @@ public partial class App : Application
 
     private void BringMainWindowToFront()
     {
+        if (MainWindow is Views.MainWindow mainWindow)
+        {
+            mainWindow.RestoreFromTray();
+            mainWindow.Topmost = true;
+            mainWindow.Topmost = false;
+            return;
+        }
         if (MainWindow is not { } window) return;
         if (!window.IsVisible)
         {
@@ -65,13 +75,28 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         string? logPath = CrashLog.Write("DispatcherUnhandledException", e.Exception);
-        string saved = logPath is not null ? $"\n\nDetails were saved to:\n{logPath}" : "";
-        MessageBox.Show(
-            $"Unhandled error: {e.Exception.Message}{saved}\n\n{e.Exception}",
-            "Audio Device Debugger",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
-        e.Handled = true;
+        if (_handlingDispatcherException)
+        {
+            // Prevent infinite re-entrant MessageBox storms on layout/render exceptions.
+            e.Handled = false;
+            return;
+        }
+
+        _handlingDispatcherException = true;
+        try
+        {
+            string saved = logPath is not null ? $"\n\nDetails were saved to:\n{logPath}" : "";
+            MessageBox.Show(
+                $"Unhandled error: {e.Exception.Message}{saved}\n\n{e.Exception}",
+                "Audio Device Debugger",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            e.Handled = _startupCompleted;
+        }
+        finally
+        {
+            _handlingDispatcherException = false;
+        }
     }
 
     private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e) =>

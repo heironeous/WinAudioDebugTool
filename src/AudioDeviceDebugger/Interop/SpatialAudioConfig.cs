@@ -35,6 +35,10 @@ public static class SpatialAudioConfig
 {
     private const string ClassName = "Windows.Media.Audio.SpatialAudioDeviceConfiguration";
     internal const string OffGuid = "{00000000-0000-0000-0000-000000000000}";
+    private const int RoInitMultithreaded = 1;
+    private const int SOk = 0;
+    private const int SFalse = 1;
+    private const int RpcEChangedMode = unchecked((int)0x80010106);
 
     internal static readonly (string Guid, string DisplayName)[] KnownFormats =
     [
@@ -82,10 +86,19 @@ public static class SpatialAudioConfig
     {
         if (string.IsNullOrWhiteSpace(endpointId)) return null;
 
+        int initHr = RoInitialize(RoInitMultithreaded);
+        bool shouldUninit = initHr is SOk or SFalse;
+        if (!shouldUninit && initHr != RpcEChangedMode)
+        {
+            return null;
+        }
+
         IntPtr classNameHstr = IntPtr.Zero;
         IntPtr deviceIdHstr = IntPtr.Zero;
         IntPtr factoryPtr = IntPtr.Zero;
         IntPtr configPtr = IntPtr.Zero;
+        object? staticsObj = null;
+        object? configObj = null;
         try
         {
             if (WindowsCreateString(ClassName, ClassName.Length, out classNameHstr) < 0) return null;
@@ -94,13 +107,15 @@ public static class SpatialAudioConfig
             if (RoGetActivationFactory(classNameHstr, ref staticsIid, out factoryPtr) < 0 || factoryPtr == IntPtr.Zero)
                 return null;
 
-            var statics = (ISpatialAudioDeviceConfigurationStatics)Marshal.GetObjectForIUnknown(factoryPtr);
+            staticsObj = Marshal.GetObjectForIUnknown(factoryPtr);
+            var statics = (ISpatialAudioDeviceConfigurationStatics)staticsObj;
             string interfacePath = AudioPolicyConfig.ToInterfacePath(endpointId, AudioDirection.Output);
             if (WindowsCreateString(interfacePath, interfacePath.Length, out deviceIdHstr) < 0) return null;
 
             if (statics.GetForDeviceId(deviceIdHstr, out configPtr) < 0 || configPtr == IntPtr.Zero) return null;
 
-            var config = (ISpatialAudioDeviceConfiguration)Marshal.GetObjectForIUnknown(configPtr);
+            configObj = Marshal.GetObjectForIUnknown(configPtr);
+            var config = (ISpatialAudioDeviceConfiguration)configObj;
 
             bool supported = config.get_IsSpatialAudioSupported(out bool s) >= 0 && s;
             string activeGuid = ReadHStringProperty(config.get_ActiveSpatialAudioFormat);
@@ -129,10 +144,13 @@ public static class SpatialAudioConfig
         }
         finally
         {
+            if (configObj is not null && Marshal.IsComObject(configObj)) Marshal.ReleaseComObject(configObj);
+            if (staticsObj is not null && Marshal.IsComObject(staticsObj)) Marshal.ReleaseComObject(staticsObj);
             if (configPtr != IntPtr.Zero) Marshal.Release(configPtr);
             if (factoryPtr != IntPtr.Zero) Marshal.Release(factoryPtr);
             if (deviceIdHstr != IntPtr.Zero) WindowsDeleteString(deviceIdHstr);
             if (classNameHstr != IntPtr.Zero) WindowsDeleteString(classNameHstr);
+            if (shouldUninit) RoUninitialize();
         }
     }
 
@@ -166,6 +184,12 @@ public static class SpatialAudioConfig
             if (hstr != IntPtr.Zero) WindowsDeleteString(hstr);
         }
     }
+
+    [DllImport("combase.dll")]
+    private static extern int RoInitialize(int initType);
+
+    [DllImport("combase.dll")]
+    private static extern void RoUninitialize();
 
     [DllImport("combase.dll", CharSet = CharSet.Unicode)]
     private static extern int WindowsCreateString(string sourceString, int length, out IntPtr hstring);

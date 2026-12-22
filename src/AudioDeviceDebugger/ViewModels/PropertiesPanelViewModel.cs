@@ -84,7 +84,11 @@ public sealed class PropertiesPanelViewModel : INotifyPropertyChanged
     {
         var list = FilteredProperties;
         if (list is null || list.Count == 0) return "";
-        return string.Join(Environment.NewLine, list.Select(p => $"{p.Name}\t{p.Value}\t{p.KeyLabel}{p.RawKey}"));
+        return string.Join(Environment.NewLine, list.Select(p =>
+        {
+            string keyColumn = string.IsNullOrEmpty(p.KeyLabel) ? p.RawKey : $"{p.KeyLabel} {p.RawKey}";
+            return $"{p.Name}\t{p.Value}\t{keyColumn}";
+        }));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

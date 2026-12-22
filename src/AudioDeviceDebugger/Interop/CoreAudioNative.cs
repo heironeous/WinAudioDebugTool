@@ -93,7 +93,7 @@ internal interface IConnector
     [PreserveSig] int GetDataFlow(out int flow);
     [PreserveSig] int ConnectTo(IConnector connectTo);
     [PreserveSig] int Disconnect();
-    [PreserveSig] int IsConnected(out bool connected);
+    [PreserveSig] int IsConnected([MarshalAs(UnmanagedType.Bool)] out bool connected);
     [PreserveSig] int GetConnectedTo(out IConnector connectedTo);
 }
 

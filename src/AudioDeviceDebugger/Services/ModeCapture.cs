@@ -58,6 +58,7 @@ internal sealed class ModeCapture : IDisposable
     public static ModeCapture Open(string deviceId, CaptureMode mode)
     {
         var client = AudioClient2Activator.Activate(deviceId);
+        object? service = null;
         try
         {
             if (mode != CaptureMode.Standard)
@@ -89,11 +90,15 @@ internal sealed class ModeCapture : IDisposable
             }
 
             var iid = typeof(IAudioCaptureClientNative).GUID;
-            Marshal.ThrowExceptionForHR(client.GetService(ref iid, out var service));
-            return new ModeCapture(mode, client, (IAudioCaptureClientNative)service, format, ReadEffects(client));
+            Marshal.ThrowExceptionForHR(client.GetService(ref iid, out service));
+            var capture = (IAudioCaptureClientNative)service;
+            var effects = ReadEffects(client);
+            service = null;
+            return new ModeCapture(mode, client, capture, format, effects);
         }
         catch
         {
+            if (service is not null && Marshal.IsComObject(service)) Marshal.ReleaseComObject(service);
             Marshal.ReleaseComObject(client);
             throw;
         }
@@ -112,29 +117,38 @@ internal sealed class ModeCapture : IDisposable
             if (pending == 0) break;
 
             Marshal.ThrowExceptionForHR(capture.GetBuffer(out var data, out uint frames, out uint flags, out _, out _));
+            bool bodyFailed = false;
             try
             {
                 int bytes = (int)frames * Format.BlockAlign;
-                if (_scratch.Length < bytes) _scratch = new byte[bytes];
-                if ((flags & FlagSilent) != 0)
+                if (bytes > 0)
                 {
-                    Array.Clear(_scratch, 0, bytes);
+                    if (_scratch.Length < bytes) _scratch = new byte[bytes];
+                    if ((flags & FlagSilent) != 0 || data == IntPtr.Zero)
+                    {
+                        Array.Clear(_scratch, 0, bytes);
+                    }
+                    else
+                    {
+                        Marshal.Copy(data, _scratch, 0, bytes);
+                    }
+                    if ((flags & FlagDiscontinuity) != 0 && _data.Length > 0)
+                    {
+                        Glitches++;
+                        _discontinuityFrames.Add((int)(_data.Length / Format.BlockAlign));
+                    }
+                    _data.Write(_scratch, 0, bytes);
                 }
-                else
-                {
-                    Marshal.Copy(data, _scratch, 0, bytes);
-                }
-                if ((flags & FlagDiscontinuity) != 0 && _data.Length > 0)
-                {
-                    Glitches++;
-                    _discontinuityFrames.Add((int)(_data.Length / Format.BlockAlign));
-                }
-                _data.Write(_scratch, 0, bytes);
+            }
+            catch
+            {
+                bodyFailed = true;
+                throw;
             }
             finally
             {
                 int releaseHr = capture.ReleaseBuffer(frames);
-                if (releaseHr < 0) Marshal.ThrowExceptionForHR(releaseHr);
+                if (releaseHr < 0 && !bodyFailed) Marshal.ThrowExceptionForHR(releaseHr);
             }
         }
     }
@@ -153,10 +167,12 @@ internal sealed class ModeCapture : IDisposable
 
     public void Dispose()
     {
+        if (_client is not null) { try { _client.Stop(); } catch { } }
         if (_capture is not null) Marshal.ReleaseComObject(_capture);
         if (_client is not null) Marshal.ReleaseComObject(_client);
         _capture = null;
         _client = null;
+        _data.Dispose();
     }
 
     private static IReadOnlyList<AudioEffectInfo>? ReadEffects(IAudioClient2Native client)

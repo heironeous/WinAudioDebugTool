@@ -20,7 +20,7 @@ internal interface IPolicyConfig
     int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string deviceId, IntPtr ppFormat);
 
     [PreserveSig]
-    int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string deviceId, bool bDefault, IntPtr ppFormat);
+    int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string deviceId, [MarshalAs(UnmanagedType.Bool)] bool bDefault, IntPtr ppFormat);
 
     [PreserveSig]
     int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string deviceId);
@@ -29,7 +29,7 @@ internal interface IPolicyConfig
     int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string deviceId, IntPtr pEndpointFormat, IntPtr pMixFormat);
 
     [PreserveSig]
-    int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string deviceId, bool bDefault, IntPtr pmftDefaultPeriod, IntPtr pmftMinimumPeriod);
+    int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string deviceId, [MarshalAs(UnmanagedType.Bool)] bool bDefault, IntPtr pmftDefaultPeriod, IntPtr pmftMinimumPeriod);
 
     [PreserveSig]
     int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string deviceId, IntPtr pmftPeriod);
@@ -41,16 +41,16 @@ internal interface IPolicyConfig
     int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string deviceId, IntPtr mode);
 
     [PreserveSig]
-    int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string deviceId, bool bFxStore, ref PropertyKey key, IntPtr pv);
+    int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string deviceId, [MarshalAs(UnmanagedType.Bool)] bool bFxStore, ref PropertyKey key, IntPtr pv);
 
     [PreserveSig]
-    int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string deviceId, bool bFxStore, ref PropertyKey key, IntPtr pv);
+    int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string deviceId, [MarshalAs(UnmanagedType.Bool)] bool bFxStore, ref PropertyKey key, IntPtr pv);
 
     [PreserveSig]
     int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, NAudio.CoreAudioApi.Role role);
 
     [PreserveSig]
-    int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string deviceId, bool bVisible);
+    int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string deviceId, [MarshalAs(UnmanagedType.Bool)] bool bVisible);
 }
 
 /// <summary>Activates the undocumented CPolicyConfigClient COM object and exposes the calls we need.</summary>
@@ -104,16 +104,18 @@ internal static class PolicyConfigClient
     /// endpoint's streams, so apps playing on it may stop or glitch.</summary>
     public static void SetDeviceFormat(string deviceId, byte[] endpointFormat, byte[] mixFormat)
     {
-        var endpoint = GCHandle.Alloc(endpointFormat, GCHandleType.Pinned);
-        var mix = GCHandle.Alloc(mixFormat, GCHandleType.Pinned);
+        GCHandle endpoint = default;
+        GCHandle mix = default;
         try
         {
+            endpoint = GCHandle.Alloc(endpointFormat, GCHandleType.Pinned);
+            mix = GCHandle.Alloc(mixFormat, GCHandleType.Pinned);
             Invoke(policyConfig => policyConfig.SetDeviceFormat(deviceId, endpoint.AddrOfPinnedObject(), mix.AddrOfPinnedObject()));
         }
         finally
         {
-            endpoint.Free();
-            mix.Free();
+            if (mix.IsAllocated) mix.Free();
+            if (endpoint.IsAllocated) endpoint.Free();
         }
     }
 

@@ -62,6 +62,9 @@ jobs:
         run: >
           dotnet publish src/AudioDeviceDebugger/AudioDeviceDebugger.csproj
           -p:PublishProfile=win-x64-selfcontained
+          -p:DebugType=none
+          -p:DebugSymbols=false
+          -p:ContinuousIntegrationBuild=true
           -p:Version=${{ steps.version.outputs.version }}
           -p:FileVersion=${{ steps.version.outputs.version }}.0
           -p:AssemblyVersion=${{ steps.version.outputs.version }}.0
@@ -70,6 +73,9 @@ jobs:
         run: >
           dotnet publish src/AudioDeviceDebugger/AudioDeviceDebugger.csproj
           -p:PublishProfile=win-arm64-selfcontained
+          -p:DebugType=none
+          -p:DebugSymbols=false
+          -p:ContinuousIntegrationBuild=true
           -p:Version=${{ steps.version.outputs.version }}
           -p:FileVersion=${{ steps.version.outputs.version }}.0
           -p:AssemblyVersion=${{ steps.version.outputs.version }}.0
@@ -95,7 +101,7 @@ jobs:
       # Optional Authenticode code signing (runs automatically once SIGNING_CERT_BASE64 and SIGNING_CERT_PASSWORD
       # repository secrets are configured; see TODO-TESTS-MANUAL.md for SignPath.io / Azure Trusted Signing setup).
       - name: Sign release executables (optional)
-        if: github.event_name != 'pull_request' && env.SIGNING_CERT_BASE64 != ''
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           SIGNING_CERT_BASE64: ${{ secrets.SIGNING_CERT_BASE64 }}
@@ -103,6 +109,10 @@ jobs:
           EXE_X64: ${{ steps.package.outputs.exe_x64 }}
           EXE_ARM64: ${{ steps.package.outputs.exe_arm64 }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64)) {
+            Write-Host 'No SIGNING_CERT_BASE64 secret configured; skipping Authenticode signing.'
+            exit 0
+          }
           $pfxPath = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
           try {
             [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
@@ -126,7 +136,7 @@ jobs:
           ls -l dist
 
       - name: Attest build provenance
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: |
@@ -134,7 +144,7 @@ jobs:
             ${{ steps.package.outputs.exe_arm64 }}
 
       - name: Tag the commit
-        if: github.event_name != 'pull_request' && steps.version.outputs.skip != 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.version.outputs.skip != 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -146,7 +156,7 @@ jobs:
       # Also runs when the commit was already tagged (a re-run), so a release that failed earlier is completed and
       # its files are replaced with this build's.
       - name: Publish the release with the exes
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -163,7 +173,7 @@ jobs:
           fi
 
       - name: Summary
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           TAG: ${{ steps.version.outputs.tag }}
           SKIP: ${{ steps.version.outputs.skip }}

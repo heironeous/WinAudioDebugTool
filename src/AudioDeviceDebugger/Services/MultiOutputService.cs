@@ -156,6 +156,7 @@ public sealed class MultiOutputService : IMultiOutputService
     private DelaySampleProvider? _delayProvider;
     private MultiOutputSessionInfo? _activeSession;
     private int _delayMs;
+    private long _sessionGeneration;
 
     public MultiOutputSessionInfo? ActiveSession
     {
@@ -194,41 +195,35 @@ public sealed class MultiOutputService : IMultiOutputService
         int clampedDelay = MultiOutputHelpers.ClampDelayMs(delayMs);
         string? warning = MultiOutputHelpers.BuildEchoWarning(null, null, hasActiveCallApp);
 
+        MMDevice? src = null;
+        MMDevice? dst = null;
+        WasapiLoopbackCapture? capture = null;
+        WasapiOut? output = null;
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            var src = enumerator.GetDevice(sourceDeviceId);
-            var dst = enumerator.GetDevice(targetDeviceId);
+            src = enumerator.GetDevice(sourceDeviceId);
+            dst = enumerator.GetDevice(targetDeviceId);
 
-            var capture = new WasapiLoopbackCapture(src);
-            var buffered = new BufferedWaveProvider(capture.WaveFormat)
+            capture = new WasapiLoopbackCapture(src);
+            var sampleFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
+            var buffered = new BufferedWaveProvider(sampleFormat)
             {
                 DiscardOnBufferOverflow = true,
                 BufferDuration = TimeSpan.FromMilliseconds(500),
                 ReadFully = true,
             };
 
-            var (output, delay) = CreateTargetOutput(dst, buffered, clampedDelay);
+            (output, var delay) = CreateTargetOutput(dst, buffered, clampedDelay);
 
-            capture.DataAvailable += (_, e) =>
-            {
-                if (e.BytesRecorded > 0) buffered.AddSamples(e.Buffer, 0, e.BytesRecorded);
-            };
-            capture.RecordingStopped += (_, e) =>
-            {
-                if (e.Exception is not null) OnPipelineError($"Loopback capture stopped: {AudioErrorText.Describe(e.Exception)}");
-            };
-            output.PlaybackStopped += (_, e) =>
-            {
-                if (e.Exception is not null) OnPipelineError($"Mirror output stopped: {AudioErrorText.Describe(e.Exception)}");
-            };
-
+            long generation;
             lock (_gate)
             {
-                _sourceDevice = src;
-                _targetDevice = dst;
-                _deviceLoopback = capture;
-                _targetOut = output;
+                generation = ++_sessionGeneration;
+                _sourceDevice = src; src = null;
+                _targetDevice = dst; dst = null;
+                _deviceLoopback = capture; capture = null;
+                _targetOut = output; output = null;
                 _delayProvider = delay;
                 _delayMs = clampedDelay;
                 _activeSession = new MultiOutputSessionInfo(
@@ -241,12 +236,31 @@ public sealed class MultiOutputService : IMultiOutputService
                     EchoWarning: warning);
             }
 
-            capture.StartRecording();
-            output.Play();
+            _deviceLoopback!.DataAvailable += (_, e) =>
+            {
+                if (e.BytesRecorded > 0) buffered.AddSamples(e.Buffer, 0, e.BytesRecorded);
+            };
+            _deviceLoopback.RecordingStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    DispatchPipelineError(generation, $"Loopback capture stopped: {AudioErrorText.Describe(e.Exception)}");
+            };
+            _targetOut!.PlaybackStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    DispatchPipelineError(generation, $"Mirror output stopped: {AudioErrorText.Describe(e.Exception)}");
+            };
+
+            _deviceLoopback.StartRecording();
+            _targetOut.Play();
             SessionChanged?.Invoke(this, ActiveSession);
         }
         catch
         {
+            try { capture?.Dispose(); } catch { }
+            try { output?.Dispose(); } catch { }
+            try { src?.Dispose(); } catch { }
+            try { dst?.Dispose(); } catch { }
             Stop();
             throw;
         }
@@ -261,12 +275,15 @@ public sealed class MultiOutputService : IMultiOutputService
         int clampedDelay = MultiOutputHelpers.ClampDelayMs(delayMs);
         string? warning = MultiOutputHelpers.BuildEchoWarning(processName, appName, hasActiveCallApp: false);
 
+        MMDevice? dst = null;
+        ProcessLoopbackCapture? capture = null;
+        WasapiOut? output = null;
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            var dst = enumerator.GetDevice(targetDeviceId);
+            dst = enumerator.GetDevice(targetDeviceId);
 
-            var capture = new ProcessLoopbackCapture(processId, ProcessLoopbackMode.IncludeTargetProcessTree);
+            capture = new ProcessLoopbackCapture(processId, ProcessLoopbackMode.IncludeTargetProcessTree);
             var buffered = new BufferedWaveProvider(capture.WaveFormat)
             {
                 DiscardOnBufferOverflow = true,
@@ -274,26 +291,15 @@ public sealed class MultiOutputService : IMultiOutputService
                 ReadFully = true,
             };
 
-            var (output, delay) = CreateTargetOutput(dst, buffered, clampedDelay);
+            (output, var delay) = CreateTargetOutput(dst, buffered, clampedDelay);
 
-            capture.DataAvailable += (buf, count) =>
-            {
-                if (count > 0) buffered.AddSamples(buf, 0, count);
-            };
-            capture.Stopped += ex =>
-            {
-                if (ex is not null) OnPipelineError($"App loopback capture stopped: {AudioErrorText.Describe(ex)}");
-            };
-            output.PlaybackStopped += (_, e) =>
-            {
-                if (e.Exception is not null) OnPipelineError($"Mirror output stopped: {AudioErrorText.Describe(e.Exception)}");
-            };
-
+            long generation;
             lock (_gate)
             {
-                _targetDevice = dst;
-                _processLoopback = capture;
-                _targetOut = output;
+                generation = ++_sessionGeneration;
+                _targetDevice = dst; dst = null;
+                _processLoopback = capture; capture = null;
+                _targetOut = output; output = null;
                 _delayProvider = delay;
                 _delayMs = clampedDelay;
                 _activeSession = new MultiOutputSessionInfo(
@@ -306,12 +312,30 @@ public sealed class MultiOutputService : IMultiOutputService
                     EchoWarning: warning);
             }
 
-            capture.Start();
-            output.Play();
+            _processLoopback!.DataAvailable += (buf, count) =>
+            {
+                if (count > 0) buffered.AddSamples(buf, 0, count);
+            };
+            _processLoopback.Stopped += ex =>
+            {
+                if (ex is not null)
+                    DispatchPipelineError(generation, $"App loopback capture stopped: {AudioErrorText.Describe(ex)}");
+            };
+            _targetOut!.PlaybackStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    DispatchPipelineError(generation, $"Mirror output stopped: {AudioErrorText.Describe(e.Exception)}");
+            };
+
+            _processLoopback.Start();
+            _targetOut.Play();
             SessionChanged?.Invoke(this, ActiveSession);
         }
         catch
         {
+            try { capture?.Dispose(); } catch { }
+            try { output?.Dispose(); } catch { }
+            try { dst?.Dispose(); } catch { }
             Stop();
             throw;
         }
@@ -341,10 +365,18 @@ public sealed class MultiOutputService : IMultiOutputService
         return (output, delay);
     }
 
-    private void OnPipelineError(string message)
+    private void DispatchPipelineError(long generation, string message)
     {
-        Stop();
-        ErrorOccurred?.Invoke(this, message);
+        // Marshal off the NAudio callback thread so Stop() never self-joins its own capture/render thread.
+        Task.Run(() =>
+        {
+            lock (_gate)
+            {
+                if (_sessionGeneration != generation || _activeSession is null) return;
+            }
+            Stop();
+            ErrorOccurred?.Invoke(this, message);
+        });
     }
 
     public void Stop()

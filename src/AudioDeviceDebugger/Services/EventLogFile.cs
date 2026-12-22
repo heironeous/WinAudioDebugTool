@@ -169,7 +169,18 @@ public sealed class EventLogFile
             if (DateTime.TryParseExact(date, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
                 && day < oldest)
             {
-                File.Delete(path);
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (IOException)
+                {
+                    // Skip locked old log files so one open file doesn't abort cleanup or alert write failure.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Skip read-only / protected old log files.
+                }
             }
         }
     }

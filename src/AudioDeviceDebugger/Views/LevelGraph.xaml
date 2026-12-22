@@ -36,21 +36,27 @@
                 Background="{DynamicResource GraphPlate}">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="ClipBadge" Click="ClipBadge_Click" Visibility="Collapsed"
+                        Style="{StaticResource FlatButton}"
                         Margin="0,0,6,0" Padding="5,0,5,1" Cursor="Hand"
-                        Background="{DynamicResource Negative}" Foreground="#FFFFFF" BorderThickness="0"
+                        Background="{DynamicResource Negative}" Foreground="{DynamicResource SurfacePanel}" BorderThickness="0"
                         FontSize="{StaticResource FontCaption}" FontWeight="Bold" Content="CLIP"
+                        AutomationProperties.Name="Reset clipping indicator"
                         ToolTip="Peak reached ≥ −0.5 dBFS — click to reset"/>
                 <Button x:Name="FloorButton" Click="FloorButton_Click"
+                        Style="{StaticResource FlatButton}"
                         Margin="0,0,6,0" Padding="5,0,5,1" Cursor="Hand"
                         Background="Transparent" Foreground="{DynamicResource TextSecondary}"
                         BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                         FontSize="{StaticResource FontCaption}" FontFamily="Consolas" Content="-60 dB"
+                        AutomationProperties.Name="Toggle meter floor between minus 60 and minus 90 dB"
                         ToolTip="Switch meter floor between −60 dB and −90 dB (for quiet mics)"/>
                 <Button x:Name="PauseButton" Click="PauseButton_Click"
+                        Style="{StaticResource FlatButton}"
                         Margin="0,0,10,0" Padding="5,0,5,1" Cursor="Hand"
                         Background="Transparent" Foreground="{DynamicResource TextSecondary}"
                         BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
                         FontSize="{StaticResource FontCaption}" Content="Pause"
+                        AutomationProperties.Name="Freeze or resume level graph"
                         ToolTip="Freeze / resume the level graph for inspection"/>
                 <TextBlock x:Name="PeakReadout" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"
                            FontSize="{StaticResource FontLabel}" FontFamily="Consolas"

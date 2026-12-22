@@ -45,29 +45,58 @@ public partial class AboutWindow : Window
 
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
     {
+        CancellationToken token;
+        try
+        {
+            token = _cts.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         CheckUpdatesButton.IsEnabled = false;
         OpenReleaseButton.Visibility = Visibility.Collapsed;
         UpdateStatusText.Text = "Checking GitHub Releases…";
         UpdateStatusText.SetResourceReference(ForegroundProperty, "TextSecondary");
 
-        var result = await UpdateCheckService.CheckForUpdatesAsync(cancellationToken: _cts.Token);
-        if (_cts.IsCancellationRequested) return;
-
-        UpdateStatusText.Text = result.Message;
-        string brushKey = result.Status switch
+        try
         {
-            UpdateCheckStatus.UpdateAvailable => "Accent",
-            UpdateCheckStatus.UpToDate => "Positive",
-            _ => "Caution",
-        };
-        UpdateStatusText.SetResourceReference(ForegroundProperty, brushKey);
+            var result = await UpdateCheckService.CheckForUpdatesAsync(cancellationToken: token);
+            if (token.IsCancellationRequested) return;
 
-        if (result.Status == UpdateCheckStatus.UpdateAvailable && !string.IsNullOrWhiteSpace(result.ReleaseUrl))
-        {
-            _releaseUrl = result.ReleaseUrl;
-            OpenReleaseButton.Visibility = Visibility.Visible;
+            UpdateStatusText.Text = result.Message;
+            string brushKey = result.Status switch
+            {
+                UpdateCheckStatus.UpdateAvailable => "Accent",
+                UpdateCheckStatus.UpToDate => "Positive",
+                _ => "Caution",
+            };
+            UpdateStatusText.SetResourceReference(ForegroundProperty, brushKey);
+
+            if (result.Status == UpdateCheckStatus.UpdateAvailable && !string.IsNullOrWhiteSpace(result.ReleaseUrl))
+            {
+                _releaseUrl = result.ReleaseUrl;
+                OpenReleaseButton.Visibility = Visibility.Visible;
+            }
         }
-        CheckUpdatesButton.IsEnabled = true;
+        catch (OperationCanceledException)
+        {
+            // Window closed while checking.
+        }
+        catch (Exception ex)
+        {
+            if (token.IsCancellationRequested) return;
+            UpdateStatusText.Text = $"Update check failed: {ex.Message}";
+            UpdateStatusText.SetResourceReference(ForegroundProperty, "Caution");
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                CheckUpdatesButton.IsEnabled = true;
+            }
+        }
     }
 
     private void OpenReleaseButton_Click(object sender, RoutedEventArgs e)

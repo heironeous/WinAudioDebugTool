@@ -41,6 +41,7 @@ public partial class PropertiesPanel : UserControl
         e.ClipboardRowContent.Clear();
         e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[0], prop.Name));
         e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[1], prop.Value));
-        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[2], $"{prop.KeyLabel}{prop.RawKey}"));
+        string keyColumn = string.IsNullOrEmpty(prop.KeyLabel) ? prop.RawKey : $"{prop.KeyLabel} {prop.RawKey}";
+        e.ClipboardRowContent.Add(new DataGridClipboardCellContent(e.Item, PropertiesGrid.Columns[2], keyColumn));
     }
 }

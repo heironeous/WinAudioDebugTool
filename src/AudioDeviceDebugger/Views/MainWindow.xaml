@@ -19,17 +19,17 @@
                     <TextBlock Text="Default" Style="{StaticResource BadgeText}"/>
                 </Border>
                 <Border Style="{StaticResource Badge}"
-                        ToolTip="Default Console device only (system sounds &amp; games) â€” Windows has a different device set for Multimedia"
+                        ToolTip="Default Console device only (system sounds &amp; games) — Windows has a different device set for Multimedia"
                         Visibility="{Binding Device.IsDefaultConsoleOnly, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                     <TextBlock Text="Console" Style="{StaticResource BadgeText}" Foreground="{DynamicResource Caution}"/>
                 </Border>
                 <Border Style="{StaticResource Badge}"
-                        ToolTip="Default Multimedia device only (music &amp; videos) â€” Windows has a different device set for Console"
+                        ToolTip="Default Multimedia device only (music &amp; videos) — Windows has a different device set for Console"
                         Visibility="{Binding Device.IsDefaultMultimediaOnly, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                     <TextBlock Text="Multimedia" Style="{StaticResource BadgeText}" Foreground="{DynamicResource Caution}"/>
                 </Border>
                 <Border Style="{StaticResource Badge}"
-                        ToolTip="Default communications device: what call apps (Teams, Webexâ€¦) use"
+                        ToolTip="Default communications device: what call apps (Teams, Webex…) use"
                         Visibility="{Binding Device.IsDefaultCommunicationsDevice, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                     <TextBlock Text="Comms" Style="{StaticResource BadgeText}"/>
                 </Border>
@@ -257,7 +257,7 @@
                                     </CheckBox.Style>
                                 </CheckBox>
                                 <TextBox x:Name="DeviceSearchBox" Width="170" Margin="12,-4,0,-4"
-                                         Style="{StaticResource SearchBox}" Tag="Filter devicesâ€¦"
+                                         Style="{StaticResource SearchBox}" Tag="Filter devices…"
                                          Text="{Binding DataContext.DeviceSearchText, RelativeSource={RelativeSource AncestorType=DataGrid}, UpdateSourceTrigger=PropertyChanged}"
                                          AutomationProperties.Name="Filter devices"/>
                             </StackPanel>
@@ -280,7 +280,7 @@
                                             <TextBlock Text="{Binding Device.FriendlyName}" ToolTip="{Binding Device.FriendlyName}"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>
-                                        <!-- "Active", plus " Â· In use by <app>" (accent) while another app streams here. -->
+                                        <!-- "Active", plus " · In use by <app>" (accent) while another app streams here. -->
                                         <TextBlock FontSize="{StaticResource FontCaption}" Margin="0,2,0,0" ToolTip="{Binding UsageToolTip}"
                                                    Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis">
                                             <Run Text="{Binding DirectionPrefix, Mode=OneWay}"/><Run Text="{Binding StateText, Mode=OneWay}"/><Run Text="{Binding UsageSuffix, Mode=OneWay}" Foreground="{DynamicResource Accent}"/>
@@ -312,6 +312,7 @@
                                         <ColumnDefinition Width="40"/>
                                     </Grid.ColumnDefinitions>
                                     <ToggleButton Grid.Column="0" IsChecked="{Binding IsMuted, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  AutomationProperties.Name="Mute"
                                                   Width="28" Height="26" Margin="0,0,8,0">
                                         <ToggleButton.Style>
                                             <Style TargetType="ToggleButton" BasedOn="{StaticResource FlatIconToggle}">
@@ -355,7 +356,7 @@
                                         </TextBlock>
                                     </ToggleButton>
                                     <Slider Grid.Column="1" Style="{StaticResource FlatSlider}" Minimum="0" Maximum="100"
-                                            VerticalAlignment="Center"
+                                            VerticalAlignment="Center" AutomationProperties.Name="Volume"
                                             Value="{Binding VolumePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10"/>
                                     <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
@@ -489,7 +490,7 @@
                                 <Border>
                                     <Border.ToolTip>
                                         <TextBlock TextWrapping="Wrap">
-                                            <Run Text="Shared mode â€” the format every app sharing this device is converted to:"/><LineBreak/>
+                                            <Run Text="Shared mode — the format every app sharing this device is converted to:"/><LineBreak/>
                                             <Run Text="{Binding SelectedDeviceDetails.SharedModeFormat, Mode=OneWay}"/>
                                         </TextBlock>
                                     </Border.ToolTip>
@@ -510,7 +511,7 @@
                                 <Border>
                                     <Border.ToolTip>
                                         <TextBlock TextWrapping="Wrap">
-                                            <Run Text="Exclusive mode â€” the format an app that takes over the device would use:"/><LineBreak/>
+                                            <Run Text="Exclusive mode — the format an app that takes over the device would use:"/><LineBreak/>
                                             <Run Text="{Binding SelectedDeviceDetails.ExclusiveModeFormat, Mode=OneWay}"/>
                                         </TextBlock>
                                     </Border.ToolTip>
@@ -564,7 +565,7 @@
                                         <TextBlock TextWrapping="Wrap">
                                             <Run Text="Channel volumes are unbalanced:"/><LineBreak/>
                                             <Run Text="{Binding SelectedDevice.ChannelImbalanceText, Mode=OneWay}"/><LineBreak/>
-                                            <Run Text="Open Device Settings â†’ Channel balance to center them."/>
+                                            <Run Text="Open Device Settings → Channel balance to center them."/>
                                         </TextBlock>
                                     </Border.ToolTip>
                                     <Border.Style>
@@ -621,7 +622,7 @@
                                         Visibility="{Binding IsSelectedMicMeterOpen, Converter={StaticResource BoolToVisibility}}"
                                         ToolTip="Holding this microphone open keeps its live level meter working, but can switch a Bluetooth headset into call mode. Click to pause auto-monitoring.">
                                     <TextBlock FontSize="{StaticResource FontCaption}">
-                                        <Run Text="Mic open for metering Â· " Foreground="{DynamicResource TextSecondary}"/>
+                                        <Run Text="Mic open for metering · " Foreground="{DynamicResource TextSecondary}"/>
                                         <Run Text="Pause" Foreground="{DynamicResource Accent}"/>
                                     </TextBlock>
                                 </Button>
@@ -630,7 +631,7 @@
                                         Visibility="{Binding IsSelectedMicMeterPaused, Converter={StaticResource BoolToVisibility}}"
                                         ToolTip="Auto-monitoring is paused so inspecting this microphone won't trigger headset call mode. Click to resume live mic metering.">
                                     <TextBlock FontSize="{StaticResource FontCaption}">
-                                        <Run Text="Mic metering paused Â· " Foreground="{DynamicResource Caution}"/>
+                                        <Run Text="Mic metering paused · " Foreground="{DynamicResource Caution}"/>
                                         <Run Text="Resume" Foreground="{DynamicResource Accent}"/>
                                     </TextBlock>
                                 </Button>
@@ -772,6 +773,7 @@
                                         <Button Command="{Binding DataContext.ToggleChannelTestCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}" Width="30" Height="22" Padding="0"
                                                 HorizontalAlignment="Center" Style="{StaticResource FlatButton}"
+                                                AutomationProperties.Name="{Binding LongName}"
                                                 IsEnabled="{Binding CanPlay}" ToolTip="{Binding PlayToolTip}"
                                                 ToolTipService.ShowOnDisabled="True">
                                             <TextBlock FontSize="{StaticResource IconSmall}" FontFamily="{StaticResource IconFont}">
@@ -941,8 +943,8 @@
                         </Style>
                     </Border.Style>
                 </Border>
-                <StackPanel Orientation="Horizontal" Margin="8,6">
-                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}" VerticalAlignment="Center" Margin="0,0,7,0">
+                <DockPanel Margin="8,6">
+                    <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource IconFont}" FontSize="{StaticResource IconSmall}" VerticalAlignment="Center" Margin="0,0,7,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Text" Value="&#xE946;"/>
@@ -964,7 +966,8 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="{Binding StatusMessage}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
@@ -979,7 +982,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                </StackPanel>
+                </DockPanel>
             </DockPanel>
         </Border>
     </Grid>

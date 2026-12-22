@@ -120,6 +120,7 @@ public sealed class MicMonitorService : IMicMonitorService
     private GainSampleProvider? _gainProvider;
     private MicMonitorSessionInfo? _activeSession;
     private float _gain = MicMonitorHelpers.DefaultGain;
+    private long _sessionGeneration;
 
     public MicMonitorSessionInfo? ActiveSession
     {
@@ -159,13 +160,17 @@ public sealed class MicMonitorService : IMicMonitorService
         float clampedGain = MicMonitorHelpers.ClampGain(gain);
         string? warning = MicMonitorHelpers.BuildFeedbackWarning(outputDeviceName, outputFormFactor);
 
+        MMDevice? mic = null;
+        MMDevice? dst = null;
+        WasapiCapture? capture = null;
+        WasapiOut? output = null;
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            var mic = enumerator.GetDevice(micDeviceId);
-            var dst = enumerator.GetDevice(outputDeviceId);
+            mic = enumerator.GetDevice(micDeviceId);
+            dst = enumerator.GetDevice(outputDeviceId);
 
-            var capture = new WasapiCapture(mic, useEventSync: true, audioBufferMillisecondsLength: LowLatencyMs);
+            capture = new WasapiCapture(mic, useEventSync: true, audioBufferMillisecondsLength: LowLatencyMs);
             var sampleFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
             var buffered = new BufferedWaveProvider(sampleFormat)
             {
@@ -191,28 +196,17 @@ public sealed class MicMonitorService : IMicMonitorService
             }
             var gainProvider = new GainSampleProvider(pipeline, clampedGain);
 
-            var output = new WasapiOut(dst, AudioClientShareMode.Shared, useEventSync: true, latency: LowLatencyMs);
+            output = new WasapiOut(dst, AudioClientShareMode.Shared, useEventSync: true, latency: LowLatencyMs);
             output.Init(gainProvider);
 
-            capture.DataAvailable += (_, e) =>
-            {
-                if (e.BytesRecorded > 0) buffered.AddSamples(e.Buffer, 0, e.BytesRecorded);
-            };
-            capture.RecordingStopped += (_, e) =>
-            {
-                if (e.Exception is not null) OnPipelineError($"Mic monitor capture stopped: {AudioErrorText.Describe(e.Exception)}");
-            };
-            output.PlaybackStopped += (_, e) =>
-            {
-                if (e.Exception is not null) OnPipelineError($"Mic monitor output stopped: {AudioErrorText.Describe(e.Exception)}");
-            };
-
+            long generation;
             lock (_gate)
             {
-                _micDevice = mic;
-                _outputDevice = dst;
-                _capture = capture;
-                _output = output;
+                generation = ++_sessionGeneration;
+                _micDevice = mic; mic = null;
+                _outputDevice = dst; dst = null;
+                _capture = capture; capture = null;
+                _output = output; output = null;
                 _gainProvider = gainProvider;
                 _gain = clampedGain;
                 _activeSession = new MicMonitorSessionInfo(
@@ -224,21 +218,47 @@ public sealed class MicMonitorService : IMicMonitorService
                     FeedbackWarning: warning);
             }
 
-            capture.StartRecording();
-            output.Play();
+            _capture!.DataAvailable += (_, e) =>
+            {
+                if (e.BytesRecorded > 0) buffered.AddSamples(e.Buffer, 0, e.BytesRecorded);
+            };
+            _capture.RecordingStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    DispatchPipelineError(generation, $"Mic monitor capture stopped: {AudioErrorText.Describe(e.Exception)}");
+            };
+            _output!.PlaybackStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    DispatchPipelineError(generation, $"Mic monitor output stopped: {AudioErrorText.Describe(e.Exception)}");
+            };
+
+            _capture.StartRecording();
+            _output.Play();
             SessionChanged?.Invoke(this, ActiveSession);
         }
         catch
         {
+            try { capture?.Dispose(); } catch { }
+            try { output?.Dispose(); } catch { }
+            try { mic?.Dispose(); } catch { }
+            try { dst?.Dispose(); } catch { }
             Stop();
             throw;
         }
     }
 
-    private void OnPipelineError(string message)
+    private void DispatchPipelineError(long generation, string message)
     {
-        Stop();
-        ErrorOccurred?.Invoke(this, message);
+        Task.Run(() =>
+        {
+            lock (_gate)
+            {
+                if (_sessionGeneration != generation || _activeSession is null) return;
+            }
+            Stop();
+            ErrorOccurred?.Invoke(this, message);
+        });
     }
 
     public void Stop()

@@ -24,7 +24,7 @@ public sealed class LevelMeterService : ILevelMeterService
     private readonly object _lock = new();
     private readonly HashSet<string> _wanted = new();
     private string? _captureDeviceId;
-    private readonly ManualResetEventSlim _wake = new(false);
+    private readonly AutoResetEvent _wake = new(false);
     private readonly Thread _thread;
     private TimeSpan _interval = TimeSpan.FromMilliseconds(100);
     private volatile bool _disposed;
@@ -64,7 +64,13 @@ public sealed class LevelMeterService : ILevelMeterService
             if (_captureDeviceId == deviceId) return;
             _captureDeviceId = deviceId;
         }
-        _wake.Set(); // apply now rather than on the next poll tick, so the previous mic closes promptly
+        SignalWake(); // apply now rather than on the next poll tick, so the previous mic closes promptly
+    }
+
+    private void SignalWake()
+    {
+        if (_disposed) return;
+        try { _wake.Set(); } catch (ObjectDisposedException) { }
     }
 
     private void PollLoop()
@@ -142,8 +148,7 @@ public sealed class LevelMeterService : ILevelMeterService
                     LevelsUpdated?.Invoke(this, new LevelsUpdatedEventArgs(new LevelSnapshot(batch)));
                 }
 
-                _wake.Wait(interval);
-                _wake.Reset();
+                _wake.WaitOne(interval);
             }
         }
         finally
@@ -189,9 +194,11 @@ public sealed class LevelMeterService : ILevelMeterService
     {
         if (_disposed) return;
         _disposed = true;
-        _wake.Set();
-        _thread.Join(TimeSpan.FromSeconds(2));
-        _wake.Dispose();
+        try { _wake.Set(); } catch (ObjectDisposedException) { }
+        if (_thread.Join(TimeSpan.FromSeconds(2)))
+        {
+            _wake.Dispose();
+        }
     }
 
     /// <summary>One metered device. Owned by (and only touched from) the polling thread.</summary>

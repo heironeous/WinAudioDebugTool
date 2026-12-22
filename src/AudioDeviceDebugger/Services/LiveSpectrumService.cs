@@ -155,6 +155,7 @@ public sealed class LiveSpectrumService : ILiveSpectrumService
     private IWaveIn? _capture;
     private string? _deviceId;
     private long _lastEmitTicks;
+    private long _sessionGeneration;
 
     public bool IsRunning
     {
@@ -172,32 +173,54 @@ public sealed class LiveSpectrumService : ILiveSpectrumService
     public void Start(string deviceId, bool isOutput)
     {
         Stop();
+        MMDevice? device = null;
+        IWaveIn? capture = null;
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            var device = enumerator.GetDevice(deviceId);
-            IWaveIn capture = isOutput
+            device = enumerator.GetDevice(deviceId);
+            capture = isOutput
                 ? new WasapiLoopbackCapture(device)
                 : new WasapiCapture(device, useEventSync: true, audioBufferMillisecondsLength: 40);
 
             var sampleFormat = MicMonitorHelpers.ToSampleWaveFormat(capture.WaveFormat);
             var accumulator = new LiveSpectrumAccumulator(sampleFormat.SampleRate);
             int channels = sampleFormat.Channels;
-            var floatScratch = new float[8192];
+            bool isIeeeFloat = sampleFormat.Encoding == WaveFormatEncoding.IeeeFloat && sampleFormat.BitsPerSample == 32;
+            var floatScratch = isIeeeFloat ? Array.Empty<float>() : new float[8192];
 
-            capture.DataAvailable += (_, e) =>
+            long generation;
+            lock (_gate)
+            {
+                generation = ++_sessionGeneration;
+                _device = device; device = null;
+                _capture = capture; capture = null;
+                _deviceId = deviceId;
+            }
+
+            _capture!.DataAvailable += (_, e) =>
             {
                 if (e.BytesRecorded <= 0) return;
                 try
                 {
-                    using var ms = new MemoryStream(e.Buffer, 0, e.BytesRecorded, writable: false);
-                    var sp = new RawSourceWaveStream(ms, sampleFormat).ToSampleProvider();
                     BandwidthResult? latest = null;
-                    int read;
-                    while ((read = sp.Read(floatScratch, 0, floatScratch.Length)) > 0)
+                    if (isIeeeFloat)
                     {
-                        var frame = accumulator.PushInterleaved(floatScratch.AsSpan(0, read), channels);
-                        if (frame is not null) latest = frame;
+                        var floats = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(
+                            e.Buffer.AsSpan(0, e.BytesRecorded));
+                        latest = accumulator.PushInterleaved(floats, channels);
+                    }
+                    else
+                    {
+                        using var ms = new MemoryStream(e.Buffer, 0, e.BytesRecorded, writable: false);
+                        using var raw = new RawSourceWaveStream(ms, sampleFormat);
+                        var sp = raw.ToSampleProvider();
+                        int read;
+                        while ((read = sp.Read(floatScratch, 0, floatScratch.Length)) > 0)
+                        {
+                            var frame = accumulator.PushInterleaved(floatScratch.AsSpan(0, read), channels);
+                            if (frame is not null) latest = frame;
+                        }
                     }
 
                     if (latest is not null)
@@ -216,26 +239,29 @@ public sealed class LiveSpectrumService : ILiveSpectrumService
                 }
             };
 
-            capture.RecordingStopped += (_, e) =>
+            _capture.RecordingStopped += (_, e) =>
             {
                 if (e.Exception is not null)
                 {
-                    Stop();
-                    ErrorOccurred?.Invoke(this, $"Live spectrum stopped: {AudioErrorText.Describe(e.Exception)}");
+                    string message = $"Live spectrum stopped: {AudioErrorText.Describe(e.Exception)}";
+                    Task.Run(() =>
+                    {
+                        lock (_gate)
+                        {
+                            if (_sessionGeneration != generation || _capture is null) return;
+                        }
+                        Stop();
+                        ErrorOccurred?.Invoke(this, message);
+                    });
                 }
             };
 
-            lock (_gate)
-            {
-                _device = device;
-                _capture = capture;
-                _deviceId = deviceId;
-            }
-
-            capture.StartRecording();
+            _capture.StartRecording();
         }
         catch
         {
+            try { capture?.Dispose(); } catch { }
+            try { device?.Dispose(); } catch { }
             Stop();
             throw;
         }

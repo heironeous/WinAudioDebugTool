@@ -47,7 +47,11 @@ public partial class LevelGraph : UserControl
         InitializeComponent();
         SizeChanged += (_, _) => Repaint();
         // The gridlines and the trace's brushes are built from palette colours: rebuild them when the theme changes.
-        Loaded += (_, _) => ThemeManager.ThemeChanged += OnThemeChanged;
+        Loaded += (_, _) =>
+        {
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
+        };
         Unloaded += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
     }
 
@@ -114,6 +118,14 @@ public partial class LevelGraph : UserControl
         _markerBrushCache.Clear();
         PauseButton.Foreground = (Brush)FindResource(_isPaused ? "Accent" : "TextSecondary");
         PauseButton.BorderBrush = (Brush)FindResource(_isPaused ? "Accent" : "BorderSubtle");
+        if (_samples.Count > 0)
+        {
+            LevelReadout.Foreground = ZoneBrush(LevelScale.ToMeter(_samples[^1].Peak, _floorDb));
+        }
+        else
+        {
+            LevelReadout.Foreground = (Brush)FindResource("Positive");
+        }
         Repaint();
     }
 
@@ -185,7 +197,7 @@ public partial class LevelGraph : UserControl
         ClipBadge.Visibility = Visibility.Collapsed;
         GraphLine.Data = null;
         GraphFill.Data = null;
-        MarkerCanvas.Children.Clear();
+        HideAllMarkerVisuals();
         LevelReadout.Text = "";
         Scroll.BeginAnimation(TranslateTransform.XProperty, null);
         Scroll.X = 0;
