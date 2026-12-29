@@ -1,19 +1,15 @@
-# Done — Windows Audio Device Debugger
+# Completed Features — Windows Audio Device Debugger
 
-Finished features, moved here from [TODO.md](../TODO.md), which keeps the open
-items and the roadmap. A checked item is implemented and was tested by hand on
-Windows 11 on a development machine (see "Testing" in
-[README.md](../README.md)); the hardware-free logic also has unit tests
-(`tests/AudioDeviceDebugger.Tests`). Implementation
-and verification notes for the larger features are in
-[docs/design-notes.md](../docs/design-notes.md).
+A historical record of everything built and shipped so far, moved here from [TODO.md](../TODO.md).
+For user-facing guides, see [README.md](../README.md) and the [Everyday Troubleshooting Guide](../docs/user-guide.md).
+Hardware-free logic is covered by automated unit tests (`tests/AudioDeviceDebugger.Tests`); remaining manual hardware checks live in [TODO-TESTS-MANUAL.md](../TODO-TESTS-MANUAL.md), and architectural notes for earlier milestones live in [docs/design-notes.md](../docs/design-notes.md).
 
 ## Project setup
 - [x] Solution + WPF project (`.sln`, `.csproj`), .NET 10 LTS (.NET 8 until
       2026-11-23), NAudio 2.2.1
 - [x] `.gitignore` for .NET build artifacts
 - [x] `README.md` (features, build, usage), `TODO.md`, `docs/design-notes.md`,
-      `CLAUDE.md` (notes for AI coding agents)
+      `docs/user-guide.md`
 - [x] CI: GitHub Actions builds every push to `main` on `windows-latest` and
       tags it `vX.Y.Z` (version bump from conventional commits; see README
       "Versioning"); documentation-only pushes are skipped
@@ -402,3 +398,95 @@ From the 2026-11-23 brainstorm; built on
       closes it again, so the next app gets a fresh stream (works around
       a robotic first mic stream after connecting). Tried by the
       maintainer on real connects of the Evolve3 75 (desktop, LE Audio).
+
+---
+
+## v0.12.0 – v0.26.0 Milestones (moved from TODO.md)
+
+### 1. Bug fixes & COM / runtime stability
+- [x] **Stop releasing the `MMDeviceEnumerator` COM singleton RCW** in `Interop/AudioClient2.cs` and `Interop/EndpointPropertyReader.cs` so transient helpers never detach NAudio's shared RCW.
+- [x] **Dispose `device.AudioClient` in `DeviceDetailsService`** (`TryGetSharedModeFormat` and `TryGetExclusiveModeFormat`) to stop leaking COM wrappers on device selection.
+- [x] **Report mid-recording disconnects in `ModeCapture` (A/B recordings)** by propagating failing `HRESULT`s from `ModeCapture.Drain()` with readable descriptions via `AudioErrorText.Describe`.
+- [x] **Surface failed mic-meter capture opens** in the header card (`Meter blocked`), status bar, and Events log instead of swallowing exceptions.
+- [x] **Fix shutdown, timer, and threading edge cases** (`_settingsReread` disposal, task cancellation on exit, thread-safe `_openSidePanel`, `_wake` disposal in `AudioSessionService`, and `ThemeManager` event unsubscription).
+- [x] **Bound long-running memory growth** (pruning stale `_mergeTargets` in `EventLogViewModel` and adding **Clear** for in-memory recordings).
+- [x] **Multi-instance safety & crash logging** (`SingleInstance` focusing the running window with optional `--new-instance`, plus unhandled exception crash logs saved to `%LOCALAPPDATA%\AudioDeviceDebugger`).
+
+### 2. Audio control centre
+- [x] **Cross-device "All apps" mixer & routing view** (**All devices** toggle in the Processes tab).
+- [x] **Log per-app volume and mute changes** in the Events timeline with burst-merging.
+- [x] **Surface Console vs. Multimedia default role divergence** with amber **Console** / **Multimedia** badges when Windows splits them.
+- [x] **Per-channel volume balance & imbalance warning** in Device Settings with **Unbalanced** badge and **Center balance** button.
+- [x] **Windows Audio Services health & restart (`AdminOnly`)** for `Audiosrv` and `AudioEndpointBuilder` in the global **Settings** window.
+- [x] **Remove stale "Not present" ghost endpoints (`AdminOnly`)** via **Remove ghost** in the Driver tab.
+- [x] **Quick Windows settings shortcuts** via the toolbar **Windows ▾** menu (`mmsys.cpl`, Sound settings, Mic/Camera privacy, Bluetooth, Device Manager).
+- [x] **Spatial sound mode** readout (Off / Windows Sonic / Dolby Atmos / DTS:X) and encoder list in Device Settings via WinRT `SpatialAudioDeviceConfiguration`.
+- [x] **Hardware controls on more hardware** (per-channel `SetLevel` fallback, coarse discrete stepping for Mic Boost, Loudness/AGC unit tests).
+- [x] **Play on several outputs at once** (**Also play on…** for an entire output via WASAPI loopback or a single app via Windows 10 2004+ process loopback, with 0–400 ms sync delay slider and call-app echo warning).
+
+### 3. Reliability monitoring & background watchdog
+- [x] **System tray mode & background operation** (Minimize/Close to tray, Start with Windows `--minimized`, native tray quick-switcher, and anomaly notifications via `AudioAnomalyDetector`).
+- [x] **In-app historical event log browser** (**History…** for the last 14 days without interrupting live recording, plus **Log folder**).
+- [x] **Glitch detection (`AdminOnly`)** via real-time ETW `Microsoft-Windows-Audio` consumer (`AudioGlitchMonitor`) and **Monitor glitches** toggle in Events.
+- [x] **Correlate with Windows system logs** (`WindowsSystemLogService`, **System logs…** in Events with ±15 s audio-drop correlation hints).
+- [x] **Long-term reliability stats per device** (`ReliabilityStatsService`, **Stats** dialog in Events with one-click copy).
+
+### 4. Seeing the signal: loopback, analysis & richer testing
+- [x] **Selectable playback output** (**Play on:** selector in Capture) for mic tests, A/B playback, and channel playback.
+- [x] **Export recordings as WAV** (`TakeWavExporter`, 16-bit PCM), configurable recording duration (`3 s` / `5 s` / `10 s` / `Manual stop`), and **Record only** toggle.
+- [x] **Waveform view & glitch/clip markers** (`WaveformAnalyzer` + `WaveformView` embedded in every take row).
+- [x] **Live mic monitoring ("Listen to this device" / sidetone)** (`MicMonitorService`) in Device Settings with 0–150% level slider, feedback warning, and auto-resume across setting changes.
+- [x] **Exclusive-mode playback test** (**Test exclusive playback ▾** in Device Settings → Exclusive mode).
+- [x] **Loopback capture of outputs** (**Record loopback** in the Capture tab, formerly Raw recording).
+- [x] **Per-app capture** (**Record \<app\> only…** in Processes → Capture tab via Windows 10 2004+ process loopback).
+- [x] **Raw playback path** (**Test raw playback** via `AUDCLNT_STREAMOPTIONS_RAW` in Device Settings → Audio enhancements).
+- [x] **Live spectrum analyzer** (`LiveSpectrumService` + header **Spectrum** toggle with Narrowband / Wideband / Super-wideband / Full-band call-mode badge).
+
+### 5. Pre-call check, bandwidth analysis & latency metrics
+- [x] **Bandwidth & mic quality analysis** (`BandwidthAnalyzer` Welch 4,096-point Hann FFT, cutoff/brick-wall classification, format-limited detection, SNR/noise floor/clipping/DC offset/all-zero dead-mic detection, and `SpectrumView`).
+- [x] **WASAPI period & latency metrics** (`IAudioClient3` low-latency engine periods, buffer limits, and stream latency in Driver tab).
+- [x] **Acoustic round-trip latency test** (`AcousticLatencyService` log-chirp cross-correlation, acoustic coupling readout, and practical guidance in Capture tab).
+- [x] **One-button Pre-call check** (`PreCallCheckWindow` green/yellow/red meeting readiness checklist covering defaults, mute/hardware mute, Windows Microphone Privacy, dead mic, level/bandwidth, active call mode/exclusive locks, echo coupling, and round-trip latency).
+
+### 6. Diagnostic report & setup snapshots
+- [x] **Diagnostic report export** (**Report ▾** toolbar menu: Markdown/JSON/clipboard export across all endpoints, audio services, defaults, formats, drivers, sessions, optional property stores, and recent events, with deterministic privacy redaction on by default).
+- [x] **Setup snapshots & diff** (`AudioSnapshotService`: save, restore, diff snapshot vs. current setup, or diff two snapshots).
+
+### 7. UX, search, graph & workflow polish
+- [x] **Optional "Auto-monitor selected mic" toggle** and clickable header badge (*"Mic open for metering · Pause"* / *"Mic metering paused · Resume"*).
+- [x] **Search, filter, copy & context menus** across the Device list, Properties (**Known keys only**, **Copy all**, `Ctrl+C`), and Events (**Pause**, double-click to select device).
+- [x] **Persisted window layout & user preferences** (`%LOCALAPPDATA%\AudioDeviceDebugger\preferences.json`).
+- [x] **Enhanced `LevelGraph`** (`CLIP` badge, `-60 dB` / `-90 dB` floor toggle, Pause/Freeze, hover crosshair readout, vertical event tick markers, and frozen `StreamGeometry` rendering).
+- [x] **Keyboard shortcuts** (`F5`, `Ctrl+F`, `Ctrl+C`, `Esc`, `M`, `Ctrl+1`…`Ctrl+6`).
+- [x] **In-UI theme picker & status-bar severity** (**Settings → Appearance → Theme** + Info/Success/Warning/Error status bar accents and icons).
+
+### 8. Headsets & Bluetooth
+- [x] **Bluetooth headset battery level** (`DEVPKEY_Bluetooth_Battery` badge in header card & Driver tab).
+- [x] **Headset Media vs. Call A/B listening test** (`HeadsetPairing` + **Media vs. Call A/B** button in Capture).
+- [x] **LE Audio Connect/Disconnect & USB dongle mic disable** implemented (real-hardware checks tracked in [TODO-TESTS-MANUAL.md](../TODO-TESTS-MANUAL.md)).
+
+### 9. Microphone privacy
+- [x] **Mic & camera access history** (`PrivacyHistoryWindow` reading Windows `CapabilityAccessManager\ConsentStore` for packaged and desktop apps).
+- [x] **Live alert when an app opens a microphone** (**Settings → Notify when an app opens a microphone**).
+
+### 10. Mini meter window
+- [x] **Always-on-top Mini meter window** (`MiniMeterWindow`) with live dB level bars, mute toggles, pin/unpin, and tray menu access.
+
+### 11. Signal generator
+- [x] **Additional output test signals** (1 kHz sine, 20 Hz–20 kHz sweep, pink noise, polarity/phase check, spoken L/R/surround labels) in the **CHANNELS** strip and device context menu.
+
+### 12. Architecture, performance & testability
+- [x] **Consolidated Core Audio COM interop** (`Interop/CoreAudioNative.cs`).
+- [x] **Decomposed `MainViewModel` and `MainWindow`** into 6 panel ViewModels, 6 side-panel `UserControl`s (`Views/Panels/`), controllers, and `RelayCommand` / `AsyncRelayCommand`.
+- [x] **In-place `Devices` diffing on `Refresh()`** preserving scroll and focus.
+- [x] **Metering & UI-thread optimizations** (batched `LevelSnapshot` updates, 35 ms `VolumeWriteCoalescer`, PID+start-time process cache keys, pooled `LevelGraph` visuals).
+- [x] **Expanded ViewModel & orchestration unit tests** (`IUiDispatcher`, `ITimerFactory`, `MainViewModelOrchestrationTests`).
+
+### 13. Property names
+- [x] **10 additional verified property keys** added to `Interop/PropertyKeyNames.cs`.
+
+### 14. Project, release & code quality
+- [x] **MIT `LICENSE`**, `.editorconfig`, Release `TreatWarningsAsErrors`, **About** dialog with opt-in manual **Check for updates**.
+- [x] **ARM64 support & WinGet manifests** (`win-arm64` publish profile, dual x64/ARM64 CI releases, `packaging/winget/`).
+- [x] **Release hardening & signing hook** (SHA-pinned Actions, Sigstore build-provenance attestations, CodeQL, Dependabot, optional Authenticode signing step).
+- [x] **CsWin32 source generator** configured (`NativeMethods.txt` / `NativeMethods.json`, migrated `WindowTheme.cs`).

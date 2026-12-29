@@ -1,6 +1,9 @@
 # Manual Tasks & Hardware Tests
 
-This checklist tracks every manual hardware verification test, interactive UI check, and external/account task corresponding to features implemented from [TODO.md](TODO.md). Automated unit tests (`dotnet test`) verify all hardware-free logic; items below require live audio hardware, specific Windows states, elevated rights, or external accounts.
+This checklist tracks hands-on verification tests that automated tests cannot run on their own — because they require real speakers, microphones, Bluetooth headsets, specific Windows settings, administrator permissions, or external release accounts.
+
+> **Looking for how to use the app?** See [README.md](README.md) or the [Everyday Troubleshooting Guide](docs/user-guide.md).
+> Automated unit tests (`dotnet test`) verify all hardware-free logic; completed features are archived in [planning/DONE-TODO.md](planning/DONE-TODO.md).
 
 ---
 
@@ -17,8 +20,8 @@ This checklist tracks every manual hardware verification test, interactive UI ch
   - Turn Spatial sound back off and verify it returns to `Off`.
   - Select an input device and verify the Spatial sound section is hidden.
 - [ ] **Hardware controls on more hardware (Mic Boost & AGC):**
-  - On a desktop with a Realtek analog/front-panel mic (or mic with hardware boost): open **Driver** and **Settings** tabs, verify the Mic Boost node (e.g. 0 / +10 / +20 / +30 dB) appears as a coarse-stepping dB slider, changes cleanly without error, and matches the Levels tab in `mmsys.cpl`.
-  - On a USB headset with a hardware AGC or Loudness node: verify the AGC/Loudness toggle appears in **Settings**, switches cleanly, and stays in sync with `mmsys.cpl`.
+  - On a desktop with a Realtek analog/front-panel mic (or mic with hardware boost): open **Driver** and **Device Settings** tabs, verify the Mic Boost node (e.g. 0 / +10 / +20 / +30 dB) appears as a coarse-stepping dB slider, changes cleanly without error, and matches the Levels tab in `mmsys.cpl`.
+  - On a USB headset with a hardware AGC or Loudness node: verify the AGC/Loudness toggle appears in **Device Settings**, switches cleanly, and stays in sync with `mmsys.cpl`.
 - [ ] **Play on several outputs at once (Processes tab):**
   - Play music on one active output (e.g. speakers), open **Processes**, click **Also play on...** and pick a second active output (e.g. headphones/Bluetooth headset). Verify sound plays on both simultaneously.
   - Adjust the **Sync delay** slider (0–400 ms) and verify latency shifts smoothly (e.g. matching wired speakers to a Bluetooth headset).
@@ -53,12 +56,12 @@ This checklist tracks every manual hardware verification test, interactive UI ch
 ## Section 4 — Seeing the signal: loopback, analysis & richer testing
 
 - [ ] **Selectable playback output for mic tests & A/B playback:**
-  - Select an active microphone, open **Raw recording**, click **Play on: Default output**, and pick a non-default active output (e.g. speakers while a Bluetooth headset is default).
+  - Select an active microphone, open **Capture**, click **Play on: Default output**, and pick a non-default active output (e.g. speakers while a Bluetooth headset is default).
   - Run both a plain mic **Test** and **Record A/B** (plus channel-strip playback) and verify audio plays back on the chosen output rather than the default output.
-- [ ] **Export A/B recordings as WAV, duration, and Record only (Raw recording tab):**
+- [ ] **Export A/B recordings as WAV, duration, and Record only (Capture tab):**
   - Change recording duration to **3 s**, **10 s**, and **Manual stop**, verify **Record A/B** and plain mic **Test** respect the chosen duration (and stop when clicked in Manual stop mode).
   - Tick **Record only**, run **Record A/B**, verify recording finishes without playing back automatically, then click **WAV** on a take row, save the `.wav` file, and play it in Windows Media Player / Audacity to verify clear audio.
-- [ ] **Waveform view & glitch/clip markers (Raw recording tab):**
+- [ ] **Waveform view & glitch/clip markers (Capture tab):**
   - Run **Record A/B**, speak loudly (inducing a brief clip if possible) and leave a brief pause of silence.
   - Verify stacked waveforms appear under Raw, Call, and Standard showing the noise floor difference, shaded silence gaps, and red clip bars where peaks reach ≥ 0.99.
 - [ ] **Live mic monitoring / sidetone (Device Settings tab):**

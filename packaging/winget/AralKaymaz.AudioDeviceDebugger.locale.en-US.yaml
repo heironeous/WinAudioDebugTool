@@ -9,21 +9,25 @@ PackageName: Windows Audio Device Debugger
 PackageUrl: https://github.com/heironeous/WinAudioDebugTool
 License: MIT
 LicenseUrl: https://github.com/heironeous/WinAudioDebugTool/blob/main/LICENSE
-ShortDescription: Inspect, test, monitor, and troubleshoot Windows Core Audio input and output devices.
+ShortDescription: See why your Windows microphone, speakers, or headset aren't working — and fix it from one screen.
 Description: >-
-  A native Windows desktop tool for inspecting every Windows Core Audio endpoint (active, unplugged,
-  disabled, and not present), viewing per-app sessions and routing, recording Raw vs. Call vs. Standard
-  microphone processing modes, analyzing call-mode bandwidth and acoustic latency, running pre-call
-  readiness checks, and exporting diagnostic reports and setup snapshots.
+  A free, single-file Windows app that shows every speaker, headphone, and microphone on your PC,
+  tells you which apps are using them, checks whether you're ready for a video call, and lets you
+  test and fix common sound problems without digging through Windows settings. Includes one-click
+  Pre-call check, speaker and microphone tests, live level meters and floating Mini meter, Raw vs.
+  Call voice comparison, per-app volume and routing, multi-output playback, 14-day event history,
+  microphone/camera access history, setup snapshots, and privacy-redacted diagnostic reports.
 Tags:
   - audio
-  - wasapi
-  - core-audio
+  - sound
   - microphone
+  - speakers
+  - headphones
   - bluetooth
   - headset
-  - debugger
+  - troubleshooting
   - diagnostics
+  - wasapi
 ReleaseNotesUrl: https://github.com/heironeous/WinAudioDebugTool/releases/tag/v0.1.0
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0

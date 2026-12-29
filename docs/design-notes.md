@@ -1,15 +1,20 @@
 # Design notes
 
-Implementation and verification notes for the larger features, kept for contributors: what was built, why, where it
-lives, what was measured, and what still hasn't been checked. User-facing documentation is in
-[README.md](../README.md); open items and the roadmap are in [TODO.md](../TODO.md), finished features in
-[planning/DONE-TODO.md](../planning/DONE-TODO.md).
+Technical implementation and verification notes kept for contributors: how major features were built, why certain Windows APIs were chosen, where code lives, and what was measured on real hardware.
 
-"Lesson n" refers to the numbered *Hard-won lessons* in [CLAUDE.md](../CLAUDE.md). Hardware named in the
-verification notes is the development machine's: Realtek laptop speakers, an Intel Smart Sound Technology 4-channel
-mic array, and a Jabra Link 390 USB dongle (headset speakers and mic). Other hardware hasn't been tested.
+> **Not a developer?** You don't need to read this file! Start with [README.md](../README.md) or the plain-English [Everyday Troubleshooting Guide](user-guide.md) instead.
+>
+> Open ideas live in [TODO.md](../TODO.md), completed milestones in [planning/DONE-TODO.md](../planning/DONE-TODO.md), and remaining manual hardware tests in [TODO-TESTS-MANUAL.md](../TODO-TESTS-MANUAL.md).
 
-Feature numbers (N1–N9) are the order the features were planned in; N3 and N5–N9 are still on the roadmap in TODO.md.
+## Current architecture summary (v0.26.0)
+
+The dated entries below are historical engineering logs written as the core features were first implemented in November 2026. Several major milestones have landed since then (see [planning/DONE-TODO.md](../planning/DONE-TODO.md) for the full list):
+
+- **All planned N1–N9 capabilities are now implemented**, including Pre-call check (`PreCallCheckWindow`), bandwidth/quality analysis (`BandwidthAnalyzer`, `SpectrumView`, `LiveSpectrumService`), waveforms (`WaveformView`), acoustic round-trip latency (`AcousticLatencyService`), WASAPI periods & latency (`AudioLatencyService`), diagnostic report & redaction (`DiagnosticReportService`), setup snapshots & diff (`AudioSnapshotService`), multi-output & per-app mirroring (`MultiOutputService`, `ProcessLoopback`), live mic monitoring (`MicMonitorService`), system tray & anomaly/mic-access alerts (`TrayIcon`, `BackgroundPreferences`, `AudioAnomalyDetector`), Windows System log correlation (`WindowsSystemLogService`), ETW glitch monitoring (`AudioGlitchMonitor`), reliability stats (`ReliabilityStatsService`), mic & camera access history (`PrivacyAccessHistoryService`), Bluetooth battery (`BluetoothBatteryService`), Headset Media vs. Call A/B (`HeadsetPairing`), Mini meter (`MiniMeterWindow`), and output test signals (`TestSignalGenerator`).
+- **UI & tab evolution:** The **Raw recording** tab was expanded and renamed to **Capture** (supporting both microphone A/B recordings and speaker/per-app loopback capture). Per-device controls live in the **Device Settings** tab, while program-wide and system-wide controls (theme, system tray, communications ducking, Windows audio services, About/update check) moved to the toolbar **Settings** window (`SettingsWindow`).
+- **ViewModel & view decomposition:** `MainWindow` and `MainViewModel` were split into dedicated panel ViewModels (`PropertiesPanelViewModel`, `EventLogViewModel`, `ProcessesPanelViewModel`, `RecordingsPanelViewModel`, `DriverPanelViewModel`, `EndpointSettingsViewModel`), focused controllers (`AudioTestCoordinator`, `MicPrimingController`), `RelayCommand`/`AsyncRelayCommand`, and 6 `UserControl`s under `Views/Panels/`.
+- **Interop & build:** Duplicated Core Audio COM declarations were consolidated into `Interop/CoreAudioNative.cs` (with singleton `MMDeviceEnumerator` never released via `Marshal.ReleaseComObject`). `Microsoft.Windows.CsWin32` (`NativeMethods.txt`) is configured for documented Win32 APIs (starting with `WindowTheme.cs`). Builds target `net10.0-windows` for both `win-x64` and `win-arm64`.
+- **Historical references:** Numbered "Lesson n" callouts in the November 2026 entries below refer to Core Audio COM threading/apartment lessons from early development (e.g. keeping COM objects on a dedicated MTA thread, never calling `ReleaseComObject` on the `MMDeviceEnumerator` singleton, and resolving GUID constants from Win32 metadata structs). Hardware named in verification notes refers to the maintainer's Windows 11 development laptop and desktop.
 
 ## N1. "Who's using this device" — implemented (2026-11-10)
 Goal: show which apps have a stream open on each device, especially the
@@ -176,8 +181,7 @@ reconstructed afterwards.
     there's no auto-scroll to pause.
 - [x] **Session events** ("Webex started streaming …"), added with N1 ("Apps" filter).
 - [x] **Persistence** (2026-11-23). See "Small follow-ups" below.
-- **Limitation.** The app must be running to record anything. A tray mode
-   would make it useful all day.
+- **Limitation (historical).** The app must be running to record anything. *(Updated later: system tray mode and optional Start with Windows `--minimized` were added so background logging runs all day.)*
 - **Verified** (2026-11-10, on the development machine). Silent; only the Intel mic array was touched,
   and it was restored.
   - Offline harness (`EventLogViewModel` and exporter), 15/15 checks:
@@ -648,8 +652,7 @@ The Processes tab's VOLUME column sets an app's own volume and mute on the selec
   events, scans update them silently. For 1.5 s after a user change, scanned values are ignored, so a scan taken
   before the change reached Windows doesn't snap the slider back. Values are whole percent, 0–100. Not offered for
   this app's own sessions (its meter capture and tests) or for apps that have exited; the system sounds can be set.
-- **Not logged.** App volume changes only show in the status line (mute) or not at all (slider); the event log keeps
-  device-level volume only. Could be added with the same merging as device volume drags.
+- **Not logged (historical).** Initially, app volume changes only showed in the status line (mute) or not at all (slider). *(Updated later: per-app volume and mute changes are now logged and burst-merged in the Events timeline.)*
 - **Verification.** End to end via UI Automation on the desktop: a silent scratch process printing its own session's
   volume and mute every 500 ms saw 0.35 and muted after the slider was set to 35 and the button toggled, and 1.00 /
   unmuted after both were restored. Then, with the maintainer's go-ahead, on Brave playing on the Jabra Evolve 75: a
@@ -694,8 +697,7 @@ unit-tested), `ViewModels/EndpointSettingsViewModel.cs`.
   place rather than rebuilding the panel.
 - **UI.** The format picker is a flat button with a menu (like the Processes tab's device menu; the theme has no
   ComboBox style), the flags are `FlatCheckBox`es. The tab is read only while it is open, and only for active devices.
-- **Spatial sound** isn't there: no registry property of the endpoints holds the choice, and `ISpatialAudioClient`
-  reported 128 dynamic objects on both laptop outputs, so it can't tell on from off.
+- **Spatial sound (historical):** Initially omitted because no endpoint registry property holds the choice and `ISpatialAudioClient` couldn't tell on from off. *(Updated later: implemented via the WinRT `Windows.Media.Audio.SpatialAudioDeviceConfiguration` API in `Interop/SpatialAudioConfig.cs`.)*
 - **Verification.** Scratch harness (compiling the app's interop files) on the laptop's Realtek speakers (not a default,
   muted, not in use): each write read back through `IPolicyConfig` and the registry, exclusive open refused / allowed,
   formats set and restored. Then via UI Automation in the app: exclusive mode off / on, priority off / on,
@@ -766,7 +768,7 @@ the maintainer: users should only ever download one exe.
   admin rights it sets `IsEnabled = false` as a local value (replacing any IsEnabled binding, which is fine because the
   state is permanent), `ToolTipService.ShowOnDisabled`, and appends `AppElevation.AdminRequiredHint` to the control's
   own tooltip on Loaded (a bound tooltip isn't resolved while the XAML loads; a non-text tooltip is replaced). Elevated,
-  it does nothing. No control uses it yet.
+  it does nothing. *(Updated later: `AdminOnly.IsRequired` now marks **Restart Windows audio services**, **Remove ghost**, and **Monitor glitches**.)*
 - **Restart.** **Restart as admin** calls `ShellExecute` with the `runas` verb on `Environment.ProcessPath` (the
   single-file exe), the same command-line arguments (re-quoted by `AppElevation.JoinArguments`, unit-tested against
   `CommandLineToArgvW`) and working directory. It runs on a pool thread because ShellExecute blocks while the UAC
